@@ -7170,6 +7170,9 @@ export function createStaffJobRaw(
     isTipped?: boolean;
     /** P2: a manager/supervisor job never receives pooled tips. */
     isManagerial?: boolean;
+    /** Puts people clocked in under this job in the server rotation
+     *  (2026-11-20; was read off isTipped). Omitted → guessed from the name. */
+    takesTables?: boolean;
   }
 ): Promise<RawResponse<{ data?: { id: string } }>> {
   return apiRequestRaw(

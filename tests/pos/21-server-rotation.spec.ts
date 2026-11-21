@@ -3,7 +3,8 @@
  * Contract B), real HTTP. Spec: restaunax/docs/features/TABLE_RESERVATIONS.md.
  *
  * What it pins (TC-1168 → TC-1179): off by default and field ignored, add-on
- * gate, who is in the rotation (clocked in + tipped job or no job), both rules'
+ * gate, who is in the rotation (clocked in under a job that takes tables, or
+ * no job; `StaffJob.takesTables`, not the payroll-only isTipped), both rules'
  * order, seating out of order, exclude (shift-scoped), and that seating records
  * the server on the reservation, the walk-in and the check.
  *
@@ -652,5 +653,66 @@ test.describe("POS — Server rotation (phase 4) @reservations-phase4", () => {
     });
     expect(ok.status, msg(ok.data)).toBe(201);
     expect((await floorRow(table)).server.staffMemberId).toBe(people.ana.id);
+  });
+
+  test("TC-2060: takesTables decides who is in, not isTipped — an untipped job that takes tables is in; a server-named job set not to is out", async () => {
+    await allure.description(
+      "Rotation eligibility reads StaffJob.takesTables (2026-11-20). " +
+        "'Floor Lead' (isTipped false, takesTables true) puts Fay in; " +
+        "'Server Trainee' (named like a server, isTipped false, takesTables " +
+        "false) keeps Sam out. Both clock out at the end."
+    );
+    const job = async (name: string, takesTables: boolean) => {
+      const res = await createStaffJobRaw(t.token, t.restaurantId, {
+        name: `${name} ${runId}`,
+        defaultHourlyRateCents: 1500,
+        isTipped: false,
+        takesTables,
+      });
+      expect(res.ok, msg(res.data)).toBe(true);
+      return (res.data as any).data.id as string;
+    };
+    const floorLead = await job("Floor Lead", true);
+    const trainee = await job("Server Trainee", false);
+
+    const extra: Person[] = [];
+    for (const [first, pin, jobId] of [
+      ["Fay", "5181", floorLead],
+      ["Sam", "5182", trainee],
+    ] as const) {
+      const added = await createPinStaffTabletRaw(
+        t.tabletToken,
+        t.managerSession,
+        { firstName: first, lastName: "Rotation", pin, staffRole: "STAFF" }
+      );
+      expect(added.status, msg(added.data)).toBe(201);
+      const who: Person = {
+        id: String((added.data as any).data.id),
+        pin,
+        name: first,
+        session: "",
+      };
+      const linked = await setMemberJobsRaw(t.token, t.restaurantId, who.id, [
+        { jobId, isPrimary: true },
+      ]);
+      expect(linked.ok, msg(linked.data)).toBe(true);
+      await clockIn(who, jobId);
+      extra.push(who);
+    }
+    const fay = extra[0]!;
+    const sam = extra[1]!;
+
+    await settings({ serverRotationEnabled: true });
+    const ids = await order();
+    expect(ids).toContain(fay.id);
+    expect(ids).not.toContain(sam.id);
+
+    for (const who of extra) {
+      const out = await clockOutRaw(t.tabletToken, {
+        staffMemberId: who.id,
+        pin: who.pin,
+      });
+      expect(out.status, msg(out.data)).toBe(200);
+    }
   });
 });
