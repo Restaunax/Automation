@@ -84,6 +84,22 @@ export function localSql<T = Json>(sql: string): T[] {
   return /^\s*select\b/i.test(sql) ? (JSON.parse(out) as T[]) : [];
 }
 
+/**
+ * Move a booking's time on the local DB. The API refuses a booking in the past,
+ * and since 2026-11-20 no booking can be a no-show before its own time
+ * (409 RESERVATION_NO_SHOW_TOO_EARLY), so a test that needs a booking that is
+ * already due books it ahead and then ages it here instead of waiting.
+ * `scheduledAt` is a timestamp WITHOUT time zone holding UTC, hence the cast.
+ */
+export const setReservationTimeLocal = (
+  reservationId: string,
+  at: Date
+): void => {
+  localSql(
+    `update "Reservation" set "scheduledAt" = ('${at.toISOString()}'::timestamptz at time zone 'UTC') where id = '${reservationId}'`
+  );
+};
+
 /** SmsLog rows for a booking, oldest first. */
 export const smsTypesOf = (reservationId: string): string[] =>
   localSql<{ smsType: string }>(

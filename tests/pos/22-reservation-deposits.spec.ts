@@ -63,6 +63,7 @@ import {
   listDepositRulesRaw,
   localDbReady,
   localSql,
+  setReservationTimeLocal,
   mintPhase4Tenant,
   msg,
   openCheckBody,
@@ -1183,6 +1184,10 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
 
   test("TC-1283: no-show → FORFEITED, no money moves; reinstating leaves it FORFEITED; a manager can still refund it", async () => {
     const b = await bookAndPay("No-show");
+    // No booking is a no-show before its own time (2026-11-20): age both
+    // bookings past their grace window first (local DB; the API refuses a
+    // booking in the past).
+    setReservationTimeLocal(b.id, new Date(Date.now() - 3 * 3_600_000));
     const noShow = await reservationStatusTabletRaw(
       t.tabletToken,
       t.managerSession,
@@ -1211,6 +1216,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
 
     // Owner PATCH no-show follows the same rule.
     const owner = await bookAndPay("Owner no-show");
+    setReservationTimeLocal(owner.id, new Date(Date.now() - 3 * 3_600_000));
     const patched = await patchReservationOwnerRaw(
       t.token,
       t.restaurantId,

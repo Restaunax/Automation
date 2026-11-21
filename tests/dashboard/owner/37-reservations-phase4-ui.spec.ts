@@ -41,6 +41,7 @@ import {
   depositQuoteOwnerRaw,
   listDepositRulesRaw,
   localDbReady,
+  setReservationTimeLocal,
   mintPhase4Tenant,
   msg,
   onlinePauseOwnerRaw,
@@ -420,12 +421,18 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
     const due = `Due Chip ${runId}`;
     await paidBooking(paid, "18:00");
     const k = await paidBooking(kept, "18:15");
-    await reservationStatusTabletRaw(
+    // No booking is a no-show before its own time (2026-11-20): age it past
+    // its grace window, mark it, then put it back on the seeded day it is
+    // looked for on.
+    setReservationTimeLocal(k.id, new Date(Date.now() - 3 * 3_600_000));
+    const noShow = await reservationStatusTabletRaw(
       t.tabletToken,
       t.managerSession,
       k.id,
       "no_show"
     );
+    expect(noShow.status, msg(noShow.data)).toBe(200);
+    setReservationTimeLocal(k.id, new Date(atSeeded("18:15")));
     const created = await createReservationOwnerRaw(t.token, t.restaurantId, {
       partySize: 2,
       scheduledAt: atSeeded("18:30"),
