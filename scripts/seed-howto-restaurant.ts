@@ -364,7 +364,7 @@ const main = async () => {
     };
     const today = localYmd(0);
     const tonightPlan: { mins: number; party: number; notes?: string; internal?: string; web?: boolean }[] = [
-      { mins: 20, party: 4, notes: "Celebrating a promotion", web: true },
+      { mins: 20, party: 4, notes: "Celebrating a promotion" },
       { mins: 30, party: 2, internal: "Regular, likes table 1" },
       { mins: 60, party: 5, notes: "Gluten allergy, one guest", web: true },
       { mins: 90, party: 2 },
