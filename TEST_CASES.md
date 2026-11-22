@@ -4415,3 +4415,15 @@ Staff alerts for online bookings (RestauNax `TABLE_RESERVATIONS.md` → "Staff a
 | **TC-2027** | A staff phone booking is created with `isNew: false`.                                                                                                                                                                             |
 | **TC-2028** | Booking emails on: the owner gets "New booking: <guest>…" (with the allergy note) for an online booking and "Booking cancelled: <guest>…" after the guest cancels from the manage link; a staff phone booking sends no email.      |
 | **TC-2029** | The HQ grant of `TABLE_RESERVATIONS` sent the owner "Reservations is on…" with the link to https://restaunax.com/help/reservations.                                                                                               |
+
+### `dashboard/owner/42-reservations-open-hours.spec.ts`
+
+Guests can only book while the restaurant is open (RestauNax `TABLE_RESERVATIONS.md` → "Booking hours vs business hours", 2026-11-22). Own throwaway tenant with an all-day booking window and business hours split into lunch 11:00–15:00 and dinner 17:00–22:00. TC-2061..2064 skip on a backend without `newBookingPush` on reservation settings (same release).
+
+| TC          | What it checks |
+| ----------- | -------------- |
+| **TC-2061** | Public availability a week out offers 11:00 and 17:00 but nothing from 15:00 to 16:45 and nothing before 11:00 or from 22:00. |
+| **TC-2062** | A guest booking at 16:00 (the break) is refused 409 `RESERVATION_SLOT_UNAVAILABLE`; 18:00 books (201). |
+| **TC-2063** | A date closed under Store Settings > Holiday & special hours answers `closed: true, reason: closed_override` and the date strip says `closed`; a lunch-only special date offers no time from 15:00. |
+| **TC-2064** | A staff (owner portal) booking at 15:30 is created with `outsideHours: true`; one at 12:00 carries no `outsideHours`. |
+| **TC-2065** | Online waitlist on: during a break around now the status reads `closed` and joining is refused 409 `WAITLIST_CLOSED`; inside a window it reads `open`. |
