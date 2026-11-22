@@ -4427,3 +4427,4 @@ Guests can only book while the restaurant is open (RestauNax `TABLE_RESERVATIONS
 | **TC-2063** | A date closed under Store Settings > Holiday & special hours answers `closed: true, reason: closed_override` and the date strip says `closed`; a lunch-only special date offers no time from 15:00. |
 | **TC-2064** | A staff (owner portal) booking at 15:30 is created with `outsideHours: true`; one at 12:00 carries no `outsideHours`. |
 | **TC-2065** | Online waitlist on: during a break around now the status reads `closed` and joining is refused 409 `WAITLIST_CLOSED`; inside a window it reads `open`. |
+| **TC-2066** | Staff move a 12:30 booking to 15:30 from the owner portal: saved with `outsideHours: true`; the host stand moves it to 18:30 (no `outsideHours`), then to 16:15 (`outsideHours: true`). |

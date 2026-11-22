@@ -14,6 +14,8 @@
  *           closed date answers closed (date strip too); a lunch-only date
  *           offers no dinner.
  *   TC-2064 Staff may book in the break: created, flagged outsideHours.
+ *   TC-2066 Staff may MOVE a booking into the break (portal and host stand):
+ *           saved, flagged outsideHours; a move to dinner is not flagged.
  *   TC-2065 The online waitlist is closed in the break and open inside a
  *           window (already true before this change; ungated).
  *
@@ -37,8 +39,10 @@ import {
   getPublicAvailabilityDaysRaw,
   getPublicAvailabilityRaw,
   getReservationSettingsOwnerRaw,
+  patchReservationOwnerRaw,
   putReservationSettingsOwnerRaw,
   setBusinessHoursApi,
+  updateReservationTabletRaw,
   type BusinessHoursRow,
 } from "../../../utils/apiHelper";
 import {
@@ -227,12 +231,61 @@ test.describe("Owner — Reservations only while open @reservations-open-hours",
     expect(unwrap(atLunch)).not.toHaveProperty("outsideHours");
   });
 
+  test("TC-2066 staff can move a booking into the break, and are told the restaurant is closed", async () => {
+    gated();
+    await allure.feature("Reservations");
+    await allure.story("Online bookings only while open");
+    const created = await createReservationOwnerRaw(t.token, t.restaurantId, {
+      guestName: "Moving Party",
+      guestPhone: phone(),
+      partySize: 2,
+      scheduledAt: atLocal(t.timeZone, date, "12:30"),
+    });
+    expect(created.status, msg(created.data)).toBe(201);
+    const id = String(unwrap(created).id);
+
+    // Owner portal: into the break → saved, flagged.
+    const toBreak = await patchReservationOwnerRaw(
+      t.token,
+      t.restaurantId,
+      id,
+      {
+        scheduledAt: atLocal(t.timeZone, date, "15:30"),
+      }
+    );
+    expect(toBreak.status, msg(toBreak.data)).toBe(200);
+    expect(unwrap(toBreak).outsideHours).toBe(true);
+
+    // Host stand: back to dinner → saved, no flag.
+    const toDinner = await updateReservationTabletRaw(
+      t.tabletToken,
+      t.managerSession,
+      id,
+      { scheduledAt: atLocal(t.timeZone, date, "18:30") }
+    );
+    expect(toDinner.status, msg(toDinner.data)).toBe(200);
+    expect(unwrap(toDinner)).not.toHaveProperty("outsideHours");
+
+    // Host stand: into the break again → flagged.
+    const again = await updateReservationTabletRaw(
+      t.tabletToken,
+      t.managerSession,
+      id,
+      { scheduledAt: atLocal(t.timeZone, date, "16:15") }
+    );
+    expect(again.status, msg(again.data)).toBe(200);
+    expect(unwrap(again).outsideHours).toBe(true);
+  });
+
   test("TC-2065 the online waitlist is closed in the break, open inside a window", async () => {
     await allure.feature("Reservations");
     await allure.story("Online bookings only while open");
     const brk = splitDayAroundNow(t.timeZone, "break");
     const first = splitDayAroundNow(t.timeZone, "first");
-    test.skip(!brk || !first, "No room for a split day around the current time");
+    test.skip(
+      !brk || !first,
+      "No room for a split day around the current time"
+    );
     const on = await putReservationSettingsOwnerRaw(t.token, t.restaurantId, {
       onlineWaitlistEnabled: true,
     });
@@ -264,9 +317,9 @@ test.describe("Owner — Reservations only while open @reservations-open-hours",
           d === first!.dayName ? splitDay(d, first!.windows) : splitDay(d)
         )
       );
-      expect(
-        unwrap(await getPublicWaitlistRaw(t.restaurantId, 2)).status
-      ).toBe("open");
+      expect(unwrap(await getPublicWaitlistRaw(t.restaurantId, 2)).status).toBe(
+        "open"
+      );
     } finally {
       await setBusinessHoursApi(
         t.token,
