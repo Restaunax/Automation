@@ -56,10 +56,12 @@ if (!(locArg in LOCATIONS))
   );
 const LOC = LOCATIONS[locArg as keyof typeof LOCATIONS];
 const FRESH = process.argv.includes("--fresh");
+/** --tag=pos writes .howto-restaurant-pos.tmp.json, so a second restaurant doesn't overwrite the first's logins. */
+const TAG = process.argv.find((a) => a.startsWith("--tag="))?.slice(6) ?? "";
 const OUT = path.resolve(
   __dirname,
   "..",
-  `.howto-restaurant${locArg === "charleston" ? "" : `-${locArg}`}${FRESH ? "-fresh" : ""}.tmp.json`
+  `.howto-restaurant${locArg === "charleston" ? "" : `-${locArg}`}${FRESH ? "-fresh" : ""}${TAG ? `-${TAG}` : ""}.tmp.json`
 );
 const TZ = LOC.tz;
 
