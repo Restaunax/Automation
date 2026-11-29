@@ -122,6 +122,28 @@ function collectSpecs(suites: PwSuite[]): PwSpec[] {
   return out;
 }
 
+/**
+ * Why a test was skipped, in words. Three kinds reach here:
+ *  - a skip with a reason (test.skip(condition, "why")): the reason;
+ *  - test.fixme with no reason: a known gap, parked on purpose;
+ *  - no annotation at all: the test never started, because an earlier test
+ *    in its serial file failed (Playwright's "did not run").
+ */
+export function skipReasonOf(t: {
+  annotations?: { type?: string; description?: string }[];
+}): string {
+  const marks = (t.annotations ?? []).filter(
+    (a) => a.type === "skip" || a.type === "fixme"
+  );
+  const said = marks.map((a) => a.description).find((d) => d && d.length > 0);
+  if (said) return said;
+  if (marks.some((a) => a.type === "fixme"))
+    return "marked fixme: a known gap (see the comment in the spec)";
+  if (marks.length === 0)
+    return "did not run: an earlier test in this file failed";
+  return "(no reason recorded)";
+}
+
 /** Map Playwright's per-test outcome to our row status. */
 function rowStatus(test: PwTest): "passed" | "failed" | "skipped" | "flaky" {
   switch (test.status) {
@@ -205,11 +227,7 @@ async function main(): Promise<void> {
     (spec.tests ?? [])
       .filter((t) => rowStatus(t) === "skipped")
       .map((t) => {
-        const reason =
-          (t.annotations ?? [])
-            .filter((a) => a.type === "skip" || a.type === "fixme")
-            .map((a) => a.description)
-            .find((d) => d && d.length > 0) ?? "(no reason recorded)";
+        const reason = skipReasonOf(t);
         return `  - ${spec.title ?? "unknown"} [${spec.file ?? "?"}] — ${reason}`;
       })
   );

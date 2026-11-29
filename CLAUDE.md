@@ -282,6 +282,15 @@ fake listing is refused there).
 
 `globalSetup.ts` creates owner + admin + employee (+ affiliate, when `AFFILIATE_EMAIL`/`AFFILIATE_PASSWORD` are set) sessions before tests run. `globalTeardown.ts` cleans up test data: seed menu item/group, automation-created categories (`Test Starters *`/`TC45 Delete *`), `AUTO*` coupons, recorded test users, and this run's demo request.
 
+**Teardown sweeps only take old leftovers.** The name-based sweeps (menu
+categories, `AUTO*` coupons and deals on the seed restaurant) delete rows older
+than 4 hours (`utils/sweepAge.ts`), never younger ones: a younger row may belong
+to another run that is still going (CI and a local run can overlap on QA). On
+2026-11-29 a local run's teardown deleted the seed menu item under a full CI run
+and 57 tests failed on "item no longer available". So a spec deletes what it
+creates (by id, or by its own run id in `afterAll`); the sweep is only the net
+for interrupted runs.
+
 ---
 
 ## Environment Variables

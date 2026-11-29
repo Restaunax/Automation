@@ -13,6 +13,7 @@
  */
 
 import type { ApiBreakdown } from "./orderBreakdown";
+import { oldEnoughToSweep, SWEEP_MIN_AGE_MS } from "./sweepAge";
 import {
   readUsersForCleanup,
   clearUsersForCleanup,
@@ -272,6 +273,8 @@ export interface ApiMenuGroup {
   id: string;
   name?: string;
   menuItems?: ApiMenuItem[];
+  /** Set by the owner menus read; the teardown sweep reads it (sweepAge.ts). */
+  createdAt?: string;
 }
 
 export interface ApiMenuItem {
@@ -296,7 +299,12 @@ export async function getRestaurantMenuGroups(
 ): Promise<ApiMenuGroup[]> {
   const data = await apiRequest<{
     menus?: {
-      groups?: { id: string; name?: string; items?: ApiMenuItem[] }[];
+      groups?: {
+        id: string;
+        name?: string;
+        items?: ApiMenuItem[];
+        createdAt?: string;
+      }[];
     }[];
   }>("GET", `/menu/restaurants/${restaurantId}/menus`, undefined, accessToken);
   return (data.menus ?? []).flatMap((menu) =>
@@ -304,6 +312,7 @@ export async function getRestaurantMenuGroups(
       id: g.id,
       name: g.name,
       menuItems: g.items ?? [],
+      createdAt: g.createdAt,
     }))
   );
 }
@@ -371,20 +380,25 @@ export async function createTestMenuItem(
 
 /**
  * Delete every automation-created menu group (name matches the UI-test naming
- * patterns) from a restaurant — this run's AND leftovers from interrupted
+ * patterns) older than the sweep window (sweepAge.ts: a younger one may
+ * belong to a run that is still going) — leftovers from interrupted
  * runs. Best-effort per group; never throws.
  */
 export async function deleteAutomationMenuGroups(
   accessToken: string,
   restaurantId: string,
   adminToken?: string,
-  namePattern = /^(Test Starters|TC45 Delete|Automation Items|Automation Menu) ?/
+  namePattern = /^(Test Starters|TC45 Delete|Automation Items|Automation Menu) ?/,
+  /** 0 when the pattern names only the caller's own groups (its run id). */
+  minAgeMs: number = SWEEP_MIN_AGE_MS
 ): Promise<number> {
   const groups = await getRestaurantMenuGroups(accessToken, restaurantId);
   let deleted = 0;
   const stranded: string[] = [];
   for (const group of groups) {
     if (!group.name || !namePattern.test(group.name)) continue;
+    // Another run may be using it right now (sweepAge.ts).
+    if (!oldEnoughToSweep(group.createdAt, Date.now(), minAgeMs)) continue;
     try {
       await deleteTestMenuGroupWithItems(
         accessToken,
@@ -1600,6 +1614,7 @@ export async function createSecondOwner(
 export interface ApiCoupon {
   id: string;
   code: string;
+  createdAt?: string;
   /**
    * CouponType enum, e.g. "PERCENTAGE" | "FIXED_AMOUNT" | "FREE_DELIVERY" |
    * "ITEM_SALE" | "FREE_ITEM".
@@ -1668,8 +1683,8 @@ export async function deleteCouponApi(
 /**
  * Sweep all automation-created coupons (code OR name starting with `prefix` —
  * see isAutomationPromotion; a code-less AUTOMATIC promotion is matched by
- * its name) from a restaurant — this run's AND leftovers from interrupted
- * runs. Organization-level coupons are skipped. Best-effort per coupon.
+ * its name) older than the sweep window (sweepAge.ts) from a restaurant —
+ * leftovers from interrupted runs. Organization-level coupons are skipped. Best-effort per coupon.
  */
 export async function deleteAutomationCoupons(
   accessToken: string,
@@ -1681,6 +1696,7 @@ export async function deleteAutomationCoupons(
   for (const coupon of coupons) {
     if (!isAutomationPromotion(coupon, prefix)) continue;
     if (coupon.source === "organization") continue;
+    if (!oldEnoughToSweep(coupon.createdAt)) continue;
     try {
       await deleteCouponApi(accessToken, coupon.id);
       deleted++;
@@ -2656,6 +2672,7 @@ export async function deleteAutomationDeals(
   let deleted = 0;
   for (const deal of deals) {
     if (!deal.name?.startsWith(namePrefix)) continue;
+    if (!oldEnoughToSweep(deal.createdAt)) continue;
     try {
       await deleteDealApi(accessToken, deal.id);
       deleted++;
