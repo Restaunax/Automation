@@ -273,6 +273,17 @@ test.describe("Owner — Products → Books & Taxes opens the add-on's first sec
       features.includes("ACCOUNTING_SYNC"),
       "the seed restaurant has Books & Taxes on — no product card to start from"
     );
+    await ownerPage.goto(
+      `/restaurant/restaurantId/${seedId}/restaurantManagement?tab=Billing&section=addons`,
+      { waitUntil: "domcontentloaded" }
+    );
+    const card = ownerPage.getByTestId("product-card-ACCOUNTING_SYNC");
+    await expect(card).toBeVisible({ timeout: 30_000 });
+    // Listen only from here. The saved owner session's access token is as old
+    // as the run: once the suite has run long enough it has expired, the first
+    // page load answers 401 on /api/auth/verify and the app refreshes it. That
+    // is a normal sign-in refresh, not the add-on refusing the owner, and it
+    // failed this test on every full-length run.
     const refused: string[] = [];
     ownerPage.on("response", (res: PwResponse) => {
       if (
@@ -281,13 +292,6 @@ test.describe("Owner — Products → Books & Taxes opens the add-on's first sec
       )
         refused.push(`${res.status()} ${res.request().method()} ${res.url()}`);
     });
-
-    await ownerPage.goto(
-      `/restaurant/restaurantId/${seedId}/restaurantManagement?tab=Billing&section=addons`,
-      { waitUntil: "domcontentloaded" }
-    );
-    const card = ownerPage.getByTestId("product-card-ACCOUNTING_SYNC");
-    await expect(card).toBeVisible({ timeout: 30_000 });
     await card.getByRole("button", { name: "See it in action" }).click();
     await expect(ownerPage).toHaveURL(/[?&]tab=books-taxes(&|$)/);
     await expect(ownerPage).toHaveURL(/[?&]section=books(&|$)/);

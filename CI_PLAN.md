@@ -78,7 +78,9 @@ No secrets, no QA access, finishes in ~1 minute. Blocks merge on failure.
     old container serves 200 during a Dokploy zero-downtime swap; a stale-by-one
     run is benign (the next trigger self-corrects).
 - **Guard:** `if: github.repository == 'Restaunax/Automation'` (don't run on forks)
-- **Runner:** `ubuntu-latest`, `timeout-minutes: 45`
+- **Runner:** `ubuntu-24.04`; the Playwright step has `timeout-minutes: 150` and
+  the job 180 (hang detectors, not budgets: the 45-minute job limit this used
+  to have silently cut off every nightly in 2026-11)
 - **Steps:**
   1. checkout, `actions/setup-node@v4` (node 22, `cache: npm`), `npm ci`
   2. Cache browsers: `actions/cache` on `~/.cache/ms-playwright`, keyed on the
@@ -153,12 +155,13 @@ overlays; `process.env` wins everywhere in this codebase).
   `sudo rm -rf allure-history/.git` before the deploy, because simple-elf copies a
   root-owned `.git` into the report dir that otherwise breaks peaceiris. All Pages
   steps use `if: always()` so failing runs still publish.
-- **Phase 3 (DONE):** Slack webhook on genuine failure (secret
-  `SLACK_WEBHOOK_URL`). No alert on success or on superseded runs.
+- **Phase 3:** the run's Summary tab always carries the result. Slack needs the
+  `SLACK_WEBHOOK_URL` secret (not set as of 2026-11-29): the nightly then posts
+  every day, other runs on failure, never a superseded run.
 
 > An earlier Grafana pipeline (`publish-results.ts` → backend ingest → Postgres →
 > Grafana) was **backed out** (backend migration `remove_qa_test_results`); the
-> ingest POST is a no-op today and only the Slack alert still fires. Trend history
+> script no longer POSTs to it. Trend history
 > lives in the Pages report above — don't rebuild Grafana.
 
 ## Flake policy

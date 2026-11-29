@@ -15,7 +15,7 @@
  * Needs: OWNER_EMAIL/OWNER_PASSWORD. Optional:
  *   OWNER2_EMAIL/OWNER2_PASSWORD — owner of ANOTHER restaurant (stranger 403)
  *   GBR_VIEWER_EMAIL/GBR_VIEWER_PASSWORD — a user with VIEW_RESTAURANT only
- *     who is a co-owner of the OWNER's first restaurant (canManage:false)
+ *     who is a co-owner of the SEED restaurant (canManage:false)
  * Each optional case skips with a reason when its credentials are missing.
  * The new-review alert case also needs Mailpit (MAILPIT_BASE_URL) and an
  * OWNER with no owner-app push token on the target (with one, the alert is a
@@ -26,7 +26,15 @@
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
-import { apiLogin, getOwnerRestaurants } from "../../../utils/apiHelper";
+import {
+  apiLogin,
+  apiRequestRaw,
+  createSecondOwner,
+  deleteTestRestaurant,
+  getOwnerRestaurants,
+} from "../../../utils/apiHelper";
+import { generateRunId, readSharedState } from "../../../utils/testData";
+import { userPermissions } from "../../../utils/hqNoticesApi";
 import { listEmailIds, waitForEmail } from "../../../utils/emailHelper";
 import { requireRelease, probeGoogleReviews } from "../../../utils/releaseGate";
 import * as gb from "../../../utils/googleBusinessApi";
@@ -35,6 +43,8 @@ const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
 const OWNER2_EMAIL = process.env.OWNER2_EMAIL ?? "";
 const OWNER2_PASSWORD = process.env.OWNER2_PASSWORD ?? "";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const VIEWER_EMAIL = process.env.GBR_VIEWER_EMAIL ?? "";
 const VIEWER_PASSWORD = process.env.GBR_VIEWER_PASSWORD ?? "";
 const MAILPIT = !!process.env.MAILPIT_BASE_URL;
@@ -51,8 +61,13 @@ test.describe("Google review replies — API", () => {
 
   let token = "";
   let rid = "";
+  /** The seed restaurant: where the view-only co-owner has access. */
+  let seedRid = "";
   let strangerRid = "";
   let strangerToken = "";
+  /** The throwaway restaurant of a second owner minted for this run. */
+  let mintedRid = "";
+  let adminToken = "";
   let connected = false;
   /** The backend runs the fake Google client: cleanup is safe (beforeAll). */
   let fake = false;
@@ -92,8 +107,17 @@ test.describe("Google review replies — API", () => {
     test.setTimeout(120_000);
     token = (await apiLogin(OWNER_EMAIL, OWNER_PASSWORD)).accessToken;
     const owned = await getOwnerRestaurants(token);
-    rid = owned[0]?.id ?? "";
-    test.skip(!rid, "the owner has no restaurant");
+    // Which restaurant: NOT owned[0] (the list's order is not stable) and NOT
+    // the seed restaurant: RestauNax staff saved its real Google place, so an
+    // owner may link only that listing there (409 NOT_ON_FILE for the fake
+    // one). The persistent Automation Chain location A has no place on file.
+    const state = readSharedState();
+    seedRid = state.restaurantId;
+    rid =
+      owned.find((r) => r.id === state.chainLocationAId)?.id ??
+      owned.find((r) => r.id !== seedRid)?.id ??
+      "";
+    test.skip(!rid, "the owner has no restaurant besides the seed one");
     requireRelease("googleReviews", await probeGoogleReviews(token, rid));
     // Before any cleanup: on the real client it would be a real disconnect.
     fake = await gb.isFakeGoogleClient();
@@ -108,6 +132,15 @@ test.describe("Google review replies — API", () => {
     // Clear a leftover connection from an aborted run.
     if (status.data.data?.connection || status.data.data?.link) {
       await gb.disconnect(token, rid);
+      // The owner's connection may have been started from another of their
+      // restaurants (an aborted run there): the status shows it here too, and
+      // only a disconnect on that restaurant removes it.
+      for (const r of owned) {
+        if (r.id === rid) continue;
+        const left = (await gb.getStatus(token, rid)).data.data?.connection;
+        if (!left) break;
+        await gb.disconnect(token, r.id);
+      }
     }
     if (OWNER2_EMAIL && OWNER2_PASSWORD) {
       const o2 = await apiLogin(OWNER2_EMAIL, OWNER2_PASSWORD);
@@ -116,6 +149,15 @@ test.describe("Google review replies — API", () => {
       strangerRid =
         (await getOwnerRestaurants(strangerToken)).find((r) => !mine.has(r.id))
           ?.id ?? "";
+    } else if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+      // No second owner in the env (CI has none): mint one for this run, so
+      // the tenant-isolation test runs every night instead of skipping.
+      adminToken ||= (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).accessToken;
+      const second = await createSecondOwner(adminToken, generateRunId(), {
+        alwaysFresh: true,
+      });
+      strangerToken = second.accessToken;
+      strangerRid = mintedRid = second.restaurantId ?? "";
     }
   });
 
@@ -140,6 +182,8 @@ test.describe("Google review replies — API", () => {
 
   test.afterAll(async () => {
     test.setTimeout(120_000);
+    if (mintedRid && adminToken)
+      await deleteTestRestaurant(adminToken, mintedRid).catch(() => undefined);
     if (!fake || !token || !rid) return;
     try {
       // A failed alert-settings test must not leave the switches flipped.
@@ -196,7 +240,11 @@ test.describe("Google review replies — API", () => {
           (l) => l.locationName === gb.FAKE_LOCATION_1
         );
         expect(target, "fake location 1 is listed").toBeTruthy();
-        const link = await gb.linkLocation(token, rid, gb.FAKE_LOCATION_1);
+        const link = await gb.linkLocationConfirmed(
+          token,
+          rid,
+          gb.FAKE_LOCATION_1
+        );
         test.skip(
           link.status === 409 &&
             link.data.errorCode === "GOOGLE_BUSINESS_ALREADY_LINKED",
@@ -437,15 +485,36 @@ test.describe("Google review replies — API", () => {
         "GBR_VIEWER_EMAIL / GBR_VIEWER_PASSWORD not set"
       );
       test.skip(!connected, "connect step did not complete");
+      // A co-owner invite makes the person an OWNER, and the role carries
+      // MODIFY_RESTAURANT (what canManage reads). "View only" is that one
+      // permission taken away in HQ: make sure it is, once, for this
+      // dedicated account (a revoke stays until someone grants it back).
+      if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+        adminToken ||= (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD))
+          .accessToken;
+        const { userId } = await apiLogin(VIEWER_EMAIL, VIEWER_PASSWORD);
+        const perms = await userPermissions(adminToken, userId);
+        if ((perms.allPermissions ?? []).includes("MODIFY_RESTAURANT")) {
+          const revoked = await apiRequestRaw(
+            "DELETE",
+            `/api/roles/users/${userId}/permissions/MODIFY_RESTAURANT`,
+            undefined,
+            adminToken
+          );
+          expect(revoked.ok, JSON.stringify(revoked.data)).toBe(true);
+        }
+      }
       const viewer = (await apiLogin(VIEWER_EMAIL, VIEWER_PASSWORD))
         .accessToken;
-      const status = await gb.getStatus(viewer, rid);
+      // The co-owner belongs to the SEED restaurant (see beforeAll for why
+      // the suite links on another one), so that is where they are checked.
+      const status = await gb.getStatus(viewer, seedRid);
       expect(status.status, JSON.stringify(status.data)).toBe(200);
       expect(status.data.data?.canManage).toBe(false);
-      expect((await gb.listReviews(viewer, rid)).status).toBe(200);
-      expect((await gb.startConnect(viewer, rid)).status).toBe(403);
+      expect((await gb.listReviews(viewer, seedRid)).status).toBe(200);
+      expect((await gb.startConnect(viewer, seedRid)).status).toBe(403);
       const review = await unrepliedReview(0);
-      const put = await gb.putReply(viewer, rid, review.id, {
+      const put = await gb.putReply(viewer, seedRid, review.id, {
         comment: "Not allowed.",
         source: "TYPED",
       });

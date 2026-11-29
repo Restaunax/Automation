@@ -157,11 +157,38 @@ export const oauthCallback = (token: string, code: string, state: string) =>
 export const listLocations = (token: string, rid: string) =>
   call<{ locations: GbLocation[] }>("GET", `${base(rid)}/locations`, token);
 
+/**
+ * Link a listing to the restaurant. Since RestauNax e90f9365f (2026-11-13) a
+ * listing whose place and address don't look like the restaurant is refused
+ * with 409 GOOGLE_BUSINESS_LISTING_MISMATCH unless `confirmMismatch` is sent
+ * (the owner saw the warning and went on). The fake listings never match a QA
+ * restaurant's address, so use linkLocationConfirmed for them.
+ */
 export const linkLocation = (
   token: string,
   rid: string,
+  locationName: string,
+  opts: { confirmMismatch?: boolean } = {}
+) =>
+  call("POST", `${base(rid)}/link`, token, {
+    locationName,
+    ...(opts.confirmMismatch ? { confirmMismatch: true } : {}),
+  });
+
+/** Link, going on past the "doesn't match this restaurant" warning. */
+export async function linkLocationConfirmed(
+  token: string,
+  rid: string,
   locationName: string
-) => call("POST", `${base(rid)}/link`, token, { locationName });
+) {
+  const first = await linkLocation(token, rid, locationName);
+  if (
+    first.status === 409 &&
+    first.data.errorCode === "GOOGLE_BUSINESS_LISTING_MISMATCH"
+  )
+    return linkLocation(token, rid, locationName, { confirmMismatch: true });
+  return first;
+}
 
 export const unlinkLocation = (token: string, rid: string) =>
   call("DELETE", `${base(rid)}/link`, token);
