@@ -111,6 +111,10 @@ jobs:
       # The persistent affiliate actor (affiliate portal + attribution suites).
       AFFILIATE_EMAIL: ${{ secrets.AFFILIATE_EMAIL }}
       AFFILIATE_PASSWORD: ${{ secrets.AFFILIATE_PASSWORD }}
+      # Optional: a co-owner of the seed restaurant with view-only access (the
+      # Google reviews "can read, cannot reply" case skips without it).
+      GBR_VIEWER_EMAIL: ${{ secrets.GBR_VIEWER_EMAIL }}
+      GBR_VIEWER_PASSWORD: ${{ secrets.GBR_VIEWER_PASSWORD }}
       # QA's self-hosted Mailpit inbox. The password is a secret so Actions
       # masks it in logs; the URL is not sensitive.
       MAILPIT_BASE_URL: ${{ vars.MAILPIT_BASE_URL }}
