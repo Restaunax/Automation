@@ -14,7 +14,7 @@
  *
  * The morning summary is time-driven (09:00 local) and is covered by the
  * backend's unit tests, not here. Own throwaway tenant (mintPhase4Tenant).
- * Gated on the backend returning `newBookingPush`. TC-2024 → TC-2029.
+ * Gated on the backend returning `newBookingPush`. TC-2122 → TC-2127.
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
@@ -96,7 +96,7 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     );
   });
 
-  test("TC-2024 defaults: push on for same-day/large, both emails off; bad value refused", async () => {
+  test("TC-2122 defaults: push on for same-day/large, both emails off; bad value refused", async () => {
     await allure.feature("Reservations");
     await allure.story("Staff alerts for online bookings");
     const s = unwrap(
@@ -112,7 +112,7 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     expect(bad.status, msg(bad.data)).toBe(400);
   });
 
-  test("TC-2025 portal: the Staff alerts card saves the push choice and the summary switch", async ({
+  test("TC-2123 portal: the Staff alerts card saves the push choice and the summary switch", async ({
     browser,
   }) => {
     await allure.feature("Reservations");
@@ -149,7 +149,7 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     expect(s.bookingAlertEmails).toBe(false);
   });
 
-  test("TC-2026 a guest's online booking starts New; /seen clears it for every device", async () => {
+  test("TC-2124 a guest's online booking starts New; /seen clears it for every device", async () => {
     await allure.feature("Reservations");
     await allure.story("Staff alerts for online bookings");
     const guestName = `Online Guest ${runId}`;
@@ -190,7 +190,7 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     expect(unwrap(again).changed).toBe(false);
   });
 
-  test("TC-2027 a staff phone booking is never New", async () => {
+  test("TC-2125 a staff phone booking is never New", async () => {
     await allure.feature("Reservations");
     await allure.story("Staff alerts for online bookings");
     const res = await createReservationOwnerRaw(t.token, t.restaurantId, {
@@ -204,7 +204,7 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     expect(row.isNew).toBe(false);
   });
 
-  test("TC-2028 booking emails: the owner hears about an online booking and its cancellation, not a staff booking", async () => {
+  test("TC-2126 booking emails: the owner hears about an online booking and its cancellation, not a staff booking", async () => {
     test.skip(!MAIL, "MAILPIT_BASE_URL not set");
     await allure.feature("Reservations");
     await allure.story("Staff alerts for online bookings");
@@ -262,7 +262,7 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     expect(staffMails).toHaveLength(0);
   });
 
-  test("TC-2029 'Reservations is on' reached the owner when the add-on was granted", async () => {
+  test("TC-2127 'Reservations is on' reached the owner when the add-on was granted", async () => {
     test.skip(!MAIL, "MAILPIT_BASE_URL not set");
     await allure.feature("Reservations");
     await allure.story("Staff alerts for online bookings");

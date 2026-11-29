@@ -30,6 +30,8 @@
  * Needs OWNER_EMAIL / OWNER_PASSWORD; logs in through the UI itself (no
  * globalSetup storageState). Gated by RELEASED_ON_QA.googleReviews.
  */
+import { acquireSuiteLock } from "../../../utils/suiteLock";
+import { readSharedState } from "../../../utils/testData";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
@@ -63,6 +65,7 @@ test.describe(
 
     let token = "";
     let rid = "";
+    let releaseLock: (() => void) | undefined;
     /** The backend runs the fake Google client: cleanup is safe (beforeAll). */
     let fake = false;
     let context: BrowserContext | undefined;
@@ -97,10 +100,19 @@ test.describe(
     };
 
     test.beforeAll(async ({ browser }: { browser: Browser }) => {
-      test.setTimeout(180_000);
+      // Up to 10 minutes of waiting for the API Google reviews file (same
+      // owner, restaurant and fake listing), then the setup.
+      test.setTimeout(13 * 60_000);
+      releaseLock = await acquireSuiteLock("google-reviews");
       token = (await apiLogin(OWNER_EMAIL, OWNER_PASSWORD)).accessToken;
       const owned = await getOwnerRestaurants(token);
-      rid = owned[0]?.id ?? "";
+      // Automation Chain location A, not owned[0] and not the seed restaurant
+      // (see api-google-reviews.spec.ts → beforeAll for why).
+      const state = readSharedState();
+      rid =
+        owned.find((r) => r.id === state.chainLocationAId)?.id ??
+        owned.find((r) => r.id !== state.restaurantId)?.id ??
+        "";
       test.skip(!rid, "the owner has no restaurant");
       requireRelease("googleReviews", await probeGoogleReviews(token, rid));
       // Before any cleanup: on the real client it would be a real disconnect.
@@ -150,6 +162,7 @@ test.describe(
       } finally {
         await disconnectQuietly();
         await context?.close().catch(() => undefined);
+        releaseLock?.();
       }
     });
 
@@ -202,7 +215,8 @@ test.describe(
       const replied = reviews.cardFor("Ben Carter");
       await expect(replied).toBeVisible();
       await expect(replied).toContainText(edited);
-      await expect(reviews.replyState(replied)).toHaveText(
+      // The line now also says how long it usually takes.
+      await expect(reviews.replyState(replied)).toContainText(
         "Waiting for Google to publish"
       );
     });

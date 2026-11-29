@@ -17,8 +17,10 @@
  \* `--grep @growth-a`, `--grep @reservations-audit`,
  \* `--grep @reservations-phase4`,
  * `--grep @attribution`, `--grep @affiliate-commission`,
+ * `--grep @affiliate-lifecycle`,
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
- * `--grep @owner-gift-cards`, `--grep @how-to-links`.
+ * `--grep @owner-gift-cards`, `--grep @send-receipt`,
+ * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -42,13 +44,20 @@ export const RELEASED_ON_QA = {
   cartRemoveStands: true,
   /** RestauNax branch fix/switch-click-target — a click on a switch's label
    *  text or row no longer toggles it; only the switch does (theme-level). */
-  switchClickTarget: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  switchClickTarget: true,
   /** RestauNax branch feat/sales-attribution — who brought a restaurant in
    *  (HQ "Brought in by", card leaderboard, affiliate Sales tab). */
   attribution: true,
   /** RestauNax branch feat/sales-attribution (Plan 2) — affiliate commission
    *  plan, program defaults, termination outcome. */
   affiliateCommission: true,
+  /** RestauNax branch fix/affiliate-lifecycle — the rebuilt affiliate portal
+   *  (Overview / Your restaurants / Payments, one `money` summary) and HQ
+   *  affiliate details (that affiliate's payouts, Forfeited card). The
+   *  affiliate details API carries `money`. On QA since 2026-11-23 (#1197). */
+  affiliateLifecycle: true,
   /** RestauNax back-office audit, Stage 1 paywall (branch bo1031/paywall,
    *  docs/features/back-office/audit-2026-10/W5_PAYWALL_TASKS.md): Menu TVs,
    *  Social Media and Voice AI gated; 404 before the add-on check (L2);
@@ -89,7 +98,9 @@ export const RELEASED_ON_QA = {
    *  Kept false (2026-11-01): not part of the back-office QA run, and
    *  TC-1120 answers 400 instead of 403 TABLE_QR_ORDER_TO_PRINT on QA — not
    *  investigated yet. */
-  printBuilders: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  printBuilders: true,
   /** RestauNax branch fix/reservations-audit (2026-10-31 audit fixes):
    *  allergyAlert / createdAt on staff rows, public timeZone + party bounds,
    *  checked waitlist/ARRIVED edits, partial seating, CONFIRMED linkable,
@@ -128,7 +139,9 @@ export const RELEASED_ON_QA = {
   /** RestauNax branch feat/google-review-replies — /api/google-business/*
    *  (connect a Google Business Profile, list reviews, post/edit/delete
    *  replies, AI drafts, reply settings). */
-  googleReviews: false,
+  // On QA since 2026-11-29: QA runs the fake Google client
+  // (GOOGLE_BUSINESS_PROVIDER=fake) and both suites pass there.
+  googleReviews: true,
   /** RestauNax branch feat/books-offboarding — books and Avalara Disconnect
    *  is RestauNax staff only; past entries stay downloadable without the
    *  add-on (GET /api/accounting/:id/past). Flip once it is on QA. */
@@ -136,21 +149,40 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/owner-gift-cards (plans A + B + web) — owner gift card
    *  reports, cards, batches, cash-out, disputes and the POS sell/reload
    *  routes. Flip once it is on QA. */
-  ownerGiftCards: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  ownerGiftCards: true,
+  /** RestauNax feat/send-receipt (backend): POST /api/tablet/orders/:id/send-receipt,
+   *  the owner send-receipt / receipt-sends / receipt.pdf routes and the
+   *  order search by card last 4 or amount. Flip once it is on QA. */
+  sendReceipt: true,
+  /** RestauNax feat/send-receipt (dashboard): Order details offers
+   *  "Download receipt" and "Send receipt". Flip once it is on QA. */
+  sendReceiptDashboard: true,
+  /** RestauNax feat/send-receipt (GET /api/public/receipts/:token, receipt
+   *  links on the restaurant's storefront) plus template-wind and
+   *  template-lima `/receipt/:token` pages. Gates the storefront PAGE tests
+   *  and the link-host test; flip once the backend and BOTH storefronts are
+   *  on QA. */
+  receiptStorefront: true,
   /** RestauNax feat/gift-cards-owner-ux (backend): GET config carries
    *  `canEditPlatformFields`; an owner PUT silently drops `isEnabled`,
    *  `allowCashFunding` and `allowPhysicalActivation` (RestauNax staff still
    *  write them through the owner route); the stock report is paged
    *  (`?page&limit` → `total`, `page`, `limit`, `totalPages`, `totals` over
    *  every batch). Flip once it is on QA. */
-  giftCardsOwnerUx: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  giftCardsOwnerUx: true,
   /** The dashboard half of feat/gift-cards-owner-ux: "Set up by RestauNax"
    *  read-only rows for owners, the stock report's pagination, Chain
    *  settlement only on a chain or chain member page, no "Money held by" /
    *  "Sold at" in the drawer and finder (chain-only captions). Deployed
    *  separately from the backend. Flip after 41-gift-cards-ui.spec.ts is
    *  green on QA. */
-  giftCardsOwnerUxDashboard: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  giftCardsOwnerUxDashboard: true,
   /** RestauNax PR #1174, feat/hq-notices — HQ → Operations → Notices
    *  (`/api/admin/notices/*`, permission HQ_OPERATIONS_NOTICES), the public
    *  unsubscribe/resubscribe page and `/api/notices/*`. RestauNax PR #1174 —
@@ -168,22 +200,30 @@ export const RELEASED_ON_QA = {
    *  carry `windows`, and the order gate, ordering status and the save
    *  preview read them. Flip once the backend is on QA and
    *  api-split-hours.spec.ts is green there. */
-  splitHours: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHours: true,
   /** The dashboard half of feat/split-hours: "Add hours" in the business
    *  hours editor and the holiday dialog. Deployed separately from the
    *  backend. Flip after 41-split-hours-ui.spec.ts is green on QA. */
-  splitHoursDashboard: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHoursDashboard: true,
   /** Template-lima feat/split-hours: the break of a split day on the
    *  ordering site ("We reopen at 5:00 PM", today's hours with every window,
    *  slots only inside a window). Deployed separately from the backend. Flip
    *  after customer-lima/20-split-hours.spec.ts is green on QA. */
-  splitHoursLima: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHoursLima: true,
   /** Template-wind feat/split-hours: the break of a split day on the
    *  restaurant website (hero "Closed · Opens 5:00 PM", every window in the
    *  hours table, checkout offers only times inside a window and leaves ASAP
    *  when the restaurant closes). Deployed separately from the backend. Flip
    *  after customer/15-split-hours.spec.ts is green on QA. */
-  splitHoursWind: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHoursWind: true,
   /** RestauNax feat/split-hours (b09705706): the public waitlist status read
    *  (`GET /api/public/restaurants/:id/waitlist`) answers 200 `disabled` for a
    *  restaurant without the reservations add-on instead of 403
@@ -191,7 +231,28 @@ export const RELEASED_ON_QA = {
    *  TC-1236 accepts the old 403 too; flip it once the backend is on QA and
    *  the 403 becomes a failure. */
   waitlistStatusWithoutAddon: false,
-  /** RestauNax fix/reservations-howto-pass (8e8ab8b97): the portal's "Watch
+  /** RestauNax feat/deal-copies-late-promotions (backend,
+   *  docs/features/DEAL_COPIES_AND_LATE_PROMOTIONS.md): `Deal.maxPerOrder`
+   *  (owner CRUD, public /active, the deal_max_per_order refusal), the
+   *  quote's `dealSuggestions`, the POS late-promotion window (apply-coupon
+   *  on READY / picked-up orders of the open business day,
+   *  LATE_PROMOTION_* refusals) and `applicable-deals` / `apply-deal`.
+   *  Flip once the backend is on QA and api-deal-copies.spec.ts +
+   *  pos/26-late-promotions.spec.ts are green there. */
+  dealCopies: true,
+  /** The dashboard half of feat/deal-copies-late-promotions: "Limit per
+   *  order (optional)" in the promotion form's Limits card (deal-backed
+   *  promotions). Deployed separately from the backend. Flip after
+   *  42-deal-limit-per-order-ui.spec.ts is green on QA. */
+  dealCopiesDashboard: true,
+  /** Template-wind feat/deal-copies-late-promotions: every Add is a new
+   *  cart entry, "Add another" (deal-add-another), Edit opens THAT entry
+   *  (?entry=), the per-order limit (deal-limit-per-order /
+   *  deal-limit-reached) and the checkout's "Your cart qualifies for …"
+   *  (deal-suggestion). Deployed separately from the backend. Flip after
+   *  customer/16-deal-copies.spec.ts is green on QA. */
+  dealCopiesWind: true,
+  /** RestauNax fix/reservations-howto-pass (#1209): the portal's "Watch
    *  how" links to the public /help guides, and the Reservations preview's
    *  "See how it works" link. */
   howToLinks: false,
@@ -215,6 +276,8 @@ const REASON: Record<ReleasePart, string> = {
     "Restaurant attribution (RestauNax feat/sales-attribution) is not on this environment yet — /api/admin/attribution answers 404",
   affiliateCommission:
     "Affiliate commission (RestauNax feat/sales-attribution) is not on this environment yet — /api/affiliates/admin/program-defaults answers 404",
+  affiliateLifecycle:
+    "The affiliate lifecycle rebuild (RestauNax fix/affiliate-lifecycle) is not on this environment yet — the affiliate details carry no money summary",
   reservationsAudit:
     "The reservations audit fixes (RestauNax fix/reservations-audit) are not on this environment yet — the booking-hours suggestion carries no suggestedMaxPartiesPerSlot",
   reservationsPhase4:
@@ -243,6 +306,12 @@ const REASON: Record<ReleasePart, string> = {
     "Google review replies (RestauNax feat/google-review-replies) is not on this environment yet — /api/google-business/:id answers 404",
   booksOffboarding:
     "Books offboarding (RestauNax feat/books-offboarding) is not on this environment yet — /api/accounting/:id/past answers 404",
+  sendReceipt:
+    "Send any receipt (RestauNax feat/send-receipt) is not on this environment yet: /api/order/statistics/:id/receipt-sends answers 404",
+  sendReceiptDashboard:
+    "The send-receipt dialog (RestauNax feat/send-receipt) is not on this dashboard yet: locales/en/orders.json has no sendReceipt block",
+  receiptStorefront:
+    "The receipt page on the storefront (RestauNax feat/send-receipt, template-wind and template-lima /receipt/:token) is not on this environment yet: GET /api/public/receipts/:token answers no JSON 404 or a storefront has no receipt page",
   ownerGiftCards:
     "Owner gift cards (RestauNax feat/owner-gift-cards) are not on this environment yet — /api/gift-cards/restaurants/:id/reports/summary answers 404",
   giftCardsOwnerUx:
@@ -263,6 +332,12 @@ const REASON: Record<ReleasePart, string> = {
     "The public waitlist status still answers 403 without the reservations add-on (RestauNax feat/split-hours b09705706 is not on this environment yet)",
   splitHoursWind:
     "Split hours (Template-wind feat/split-hours) are not on this website yet — checkout has no order-time-notice in the break",
+  dealCopies:
+    "Deal copies and late promotions (RestauNax feat/deal-copies-late-promotions) are not on this environment yet — the owner's deal read carries no maxPerOrder",
+  dealCopiesDashboard:
+    "The deal 'Limit per order' field (RestauNax feat/deal-copies-late-promotions) is not on this dashboard yet — locales/en/promotions.json has no rules.card.limits.perOrder",
+  dealCopiesWind:
+    "Deal copies (Template-wind feat/deal-copies-late-promotions) are not on this website yet — the deal builder has no deal-add-another after an Add",
   howToLinks:
     "The portal's Watch how links (RestauNax fix/reservations-howto-pass) are not on this dashboard yet — locales/en/common.json has no help.watchHow",
 };
@@ -414,6 +489,23 @@ export async function probeAffiliateCommission(
     adminToken
   );
   return res.status !== 404;
+}
+
+/**
+ * Is the affiliate lifecycle rebuild deployed? The admin affiliate details
+ * carry the one `money` summary only once it is. Read-only.
+ */
+export async function probeAffiliateLifecycle(
+  adminToken: string,
+  affiliateId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ affiliate?: { money?: unknown } }>(
+    "GET",
+    `/api/affiliates/admin/affiliates/${affiliateId}`,
+    undefined,
+    adminToken
+  );
+  return res.status === 200 && res.data?.affiliate?.money !== undefined;
 }
 
 /**
@@ -748,6 +840,101 @@ export async function probeSplitHoursDashboard(): Promise<boolean> {
       businessHours?: { addHours?: unknown };
     };
     return typeof json.businessHours?.addHours === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is send-any-receipt deployed (backend)? `GET /api/order/statistics/:id/
+ * receipt-sends` on a REAL order of the owner's restaurant answers 200 with it
+ * and 404 (no such route) before. Read-only; pass any order the owner has.
+ */
+export async function probeSendReceipt(
+  ownerToken: string,
+  orderId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw(
+    "GET",
+    `/api/order/statistics/${orderId}/receipt-sends`,
+    undefined,
+    ownerToken
+  );
+  return res.status !== 404;
+}
+
+/**
+ * Is the send-receipt DASHBOARD deployed? Its `locales/en/orders.json` has a
+ * `sendReceipt` block only with the change. Read-only, no auth.
+ */
+export async function probeSendReceiptDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/orders.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as { sendReceipt?: { send?: unknown } };
+    return typeof json.sendReceipt?.send === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is the public receipt endpoint deployed? A well-formed unknown token answers
+ * the endpoint's own JSON 404 `{success:false}`; before the change the route
+ * does not exist and the answer is the app's HTML 404. Read-only, no auth.
+ */
+export async function probeReceiptEndpoint(
+  backendUrl: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${backendUrl.replace(/\/+$/, "")}/api/public/receipts/${"A".repeat(22)}`
+    );
+    if (res.status !== 404) return false;
+    const json = (await res.json()) as { success?: unknown };
+    return json.success === false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are deal copies / late promotions deployed on the backend? The owner's
+ * deal read (`GET /api/deals/:id`, every column of the row) carries
+ * `maxPerOrder` (null by default) only once the column exists. Read-only.
+ */
+export async function probeDealCopies(
+  accessToken: string,
+  dealId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ deal?: Record<string, unknown> }>(
+    "GET",
+    `/api/deals/${dealId}`,
+    undefined,
+    accessToken
+  );
+  return (
+    res.status === 200 && !!res.data?.deal && "maxPerOrder" in res.data.deal
+  );
+}
+
+/**
+ * Is the dashboard's "Limit per order" field deployed? Its
+ * `locales/en/promotions.json` has `rules.card.limits.perOrder.label` only
+ * with the change. Read-only, no auth.
+ */
+export async function probeDealCopiesDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/promotions.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      rules?: { card?: { limits?: { perOrder?: { label?: unknown } } } };
+    };
+    return typeof json.rules?.card?.limits?.perOrder?.label === "string";
   } catch {
     return false;
   }
