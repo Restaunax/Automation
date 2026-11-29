@@ -35,6 +35,7 @@ import {
 } from "../../../utils/apiHelper";
 import { generateRunId, readSharedState } from "../../../utils/testData";
 import { userPermissions } from "../../../utils/hqNoticesApi";
+import { acquireSuiteLock } from "../../../utils/suiteLock";
 import { listEmailIds, waitForEmail } from "../../../utils/emailHelper";
 import { requireRelease, probeGoogleReviews } from "../../../utils/releaseGate";
 import * as gb from "../../../utils/googleBusinessApi";
@@ -67,6 +68,7 @@ test.describe("Google review replies — API", () => {
   let strangerToken = "";
   /** The throwaway restaurant of a second owner minted for this run. */
   let mintedRid = "";
+  let releaseLock: (() => void) | undefined;
   let adminToken = "";
   let connected = false;
   /** The backend runs the fake Google client: cleanup is safe (beforeAll). */
@@ -104,7 +106,10 @@ test.describe("Google review replies — API", () => {
   }
 
   test.beforeAll(async () => {
-    test.setTimeout(120_000);
+    // Up to 10 minutes of waiting for the other Google reviews file (they
+    // share the owner, the restaurant and the fake listing), then the setup.
+    test.setTimeout(12 * 60_000);
+    releaseLock = await acquireSuiteLock("google-reviews");
     token = (await apiLogin(OWNER_EMAIL, OWNER_PASSWORD)).accessToken;
     const owned = await getOwnerRestaurants(token);
     // Which restaurant: NOT owned[0] (the list's order is not stable) and NOT
@@ -184,7 +189,10 @@ test.describe("Google review replies — API", () => {
     test.setTimeout(120_000);
     if (mintedRid && adminToken)
       await deleteTestRestaurant(adminToken, mintedRid).catch(() => undefined);
-    if (!fake || !token || !rid) return;
+    if (!fake || !token || !rid) {
+      releaseLock?.();
+      return;
+    }
     try {
       // A failed alert-settings test must not leave the switches flipped.
       if (alertBaseline) await gb.putReplySettings(token, rid, alertBaseline);
@@ -193,6 +201,7 @@ test.describe("Google review replies — API", () => {
     } finally {
       // Frees FAKE_PLACE_1 for the next run / other restaurants.
       await gb.disconnect(token, rid).catch(() => undefined);
+      releaseLock?.();
     }
   });
 

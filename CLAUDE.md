@@ -235,6 +235,18 @@ Click the **switch itself**: `getByRole("switch", { name })`, an `#id` (MUI puts
 
 ---
 
+### Files that share one QA resource
+
+A spec file normally isolates itself with its own data, so files run in
+parallel. When two files cannot (the two Google review suites share the owner,
+the restaurant and the backend's one fake Google listing), each takes a named
+lock in `beforeAll` and releases it in `afterAll`: `acquireSuiteLock(name)` in
+`utils/suiteLock.ts`. The Google review suites link on Automation Chain
+location A, never the seed restaurant (its real Google place is on file, so the
+fake listing is refused there).
+
+---
+
 ## Test Utilities
 
 | File                         | Exports                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
