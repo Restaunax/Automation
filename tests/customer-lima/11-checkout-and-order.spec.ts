@@ -3,6 +3,7 @@ import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { createLimaCheckoutPage } from "../../pages/lima/LimaCheckoutPage";
 import { createLimaStorefrontPage } from "../../pages/lima/LimaStorefrontPage";
+import { releasePresent } from "../../utils/releaseGate";
 import { STRIPE_CARDS } from "../../utils/stripeCards";
 import { fillStripePaymentElement } from "../../utils/stripeHelper";
 import {
@@ -91,6 +92,14 @@ test.describe("Lima — checkout and payment", () => {
     await checkout.assertOrderConfirmed();
     // The confirmation is a route like any other — it must not escape the slug.
     expect(page.url()).toContain(`/${restaurantSlug}/order-confirmation/`);
+
+    // The permanent Receipt # sits beside the daily Order #.
+    const receipt = page.getByText(/Receipt #\s*\d+/).first();
+    const shown = await receipt
+      .waitFor({ state: "visible", timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    releasePresent("orderConfirmationDetails", shown);
   });
 
   test("TC-L41: a declined card shows an error and places no order", async ({

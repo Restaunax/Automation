@@ -40,7 +40,11 @@ import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { generateRunId } from "../../utils/testData";
 import { localDbReady, localSql } from "../../utils/reservationPhase4Api";
-import { probeSendReceipt, requireRelease } from "../../utils/releaseGate";
+import {
+  probeSendReceipt,
+  releasePresent,
+  requireRelease,
+} from "../../utils/releaseGate";
 import { waitForEmail } from "../../utils/emailHelper";
 import {
   apiLogin,
@@ -292,12 +296,27 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
   test("TC-2069: a kiosk may send a fresh order but not one older than 24h; a register without a staff session gets 401", async () => {
     gate();
     const fresh = await paidOrder();
+    const kioskTo = mail();
     const ok = await sendReceiptTabletRaw(kiosk, undefined, fresh, {
       channel: "email",
-      to: mail(),
+      to: kioskTo,
     });
     expect(ok.status, JSON.stringify(ok.data)).toBe(200);
     expect(ok.data.send).toMatchObject({ source: "KIOSK", succeeded: true });
+    // The kiosk sends the same receipt email an owner does: View receipt +
+    // Download PDF (it used to send the order confirmation, with neither).
+    if (process.env.MAILPIT_BASE_URL) {
+      const sent = await waitForEmail(kioskTo, { timeoutMs: 30_000 });
+      if (
+        releasePresent(
+          "kioskReceiptEmail",
+          /\/r\/[\w-]+\/pdf/.test(sent.html_body)
+        )
+      ) {
+        expect(sent.html_body).toContain("View receipt");
+        expect(sent.html_body).toContain("Download PDF");
+      }
+    }
 
     // The 24h refusal needs an old order: only where the database is reachable.
     if (localOnly) {

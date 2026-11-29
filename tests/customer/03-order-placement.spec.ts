@@ -8,6 +8,7 @@ import {
   generateUserEmail,
   generateSeedPhone,
 } from "../../utils/testData";
+import { releasePresent } from "../../utils/releaseGate";
 import { STRIPE_CARDS } from "../../utils/stripeCards";
 
 const TEMPLATE_WIND_URL = process.env.TEMPLATE_WIND_URL ?? "";
@@ -97,6 +98,18 @@ test.describe("Customer — Order Placement", () => {
       await confirmationPage.assertCustomerName("Jane");
       await allure.parameter("URL", page.url());
     });
+
+    await allure.step(
+      "Shows the permanent Receipt # beside the Order #",
+      async () => {
+        const receipt = page.getByText(/Receipt #\s*\d+/).first();
+        const shown = await receipt
+          .waitFor({ state: "visible", timeout: 10_000 })
+          .then(() => true)
+          .catch(() => false);
+        releasePresent("orderConfirmationDetails", shown);
+      }
+    );
   });
 
   test("TC-64: a declined card shows a payment error and does not place the order", async ({
