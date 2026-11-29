@@ -30,6 +30,7 @@
  * Needs OWNER_EMAIL / OWNER_PASSWORD; logs in through the UI itself (no
  * globalSetup storageState). Gated by RELEASED_ON_QA.googleReviews.
  */
+import { readSharedState } from "../../../utils/testData";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
@@ -100,7 +101,13 @@ test.describe(
       test.setTimeout(180_000);
       token = (await apiLogin(OWNER_EMAIL, OWNER_PASSWORD)).accessToken;
       const owned = await getOwnerRestaurants(token);
-      rid = owned[0]?.id ?? "";
+      // Automation Chain location A, not owned[0] and not the seed restaurant
+      // (see api-google-reviews.spec.ts → beforeAll for why).
+      const state = readSharedState();
+      rid =
+        owned.find((r) => r.id === state.chainLocationAId)?.id ??
+        owned.find((r) => r.id !== state.restaurantId)?.id ??
+        "";
       test.skip(!rid, "the owner has no restaurant");
       requireRelease("googleReviews", await probeGoogleReviews(token, rid));
       // Before any cleanup: on the real client it would be a real disconnect.
