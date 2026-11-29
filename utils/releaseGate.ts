@@ -44,7 +44,9 @@ export const RELEASED_ON_QA = {
   cartRemoveStands: true,
   /** RestauNax branch fix/switch-click-target — a click on a switch's label
    *  text or row no longer toggles it; only the switch does (theme-level). */
-  switchClickTarget: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  switchClickTarget: true,
   /** RestauNax branch feat/sales-attribution — who brought a restaurant in
    *  (HQ "Brought in by", card leaderboard, affiliate Sales tab). */
   attribution: true,
@@ -96,7 +98,9 @@ export const RELEASED_ON_QA = {
    *  Kept false (2026-11-01): not part of the back-office QA run, and
    *  TC-1120 answers 400 instead of 403 TABLE_QR_ORDER_TO_PRINT on QA — not
    *  investigated yet. */
-  printBuilders: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  printBuilders: true,
   /** RestauNax branch fix/reservations-audit (2026-10-31 audit fixes):
    *  allergyAlert / createdAt on staff rows, public timeZone + party bounds,
    *  checked waitlist/ARRIVED edits, partial seating, CONFIRMED linkable,
@@ -143,7 +147,9 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/owner-gift-cards (plans A + B + web) — owner gift card
    *  reports, cards, batches, cash-out, disputes and the POS sell/reload
    *  routes. Flip once it is on QA. */
-  ownerGiftCards: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  ownerGiftCards: true,
   /** RestauNax feat/send-receipt (backend): POST /api/tablet/orders/:id/send-receipt,
    *  the owner send-receipt / receipt-sends / receipt.pdf routes and the
    *  order search by card last 4 or amount. Flip once it is on QA. */
@@ -163,14 +169,18 @@ export const RELEASED_ON_QA = {
    *  write them through the owner route); the stock report is paged
    *  (`?page&limit` → `total`, `page`, `limit`, `totalPages`, `totals` over
    *  every batch). Flip once it is on QA. */
-  giftCardsOwnerUx: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  giftCardsOwnerUx: true,
   /** The dashboard half of feat/gift-cards-owner-ux: "Set up by RestauNax"
    *  read-only rows for owners, the stock report's pagination, Chain
    *  settlement only on a chain or chain member page, no "Money held by" /
    *  "Sold at" in the drawer and finder (chain-only captions). Deployed
    *  separately from the backend. Flip after 41-gift-cards-ui.spec.ts is
    *  green on QA. */
-  giftCardsOwnerUxDashboard: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  giftCardsOwnerUxDashboard: true,
   /** RestauNax PR #1174, feat/hq-notices — HQ → Operations → Notices
    *  (`/api/admin/notices/*`, permission HQ_OPERATIONS_NOTICES), the public
    *  unsubscribe/resubscribe page and `/api/notices/*`. RestauNax PR #1174 —
@@ -188,22 +198,30 @@ export const RELEASED_ON_QA = {
    *  carry `windows`, and the order gate, ordering status and the save
    *  preview read them. Flip once the backend is on QA and
    *  api-split-hours.spec.ts is green there. */
-  splitHours: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHours: true,
   /** The dashboard half of feat/split-hours: "Add hours" in the business
    *  hours editor and the holiday dialog. Deployed separately from the
    *  backend. Flip after 41-split-hours-ui.spec.ts is green on QA. */
-  splitHoursDashboard: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHoursDashboard: true,
   /** Template-lima feat/split-hours: the break of a split day on the
    *  ordering site ("We reopen at 5:00 PM", today's hours with every window,
    *  slots only inside a window). Deployed separately from the backend. Flip
    *  after customer-lima/20-split-hours.spec.ts is green on QA. */
-  splitHoursLima: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHoursLima: true,
   /** Template-wind feat/split-hours: the break of a split day on the
    *  restaurant website (hero "Closed · Opens 5:00 PM", every window in the
    *  hours table, checkout offers only times inside a window and leaves ASAP
    *  when the restaurant closes). Deployed separately from the backend. Flip
    *  after customer/15-split-hours.spec.ts is green on QA. */
-  splitHoursWind: false,
+  // On QA: every test behind this gate ran and passed in the full run of
+  // 2026-11-29 (Automation run 46274678361), so a miss now fails.
+  splitHoursWind: true,
   /** RestauNax feat/split-hours (b09705706): the public waitlist status read
    *  (`GET /api/public/restaurants/:id/waitlist`) answers 200 `disabled` for a
    *  restaurant without the reservations add-on instead of 403
