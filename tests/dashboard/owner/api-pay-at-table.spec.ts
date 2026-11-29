@@ -1060,7 +1060,10 @@ test.describe("Pay at the table — the guest's phone, on QA (API)", () => {
     expect(badEmail.status).toBe(400);
     expect(badEmail.data.code).toBe("EMAIL_INVALID");
     const noLeg = await checkPayRaw("POST", tokens.C0, "/receipt", {
-      legId: c0Leg(0).replace(/.$/, "0"),
+      // A leg id that is not this check's: the last character changed. (It used
+      // to be overwritten with "0", which left an id already ending in 0 as the
+      // real leg, and the send answered 409 "already sent": 1 run in 16.)
+      legId: c0Leg(0).replace(/.$/, (c) => (c === "0" ? "1" : "0")),
       email: generateUserEmail("pat-x"),
     });
     expect(noLeg.status).toBe(404);

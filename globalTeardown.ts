@@ -177,9 +177,11 @@ export default async function globalTeardown(): Promise<void> {
     }
 
     if (accessToken && restaurantId) {
-      // Sweep categories the menu-management UI tests created (this run's
-      // "Test Starters <id>" / "TC45 Delete <id>" plus any prior leftovers,
-      // including orphaned "Automation Items" seed groups from older runs).
+      // Sweep categories earlier runs left behind ("Test Starters <id>",
+      // "TC45 Delete <id>", orphaned "Automation Items" seed groups). Only
+      // ones older than the sweep window: a younger one may belong to a run
+      // that is still going (utils/sweepAge.ts). The coupon and deal sweeps
+      // above follow the same rule.
       try {
         const groupsDeleted = await deleteAutomationMenuGroups(
           accessToken,

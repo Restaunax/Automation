@@ -3,6 +3,7 @@ import { test, expect } from "../../../fixtures/base";
 import { createOwnerRestaurantManagementPage } from "../../../pages/dashboard/owner/OwnerRestaurantManagementPage";
 import { createOwnerMenuPage } from "../../../pages/dashboard/owner/OwnerMenuPage";
 import { readSharedState, generateRunId } from "../../../utils/testData";
+import { apiLogin, deleteAutomationMenuGroups } from "../../../utils/apiHelper";
 
 const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
@@ -10,9 +11,10 @@ const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
 const RUN_ID = generateRunId();
 // RUN_ID (uuid-based) keeps names unique per run AND per retry — retries run
 // in a fresh worker, so the module re-evaluates and a failed first attempt's
-// category can't collide with the retry's. globalTeardown sweeps any
-// "Test Starters *"/"TC45 Delete *" categories left behind (this run's and
-// prior interrupted runs') via deleteAutomationMenuGroups.
+// category can't collide with the retry's. The file deletes its own
+// categories in afterAll; if it is killed first, a later run's globalTeardown
+// sweeps "Test Starters *"/"TC45 Delete *" once they are older than the sweep
+// window (utils/sweepAge.ts).
 const TEST_CATEGORY_NAME = `Test Starters ${RUN_ID}`;
 const TEST_ITEM_NAME = `Automation Bruschetta ${RUN_ID}`;
 const TEST_ITEM_PRICE = "9.99";
@@ -83,6 +85,31 @@ test.describe("Owner — Menu Management", () => {
       menuPage = createOwnerMenuPage(ownerPage);
       await mgmtPage.goto(restaurantId);
       await menuPage.navigateToMenuTab();
+    });
+
+    // This file's own categories (the run id is in every name). The teardown
+    // sweep leaves anything younger than its window alone, so the file cleans
+    // up after itself.
+    test.afterAll(async () => {
+      const { restaurantId: rid } = readSharedState();
+      const adminEmail = process.env.ADMIN_EMAIL;
+      const adminPassword = process.env.ADMIN_PASSWORD;
+      try {
+        const owner = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
+        const adminToken =
+          adminEmail && adminPassword
+            ? (await apiLogin(adminEmail, adminPassword)).accessToken
+            : undefined;
+        await deleteAutomationMenuGroups(
+          owner.accessToken,
+          rid,
+          adminToken,
+          new RegExp(`^(Test Starters|TC45 Delete) ${RUN_ID}`),
+          0
+        );
+      } catch (err) {
+        console.warn("[04-menu-management] own-category cleanup failed:", err);
+      }
     });
 
     test("TC-20: owner can create a new menu category", async () => {
