@@ -31,6 +31,7 @@ import {
   getHostRaw,
   getReservationSettingsOwnerRaw,
   putReservationSettingsOwnerRaw,
+  setBusinessHoursApi,
 } from "../../../utils/apiHelper";
 import {
   mintPhase4Tenant,
@@ -78,7 +79,29 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     atLocal(t.timeZone, localDateKey(t.timeZone, 1), hhmm);
 
   test.beforeAll(async () => {
-    t = await mintPhase4Tenant(runId, { label: "Alerts" });
+    // An 8-top: TC-2126 books a party of 6 (a 4-top fits no one that size).
+    t = await mintPhase4Tenant(runId, { label: "Alerts", tableCapacity: 8 });
+    // Open around the clock: guests may only book while the restaurant is
+    // open (RestauNax #1209), and these tests are about alerts, not hours.
+    await setBusinessHoursApi(
+      t.token,
+      t.restaurantId,
+      [
+        "SUNDAY",
+        "MONDAY",
+        "TUESDAY",
+        "WEDNESDAY",
+        "THURSDAY",
+        "FRIDAY",
+        "SATURDAY",
+      ].map((day) => ({
+        day,
+        openingTime: null,
+        closingTime: null,
+        isClosed: false,
+        is24Hours: true,
+      }))
+    );
     const res = await getReservationSettingsOwnerRaw(t.token, t.restaurantId);
     supported = typeof unwrap(res)?.newBookingPush === "string";
   });
@@ -217,7 +240,9 @@ test.describe("Owner — Reservations staff alerts @reservations-staff-alerts", 
     const notBefore = new Date();
     const created = await createPublicReservationRaw(t.restaurantId, {
       partySize: 6,
-      scheduledAt: tomorrowAt("20:00"),
+      // Away from the other tests' evening bookings: the tenant paces at two
+      // parties per slot, and long large-party bookings overlap.
+      scheduledAt: tomorrowAt("13:00"),
       guestName,
       guestPhone: phone(),
       guestNotes: "Peanut allergy",

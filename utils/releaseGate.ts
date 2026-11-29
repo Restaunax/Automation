@@ -254,8 +254,9 @@ export const RELEASED_ON_QA = {
   dealCopiesWind: true,
   /** RestauNax fix/reservations-howto-pass (#1209): the portal's "Watch
    *  how" links to the public /help guides, and the Reservations preview's
-   *  "See how it works" link. */
-  howToLinks: false,
+   *  "See how it works" link. On QA since 2026-11-29 (TC-2120/2121 green
+   *  there). */
+  howToLinks: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
