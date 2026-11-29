@@ -4445,3 +4445,39 @@ restaunax `docs/features/RECEIPTS.md`. Staff on a register or handheld, owners i
 | TC          | What it checks                                                                                                                                                                                                                                      |
 | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **TC-2076** | Order details offers "Download receipt" (the browser saves `receipt-<n>.pdf`, a real PDF) and "Send receipt": with Email chosen and an address entered, "Receipt sent." shows, the history lists "Email to a•••@…" and the message reaches Mailpit. |
+
+### `dashboard/owner/38-reservations-staff-alerts.spec.ts`
+
+Staff alerts for online bookings (RestauNax `TABLE_RESERVATIONS.md` → "Staff alerts for online bookings"). Own throwaway tenant (`mintPhase4Tenant`); skips on a backend without `newBookingPush`; the email cases need `MAILPIT_BASE_URL`. The morning summary is time-driven and covered by the backend's unit tests. Written 2026-11-22, not yet run against a stack that has the change.
+
+| TC          | What it checks                                                                                                                                                                                                                |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2122** | Defaults: `newBookingPush` `SAME_DAY_AND_LARGE`, `bookingAlertEmails` and `bookingSummaryEmail` false; an unknown push value is refused (400).                                                                                |
+| **TC-2123** | Reservations → Settings → Staff alerts card: the same-day/large choice starts checked; picking "Every online booking, change and cancellation" and turning on the morning summary saves exactly those (GET reads them back).  |
+| **TC-2124** | A guest's online booking is `isNew` on the tablet host feed; `POST /api/tablet/reservations/:id/seen` clears it (`changed: true`), and a second call changes nothing.                                                         |
+| **TC-2125** | A staff phone booking is created with `isNew: false`.                                                                                                                                                                         |
+| **TC-2126** | Booking emails on: the owner gets "New booking: <guest>…" (with the allergy note) for an online booking and "Booking cancelled: <guest>…" after the guest cancels from the manage link; a staff phone booking sends no email. |
+| **TC-2127** | The HQ grant of `TABLE_RESERVATIONS` sent the owner "Reservations is on…" with the link to https://restaunax.com/help/reservations.                                                                                           |
+
+### `dashboard/owner/42-reservations-open-hours.spec.ts`
+
+Guests can only book while the restaurant is open (RestauNax `TABLE_RESERVATIONS.md` → "Booking hours vs business hours", 2026-11-22). Own throwaway tenant with an all-day booking window and business hours split into lunch 11:00–15:00 and dinner 17:00–22:00. TC-2061..2064 skip on a backend without `newBookingPush` on reservation settings (same release).
+
+| TC          | What it checks                                                                                                                                                                                                       |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2061** | Public availability a week out offers 11:00 and 17:00 but nothing from 15:00 to 16:45 and nothing before 11:00 or from 22:00.                                                                                        |
+| **TC-2062** | A guest booking at 16:00 (the break) is refused 409 `RESERVATION_SLOT_UNAVAILABLE`; 18:00 books (201).                                                                                                               |
+| **TC-2063** | A date closed under Store Settings > Holiday & special hours answers `closed: true, reason: closed_override` and the date strip says `closed`; a lunch-only special date offers no time from 15:00.                  |
+| **TC-2064** | A staff (owner portal) booking at 15:30 is created with `outsideHours: true`; one at 12:00 carries no `outsideHours`.                                                                                                |
+| **TC-2065** | Online waitlist on: during a break around now the status reads `closed` and joining is refused 409 `WAITLIST_CLOSED`; inside a window it reads `open`.                                                               |
+| **TC-2066** | Staff move a 12:30 booking to 15:30 from the owner portal: saved with `outsideHours: true`; the host stand moves it to 18:30 (no `outsideHours`), then to 16:15 (`outsideHours: true`).                              |
+| **TC-2067** | A restaurant without the Reservations add-on turns table service on in Store Settings > Dine-in: Tables & Floor appears in the Store Operations menu without a page reload; turning it off hides it again (spec 43). |
+
+### `dashboard/owner/44-how-to-links.spec.ts`
+
+"Watch how" links from the owner portal to the public how-to guides (restaunax-web `/help`, RestauNax `fix/reservations-howto-pass`). Own throwaway tenant with table service on; gated by `RELEASED_ON_QA.howToLinks` (probe: `help.watchHow` in the dashboard's `common.json`). Hrefs compared by path, since the host is the dashboard's `VITE_MARKETING_URL`.
+
+| TC          | What it checks                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2120** | With the Reservations add-on granted, each screen links its own guide in a new tab and nothing else: Store Settings Dine-in (turn on table service) and Holiday & special hours; Tables & Floor floor plan, then Sections & tables (sections, tables, combinations); Reservations Bookings, then Settings (online booking, booking rules, booking hours, how long tables stay, plus waitlist, rotation and deposits where offered). |
+| **TC-2121** | Without the add-on, the Reservations preview shows "See how it works: step-by-step videos" linking `/help/reservations`; skipped where Reservations isn't offered to the restaurant.                                                                                                                                                                                                                                                |

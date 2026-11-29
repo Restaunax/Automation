@@ -79,6 +79,7 @@ import {
   putReservationSettingsOwnerRaw,
   createReservationServicePeriodOwnerRaw,
   createReservationOwnerRaw,
+  getReservationSettingsOwnerRaw,
   patchReservationOwnerRaw,
   createReservationTabletRaw,
   getHostRaw,
@@ -95,6 +96,10 @@ import {
   type TabletDevice,
   type ApiMenuItem,
 } from "../../utils/apiHelper";
+import {
+  localDbReady,
+  setReservationTimeLocal,
+} from "../../utils/reservationPhase4Api";
 
 const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
@@ -704,13 +709,19 @@ test.describe("POS — Reservation Lifecycle (tablet host stand)", () => {
     expect(errorCode(attempt.data)).toBe("RESERVATION_NOT_LINKABLE");
   });
 
-  test("TC-410: early no-show capability split — STAFF 403s inside the grace window, MANAGER succeeds", async () => {
+  // TC-410 used to no-show a booking ~48h out as its "inside the grace
+  // window" case. Since 2026-11-20 no booking is a no-show before its own
+  // time (RESERVATION_NO_SHOW_TOO_EARLY), and the API refuses to create a
+  // booking in the past, so a booking that is DUE but still inside its grace
+  // window can't be made on QA without waiting. So: TC-410 pins the
+  // before-the-time rule on every stack, and the real grace-window split
+  // (TC-2059) runs on the local stack only, where localSql ages the booking.
+  test("TC-410: no no-show before the booked time — STAFF still 403s on the early-no-show gate, MANAGER gets 409 RESERVATION_NO_SHOW_TOO_EARLY, nothing changes", async () => {
     await allure.description(
-      "A booking scheduled ~48h out is still inside its grace window right " +
-        "now (now < scheduledAt + graceMinutes is trivially true for a " +
-        "future booking) — `no_show` needs OVERRIDE_RESERVATION_CONFLICT " +
-        "while early. STAFF (HOST_MANAGE_RESERVATIONS only) → 403 " +
-        "AUTH_FORBIDDEN; MANAGER → 200, status NO_SHOW."
+      "A booking ~48h out. STAFF (HOST_MANAGE_RESERVATIONS only) is stopped " +
+        "first by the early-no-show capability gate → 403 AUTH_FORBIDDEN. " +
+        "MANAGER passes that gate but the booking's time hasn't come → 409 " +
+        "RESERVATION_NO_SHOW_TOO_EARLY. The booking keeps its status."
     );
     const res = unwrap(
       await createReservationOwnerRaw(token, restaurantId, {
@@ -741,14 +752,128 @@ test.describe("POS — Reservation Lifecycle (tablet host stand)", () => {
       managerPin
     );
     staffSession = managerSess;
-    const allowed = await reservationStatusTabletRaw(
+    const tooEarly = await reservationStatusTabletRaw(
       tabletToken,
       managerSess,
       res.id,
       "no_show"
     );
+    expect(tooEarly.status, msg(tooEarly.data)).toBe(409);
+    expect(errorCode(tooEarly.data)).toBe("RESERVATION_NO_SHOW_TOO_EARLY");
+
+    const after = await patchReservationOwnerRaw(
+      token,
+      restaurantId,
+      res.id,
+      {}
+    );
+    expect(after.status, msg(after.data)).toBe(200);
+    expect(unwrap(after).status).toBe(res.status);
+  });
+
+  test("TC-2058: owner PATCH NO_SHOW on a future booking — 409 RESERVATION_NO_SHOW_TOO_EARLY, the booking is unchanged", async () => {
+    await allure.description(
+      "PATCH /restaurant/:id/reservations/:rid {status: NO_SHOW} on a " +
+        "booking that is still ahead → 409 RESERVATION_NO_SHOW_TOO_EARLY " +
+        "(a party that won't come is a cancellation). Status and time stay " +
+        "as they were."
+    );
+    const res = unwrap(
+      await createReservationOwnerRaw(token, restaurantId, {
+        partySize: 2,
+        scheduledAt: nextSlot(),
+        guestName: `Owner Early NoShow ${runId}`,
+        guestPhone: nextGuestPhone(),
+      })
+    );
+
+    const patched = await patchReservationOwnerRaw(
+      token,
+      restaurantId,
+      res.id,
+      {
+        status: "NO_SHOW",
+      }
+    );
+    expect(patched.status, msg(patched.data)).toBe(409);
+    expect(errorCode(patched.data)).toBe("RESERVATION_NO_SHOW_TOO_EARLY");
+
+    const after = unwrap(
+      await patchReservationOwnerRaw(token, restaurantId, res.id, {})
+    );
+    expect(after.status).toBe(res.status);
+    expect(after.scheduledAt).toBe(res.scheduledAt);
+  });
+
+  test("TC-2059: early no-show capability split inside the grace window — STAFF 403s, MANAGER succeeds; past grace STAFF may (local stack)", async () => {
+    test.skip(
+      !localDbReady(),
+      "Local stack only: needs E2E_LOCAL_DATABASE_URL to age a booking (the API refuses a booking in the past)"
+    );
+    await allure.description(
+      "A booking aged (localSql) to 1 minute past its time is due but inside " +
+        "its grace window: `no_show` needs OVERRIDE_RESERVATION_CONFLICT. " +
+        "STAFF → 403 AUTH_FORBIDDEN; MANAGER → 200 NO_SHOW. A second booking " +
+        "aged past scheduledAt + graceMinutes is a plain no-show: STAFF → 200."
+    );
+    const settings = unwrap(
+      await getReservationSettingsOwnerRaw(token, restaurantId)
+    ) as { graceMinutes: number };
+    expect(settings.graceMinutes).toBeGreaterThan(2);
+    const book = async (label: string) =>
+      unwrap(
+        await createReservationOwnerRaw(token, restaurantId, {
+          partySize: 2,
+          scheduledAt: nextSlot(),
+          guestName: `${label} ${runId}`,
+          guestPhone: nextGuestPhone(),
+        })
+      ) as { id: string };
+
+    const inGrace = await book("Grace NoShow");
+    setReservationTimeLocal(inGrace.id, new Date(Date.now() - 60_000));
+    const staffSess = await tabletStaffSignIn(
+      tabletToken,
+      staffMemberId,
+      staffPin
+    );
+    const denied = await reservationStatusTabletRaw(
+      tabletToken,
+      staffSess,
+      inGrace.id,
+      "no_show"
+    );
+    expect(denied.status, msg(denied.data)).toBe(403);
+    expect(errorCode(denied.data)).toBe("AUTH_FORBIDDEN");
+
+    const managerSess = await tabletStaffSignIn(
+      tabletToken,
+      managerStaffMemberId,
+      managerPin
+    );
+    staffSession = managerSess;
+    const allowed = await reservationStatusTabletRaw(
+      tabletToken,
+      managerSess,
+      inGrace.id,
+      "no_show"
+    );
     expect(allowed.status, msg(allowed.data)).toBe(200);
     expect(unwrap(allowed).status).toBe("NO_SHOW");
+
+    const pastGrace = await book("Late NoShow");
+    setReservationTimeLocal(
+      pastGrace.id,
+      new Date(Date.now() - (settings.graceMinutes + 5) * 60_000)
+    );
+    const plain = await reservationStatusTabletRaw(
+      tabletToken,
+      staffSess,
+      pastGrace.id,
+      "no_show"
+    );
+    expect(plain.status, msg(plain.data)).toBe(200);
+    expect(unwrap(plain).status).toBe("NO_SHOW");
   });
 
   test("TC-411: clientRequestId replay — the same body+id twice answers the SAME reservation, second call replayed", async () => {

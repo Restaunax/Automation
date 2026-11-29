@@ -71,7 +71,10 @@ The POS uses a different auth model from the dashboard:
   → seat → link → settle-in-cash arc `@smoke` (TC-406), the seat-conflict
   capability split (STAFF sees 409; MANAGER's `OVERRIDE_RESERVATION_CONFLICT`
   bypasses it entirely and re-assigns the table), double-link 409,
-  not-linkable 400, early no-show split, `clientRequestId` replay, advisory
+  not-linkable 400, no no-show before the booked time (TC-410 tablet, TC-2058
+  owner PATCH: 409 `RESERVATION_NO_SHOW_TOO_EARLY`), the grace-window
+  early-no-show split (TC-2059, local stack only: it ages the booking with
+  `localSql`), `clientRequestId` replay, advisory
   overbook past the paced cap, host list shape, transfer on a seated check,
   and cancelling a linked order unlinking the reservation WITHOUT reverting
   its status (confirmed: stays SEATED). TC-417 covers the manual table hold

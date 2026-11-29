@@ -20,7 +20,7 @@
  * `--grep @affiliate-lifecycle`,
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
  * `--grep @owner-gift-cards`, `--grep @send-receipt`,
- * `--grep @receipt-storefront`, `--grep @deal-copies`.
+ * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -252,6 +252,10 @@ export const RELEASED_ON_QA = {
    *  (deal-suggestion). Deployed separately from the backend. Flip after
    *  customer/16-deal-copies.spec.ts is green on QA. */
   dealCopiesWind: true,
+  /** RestauNax fix/reservations-howto-pass (#1209): the portal's "Watch
+   *  how" links to the public /help guides, and the Reservations preview's
+   *  "See how it works" link. */
+  howToLinks: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -334,6 +338,8 @@ const REASON: Record<ReleasePart, string> = {
     "The deal 'Limit per order' field (RestauNax feat/deal-copies-late-promotions) is not on this dashboard yet — locales/en/promotions.json has no rules.card.limits.perOrder",
   dealCopiesWind:
     "Deal copies (Template-wind feat/deal-copies-late-promotions) are not on this website yet — the deal builder has no deal-add-another after an Add",
+  howToLinks:
+    "The portal's Watch how links (RestauNax fix/reservations-howto-pass) are not on this dashboard yet — locales/en/common.json has no help.watchHow",
 };
 
 /** Skip (flag off) or fail (flag on) when `present` is false. */
@@ -929,6 +935,23 @@ export async function probeDealCopiesDashboard(): Promise<boolean> {
       rules?: { card?: { limits?: { perOrder?: { label?: unknown } } } };
     };
     return typeof json.rules?.card?.limits?.perOrder?.label === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are the portal's "Watch how" links deployed? Their label ships in the
+ * dashboard's common.json (`help.watchHow`). Read-only.
+ */
+export async function probeHowToLinks(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/common.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as { help?: { watchHow?: unknown } };
+    return typeof json.help?.watchHow === "string";
   } catch {
     return false;
   }
