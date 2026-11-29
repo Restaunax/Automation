@@ -18,7 +18,7 @@
  \* `--grep @reservations-phase4`,
  * `--grep @attribution`, `--grep @affiliate-commission`,
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
- * `--grep @owner-gift-cards`.
+ * `--grep @owner-gift-cards`, `--grep @how-to-links`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -191,6 +191,10 @@ export const RELEASED_ON_QA = {
    *  TC-1236 accepts the old 403 too; flip it once the backend is on QA and
    *  the 403 becomes a failure. */
   waitlistStatusWithoutAddon: false,
+  /** RestauNax fix/reservations-howto-pass (8e8ab8b97): the portal's "Watch
+   *  how" links to the public /help guides, and the Reservations preview's
+   *  "See how it works" link. */
+  howToLinks: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -259,6 +263,8 @@ const REASON: Record<ReleasePart, string> = {
     "The public waitlist status still answers 403 without the reservations add-on (RestauNax feat/split-hours b09705706 is not on this environment yet)",
   splitHoursWind:
     "Split hours (Template-wind feat/split-hours) are not on this website yet — checkout has no order-time-notice in the break",
+  howToLinks:
+    "The portal's Watch how links (RestauNax fix/reservations-howto-pass) are not on this dashboard yet — locales/en/common.json has no help.watchHow",
 };
 
 /** Skip (flag off) or fail (flag on) when `present` is false. */
@@ -742,6 +748,23 @@ export async function probeSplitHoursDashboard(): Promise<boolean> {
       businessHours?: { addHours?: unknown };
     };
     return typeof json.businessHours?.addHours === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are the portal's "Watch how" links deployed? Their label ships in the
+ * dashboard's common.json (`help.watchHow`). Read-only.
+ */
+export async function probeHowToLinks(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/common.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as { help?: { watchHow?: unknown } };
+    return typeof json.help?.watchHow === "string";
   } catch {
     return false;
   }
