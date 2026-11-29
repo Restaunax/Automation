@@ -365,9 +365,30 @@ export const createOwnerReservationsPage = (page: Page) => {
         break;
       await dialog.getByRole("button", { name: "Next month" }).click();
     }
-    await dialog
-      .getByRole("gridcell", { name: String(date.getDate()), exact: true })
-      .click();
+    // After "Next month" the calendar slides: for a moment BOTH months are in
+    // the dialog, so a day number matches two cells, and just before the slide
+    // starts it still matches the OLD month's cell. Pick by the cell's own
+    // date (MUI's data-timestamp, midnight of that day in the browser's time
+    // zone, so within 14 hours of the day's UTC midnight wherever this runs).
+    const utcMidnight = Date.UTC(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate()
+    );
+    const cells = dialog.getByRole("gridcell", {
+      name: String(date.getDate()),
+      exact: true,
+    });
+    await expect(async () => {
+      const stamps = await cells.evaluateAll((els) =>
+        els.map((el) => Number(el.getAttribute("data-timestamp")))
+      );
+      const at = stamps.findIndex(
+        (t) => Math.abs(t - utcMidnight) <= 14 * 3_600_000
+      );
+      expect(at, `no ${monthLabel} cell yet`).toBeGreaterThanOrEqual(0);
+      await cells.nth(at).click({ timeout: 2_000 });
+    }).toPass({ timeout: 10_000 });
     await dialog.waitFor({ state: "hidden", timeout: 5_000 });
   };
 

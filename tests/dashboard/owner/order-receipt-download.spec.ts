@@ -176,7 +176,19 @@ test.describe("Order receipt download and send (UI)", () => {
     expect(receiptNumber).not.toBe("");
 
     // Send by email: the dialog, the notice and the history row.
-    await sheet.getByRole("button", { name: "Send receipt" }).click();
+    // The dialog loads the order's send history when it opens, and that load
+    // resets the address field. "Not sent yet." shows before the load ends, so
+    // typing as soon as it appears gets wiped and Send stays disabled (seen on
+    // CI). Wait for the load itself.
+    const [sendsLoaded] = await Promise.all([
+      page().waitForResponse(
+        (r) =>
+          r.url().includes("/receipt-sends") && r.request().method() === "GET",
+        { timeout: 20_000 }
+      ),
+      sheet.getByRole("button", { name: "Send receipt" }).click(),
+    ]);
+    expect(sendsLoaded.status()).toBe(200);
     const dialog = page().getByRole("dialog", { name: "Send receipt" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByText("Not sent yet.")).toBeVisible();

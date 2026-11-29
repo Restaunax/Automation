@@ -42,6 +42,7 @@ import {
   deleteTestRestaurant,
   ensureBusinessHours,
   ensureOrderingSlug,
+  setRestaurantPublishedApi,
   openRegisterSessionPos,
   sendReceiptOwnerRaw,
   setOwnerPosPin,
@@ -360,6 +361,10 @@ test.describe(
         !slug,
         "could not claim an ordering slug for the throwaway restaurant"
       );
+      // The ordering host only resolves a PUBLISHED restaurant's slug. For an
+      // unpublished one it sends a receipt link to the API host's plain page
+      // (by design), which is not the page under test here.
+      await setRestaurantPublishedApi(adminToken, rid, true);
       await expectReceiptPage(page, `${LIMA_URL}/${slug}`);
     });
   }
