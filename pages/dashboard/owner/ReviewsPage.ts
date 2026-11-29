@@ -80,8 +80,12 @@ export const createReviewsPage = (page: Page) => {
   const settingsField = (name: "signoff" | "contact" | "guidance") =>
     tid(`reply-settings-${name}`);
   const pickTone = async (label: string) => {
-    await tid("reply-settings-tone").click();
-    await page.getByRole("option", { name: label }).click();
+    // The fields are disabled while the saved settings load: a click then
+    // opens nothing. Wait for the control itself, and open it from there.
+    const tone = tid("reply-settings-tone").getByRole("combobox");
+    await expect(tone).not.toHaveAttribute("aria-disabled", "true");
+    await tone.click();
+    await page.getByRole("option", { name: label, exact: true }).click();
   };
   const saveSettings = async () => {
     await tid("reply-settings-save").click();

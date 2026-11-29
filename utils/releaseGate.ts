@@ -139,7 +139,9 @@ export const RELEASED_ON_QA = {
   /** RestauNax branch feat/google-review-replies — /api/google-business/*
    *  (connect a Google Business Profile, list reviews, post/edit/delete
    *  replies, AI drafts, reply settings). */
-  googleReviews: false,
+  // On QA since 2026-11-29: QA runs the fake Google client
+  // (GOOGLE_BUSINESS_PROVIDER=fake) and both suites pass there.
+  googleReviews: true,
   /** RestauNax branch feat/books-offboarding — books and Avalara Disconnect
    *  is RestauNax staff only; past entries stay downloadable without the
    *  add-on (GET /api/accounting/:id/past). Flip once it is on QA. */
