@@ -26,7 +26,13 @@
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
-import { apiLogin, getOwnerRestaurants } from "../../../utils/apiHelper";
+import {
+  apiLogin,
+  createSecondOwner,
+  deleteTestRestaurant,
+  getOwnerRestaurants,
+} from "../../../utils/apiHelper";
+import { generateRunId } from "../../../utils/testData";
 import { listEmailIds, waitForEmail } from "../../../utils/emailHelper";
 import { requireRelease, probeGoogleReviews } from "../../../utils/releaseGate";
 import * as gb from "../../../utils/googleBusinessApi";
@@ -35,6 +41,8 @@ const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
 const OWNER2_EMAIL = process.env.OWNER2_EMAIL ?? "";
 const OWNER2_PASSWORD = process.env.OWNER2_PASSWORD ?? "";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const VIEWER_EMAIL = process.env.GBR_VIEWER_EMAIL ?? "";
 const VIEWER_PASSWORD = process.env.GBR_VIEWER_PASSWORD ?? "";
 const MAILPIT = !!process.env.MAILPIT_BASE_URL;
@@ -53,6 +61,9 @@ test.describe("Google review replies — API", () => {
   let rid = "";
   let strangerRid = "";
   let strangerToken = "";
+  /** The throwaway restaurant of a second owner minted for this run. */
+  let mintedRid = "";
+  let adminToken = "";
   let connected = false;
   /** The backend runs the fake Google client: cleanup is safe (beforeAll). */
   let fake = false;
@@ -116,6 +127,15 @@ test.describe("Google review replies — API", () => {
       strangerRid =
         (await getOwnerRestaurants(strangerToken)).find((r) => !mine.has(r.id))
           ?.id ?? "";
+    } else if (ADMIN_EMAIL && ADMIN_PASSWORD) {
+      // No second owner in the env (CI has none): mint one for this run, so
+      // the tenant-isolation test runs every night instead of skipping.
+      adminToken = (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).accessToken;
+      const second = await createSecondOwner(adminToken, generateRunId(), {
+        alwaysFresh: true,
+      });
+      strangerToken = second.accessToken;
+      strangerRid = mintedRid = second.restaurantId ?? "";
     }
   });
 
@@ -140,6 +160,8 @@ test.describe("Google review replies — API", () => {
 
   test.afterAll(async () => {
     test.setTimeout(120_000);
+    if (mintedRid && adminToken)
+      await deleteTestRestaurant(adminToken, mintedRid).catch(() => undefined);
     if (!fake || !token || !rid) return;
     try {
       // A failed alert-settings test must not leave the switches flipped.
@@ -196,7 +218,11 @@ test.describe("Google review replies — API", () => {
           (l) => l.locationName === gb.FAKE_LOCATION_1
         );
         expect(target, "fake location 1 is listed").toBeTruthy();
-        const link = await gb.linkLocation(token, rid, gb.FAKE_LOCATION_1);
+        const link = await gb.linkLocationConfirmed(
+          token,
+          rid,
+          gb.FAKE_LOCATION_1
+        );
         test.skip(
           link.status === 409 &&
             link.data.errorCode === "GOOGLE_BUSINESS_ALREADY_LINKED",
