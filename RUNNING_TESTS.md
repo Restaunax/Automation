@@ -195,13 +195,15 @@ and grouping features, but requires a Java runtime.
 - **GitHub Actions artifacts** (the `e2e` workflow): the raw Allure report is
   also uploaded as a run artifact (14-day retention) as a backup; failure
   traces/screenshots on failure.
-- **Slack:** genuine failures alert automatically (except runs superseded by a
-  mid-run QA deploy).
+- **Run Summary tab:** every run lists its counts per project and each failed
+  test, and says "did not finish" when the suite was stopped early.
+- **Slack:** needs the `SLACK_WEBHOOK_URL` secret (not set as of 2026-11-29).
+  With it, the nightly posts every day and other runs post on failure (never
+  for a run superseded by a mid-run QA deploy).
 
 > The old Grafana dashboard pipeline (`scripts/publish-results.ts` → backend
 > ingest → Postgres → Grafana) was **backed out** (backend migration
-> `remove_qa_test_results`). The ingest POST is a no-op today; only the Slack
-> alert still fires. Trend history now lives in the hosted report above — don't
+> `remove_qa_test_results`) and the script no longer POSTs to it. Trend history now lives in the hosted report above — don't
 > rebuild it.
 
 ## 5. Clean up artifacts

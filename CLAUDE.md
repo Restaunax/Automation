@@ -337,7 +337,7 @@ npm run test:unit     # Pure helper unit tests (tests/unit, playwright.unit.conf
 | Workflow        | Answers                                 | When                                                  | Secrets     | Time    |
 | --------------- | --------------------------------------- | ----------------------------------------------------- | ----------- | ------- |
 | `static.yml`    | "does the code compile & look right"    | every PR + push to qa/main                            | none        | ~1 min  |
-| `e2e.yml`       | "does the product actually work"        | nightly · after a QA deploy · wind deploy · manual    | QA creds    | ~45 min |
+| `e2e.yml`       | "does the product actually work"        | nightly · after a QA deploy · wind deploy · manual    | QA creds    | 60+ min |
 | `sim-daily.yml` | "did the QA simulator's days run clean" | daily 13:00 UTC (after the 12:00 self-check) · manual | admin creds | <1 min  |
 
 `sim-daily.yml` runs no Playwright: `scripts/sim-daily-summary.ts` reads the
@@ -419,15 +419,28 @@ without `--check`).
   run in the nightly full suite and on demand.
 - **Manual** `workflow_dispatch` (Actions tab → e2e → Run workflow;
   optional `grep` / `project` inputs; `project` is one of all, dashboard,
-  customer, customer-lima, pos).
+  customer, customer-lima, table-qr, pos). A run with a `grep` or a single
+  project is a targeted run: results on the run's Summary tab, nothing
+  published to `nightly/`. To run new tests from a branch before merge, pick
+  the branch under "Use workflow from" and set the `grep`.
 
-**Do NOT rebuild the Grafana pipeline.** `scripts/publish-results.ts` still POSTs
-to a backend ingest endpoint that was removed (backend migration
-`remove_qa_test_results`); the POST is a dead no-op — only its Slack-on-failure
-alert still works. Trend history comes from the Allure Pages report now, not
-Grafana.
+**How a run reports.** `scripts/publish-results.ts` writes every run's result to
+the run's Summary tab: counts per project, each failed and flaky test, and "did
+not finish" when the suite was stopped before it wrote `results.json`. With the
+`SLACK_WEBHOOK_URL` secret set (it is NOT set as of 2026-11-29, so nothing
+reaches Slack from `e2e.yml` or `sim-daily.yml`), the nightly posts to Slack
+every day and other runs post on failure. A project showing 0 tests in a full
+run is a hole, not a pass.
 
-<!-- graphify:begin -->
+**The job limit is a hang detector, not a budget.** The full suite is ~1,600
+tests and takes over an hour at 2 CI workers. The old 45-minute job limit killed
+every nightly from 2026-11-05 to 2026-11-29: the POS and table-QR projects never
+ran and the partial report looked normal. When the suite grows, check the
+nightly's duration against the limit on the "Run Playwright tests" step.
+
+**Do NOT rebuild the Grafana pipeline.** The backend ingest endpoint was removed
+(backend migration `remove_qa_test_results`) and the script no longer POSTs to
+it. Trend history comes from the Allure Pages report.
 
 ## graphify
 

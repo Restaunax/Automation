@@ -2,20 +2,30 @@
  * publish-results.ts
  *
  * Runs AFTER the Playwright suite in CI (step is `if: always()`). Reads the JSON
- * reporter output, flattens it to per-test rows, detects a mid-run deploy
- * (superseded), and POSTs a run summary + rows to the backend ingest endpoint
- * (POST /monitoring/e2e-results) which stores them for the Grafana dashboard.
+ * reporter output and says what happened, in two places:
  *
- * Best-effort telemetry: it never fails the CI job. The test step already
- * reflects pass/fail; a publish hiccup should not turn the board red.
+ *   - the run's Summary tab (GITHUB_STEP_SUMMARY): counts per project, every
+ *     failed and flaky test, and "did not finish" when the suite was stopped
+ *     before it wrote results.json (a timeout);
+ *   - Slack, when SLACK_WEBHOOK_URL is set: the nightly posts every day (pass
+ *     or fail, so a missing message is itself a signal); every other run posts
+ *     only when it failed or did not finish. A run superseded by a mid-run
+ *     deploy never alerts (those failures aren't real).
+ *
+ * Best-effort: it never fails the CI job. The test step already reflects
+ * pass/fail.
+ *
+ * (Until 2026-11 this also POSTed rows to a backend ingest endpoint for a
+ * Grafana dashboard. The endpoint was removed in 2026-07, and the script
+ * returned early when its secrets were unset, so the Slack alert never ran
+ * either. Trend history is the Allure report on GitHub Pages.)
  *
  * Env:
- *   RESULTS_URL      ingest endpoint (e.g. https://api.restaunax.com/monitoring/e2e-results)
- *   RESULTS_API_KEY  x-api-key for the endpoint (= prod METRICS_API_KEY)
- *   E2E_TRIGGER      qa-deploy | wind-deploy | nightly | manual (default "manual")
- *                    (email-weekly / email-manual retired 2026-07-19 with
- *                    e2e-email-weekly.yml — @email now runs in the full suite)
- *   GITHUB_* (Actions-provided): RUN_ID, RUN_NUMBER, SHA, REF_NAME, REPOSITORY, SERVER_URL
+ *   SLACK_WEBHOOK_URL  optional Slack incoming webhook
+ *   E2E_TRIGGER        qa-deploy | wind-deploy | nightly | manual (default "manual")
+ *   LANE               full | smoke | targeted (default "full")
+ *   REPORT_URL         hosted Allure report for this run, when one was published
+ *   GITHUB_* (Actions-provided): RUN_ID, REPOSITORY, SERVER_URL, STEP_SUMMARY
  */
 
 import * as fs from "fs";
@@ -64,23 +74,12 @@ interface PwReport {
 const ANSI = new RegExp(String.fromCharCode(27) + "\\[[0-9;]*m", "g");
 const stripAnsi = (s: string): string => s.replace(ANSI, "");
 
-/**
- * Alert Slack on a genuine failure only — never on a passing run, and never on
- * a run superseded by a mid-run deploy (those failures aren't real). Doing this
- * here (rather than a workflow `if: failure()` step) is what lets us exclude
- * superseded runs, since only this script knows the computed status.
- */
-async function notifySlack(
-  status: string,
-  counts: { total: number; failed: number; flaky: number },
-  ghRunUrl: string | null
-): Promise<void> {
+type RunStatus = "passed" | "failed" | "superseded" | "did-not-finish";
+
+/** Post to Slack. The caller decides whether this run should post at all. */
+async function postSlack(text: string): Promise<void> {
   const webhook = process.env.SLACK_WEBHOOK_URL;
-  if (!webhook || status !== "failed") return;
-  const text =
-    `:rotating_light: QA E2E *failed* — ${counts.failed}/${counts.total} failed` +
-    (counts.flaky ? `, ${counts.flaky} flaky` : "") +
-    (ghRunUrl ? `\n${ghRunUrl}` : "");
+  if (!webhook) return;
   try {
     await fetch(webhook, {
       method: "POST",
@@ -90,6 +89,26 @@ async function notifySlack(
     });
   } catch (e) {
     console.warn("[publish-results] Slack notify failed (ignoring):", e);
+  }
+}
+
+/**
+ * The nightly posts every day; any other run only when it needs attention.
+ * A superseded run never posts.
+ */
+export function shouldPostToSlack(trigger: string, status: RunStatus): boolean {
+  if (status === "superseded") return false;
+  if (trigger === "nightly") return true;
+  return status === "failed" || status === "did-not-finish";
+}
+
+function writeStepSummary(markdown: string): void {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (!file) return;
+  try {
+    fs.appendFileSync(file, markdown + "\n");
+  } catch (e) {
+    console.warn("[publish-results] step summary write failed (ignoring):", e);
   }
 }
 
@@ -118,19 +137,30 @@ function rowStatus(test: PwTest): "passed" | "failed" | "skipped" | "flaky" {
 }
 
 async function main(): Promise<void> {
-  const RESULTS_URL = process.env.RESULTS_URL;
-  const RESULTS_API_KEY = process.env.RESULTS_API_KEY;
-  if (!RESULTS_URL || !RESULTS_API_KEY) {
-    console.warn(
-      "[publish-results] RESULTS_URL / RESULTS_API_KEY not set — skipping publish."
-    );
-    return;
-  }
+  const trigger = process.env.E2E_TRIGGER ?? "manual";
+  const lane = process.env.LANE ?? "full";
+  const reportUrl = process.env.REPORT_URL || null;
+  const runId = process.env.GITHUB_RUN_ID;
+  const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
+  const repo = process.env.GITHUB_REPOSITORY ?? "Restaunax/Automation";
+  const ghRunUrl = runId ? `${server}/${repo}/actions/runs/${runId}` : null;
+  const label = `QA E2E (${trigger}, ${lane})`;
+  const links =
+    (ghRunUrl ? `\nRun: ${ghRunUrl}` : "") +
+    (reportUrl ? `\nReport: ${reportUrl}` : "");
 
+  // Playwright writes results.json when the run ENDS. No file means the suite
+  // was stopped first (the step timeout, a cancelled job) or never started
+  // (install failure). Either way nothing below can be trusted as complete,
+  // so say so loudly instead of staying silent.
   if (!fs.existsSync(RESULTS_PATH)) {
-    console.warn(
-      `[publish-results] ${RESULTS_PATH} not found (did the suite produce a JSON report?) — skipping.`
-    );
+    const text =
+      `${label} did not finish: the suite was stopped before it wrote its ` +
+      `results, so some tests never ran. Any report for this run is partial.`;
+    console.warn(`[publish-results] ${text}`);
+    writeStepSummary(`### :warning: ${text}\n`);
+    if (shouldPostToSlack(trigger, "did-not-finish"))
+      await postSlack(`:warning: ${text}${links}`);
     return;
   }
 
@@ -212,73 +242,91 @@ async function main(): Promise<void> {
     console.warn("[publish-results] supersede check failed (ignoring):", e);
   }
 
-  const runStatus = supersededByDeploy
+  const runStatus: RunStatus = supersededByDeploy
     ? "superseded"
     : failed > 0
       ? "failed"
       : "passed";
 
-  const startedAt = stats.startTime ?? new Date().toISOString();
-  const durationMs = Math.round(stats.duration ?? 0);
-  const finishedAt = new Date(Date.parse(startedAt) + durationMs).toISOString();
+  const durationMin = Math.round((stats.duration ?? 0) / 60_000);
 
-  const runId = process.env.GITHUB_RUN_ID;
-  const server = process.env.GITHUB_SERVER_URL ?? "https://github.com";
-  const repo = process.env.GITHUB_REPOSITORY ?? "Restaunax/Automation";
-  const ghRunUrl = runId ? `${server}/${repo}/actions/runs/${runId}` : null;
-
-  const payload = {
-    run: {
-      startedAt,
-      finishedAt,
-      durationMs,
-      trigger: process.env.E2E_TRIGGER ?? "manual",
-      environment: "qa",
-      commitSha: process.env.GITHUB_SHA ?? null,
-      branch: process.env.GITHUB_REF_NAME ?? null,
-      status: runStatus,
-      total,
-      passed,
-      failed,
-      skipped,
-      flaky,
-      ghRunUrl,
-      allureUrl: null,
-    },
-    results,
-  };
-
-  try {
-    const res = await fetch(RESULTS_URL, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-api-key": RESULTS_API_KEY,
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) {
-      console.warn(
-        `[publish-results] ingest returned ${res.status}: ${(await res.text()).slice(0, 300)}`
-      );
-    } else {
-      console.log(
-        `[publish-results] published run status=${runStatus} ` +
-          `total=${total} passed=${passed} failed=${failed} flaky=${flaky} ` +
-          `skipped=${skipped} rows=${results.length}`
-      );
-    }
-  } catch (e) {
-    console.warn("[publish-results] POST failed (ignoring):", e);
+  // Per-project counts: a project with 0 tests in a full run is a hole, and
+  // this table is where it shows.
+  const byProject = new Map<string, Record<string, number>>();
+  for (const r of results) {
+    const row = byProject.get(r.project) ?? {
+      passed: 0,
+      failed: 0,
+      flaky: 0,
+      skipped: 0,
+    };
+    row[r.status] = (row[r.status] ?? 0) + 1;
+    byProject.set(r.project, row);
   }
+  const failedRows = results.filter((r) => r.status === "failed");
+  const flakyRows = results.filter((r) => r.status === "flaky");
+  const line = (r: (typeof results)[number]): string =>
+    `- [${r.project}] ${r.testTitle} (${r.specFile})`;
 
-  // Alert independently of the ingest result — a failing suite should reach
-  // Slack even if the DB write hiccuped.
-  await notifySlack(runStatus, { total, failed, flaky }, ghRunUrl);
+  const icon =
+    runStatus === "passed" ? ":white_check_mark:" : ":rotating_light:";
+  const headline =
+    `${label} ${runStatus}: ${passed} passed, ${failed} failed, ` +
+    `${flaky} flaky, ${skipped} skipped of ${total} in ${durationMin} min`;
+
+  writeStepSummary(
+    [
+      `### ${icon} ${headline}`,
+      "",
+      "| Project | Passed | Failed | Flaky | Skipped |",
+      "| --- | ---: | ---: | ---: | ---: |",
+      ...[...byProject.entries()].map(
+        ([name, c]) =>
+          `| ${name} | ${c.passed} | ${c.failed} | ${c.flaky} | ${c.skipped} |`
+      ),
+      "",
+      ...(failedRows.length
+        ? [`**Failed (${failedRows.length})**`, "", ...failedRows.map(line), ""]
+        : []),
+      ...(flakyRows.length
+        ? [
+            `<details><summary>Flaky: passed on retry (${flakyRows.length})</summary>`,
+            "",
+            ...flakyRows.map(line),
+            "",
+            "</details>",
+            "",
+          ]
+        : []),
+      ...(skippedRows.length
+        ? [
+            `<details><summary>Skipped (${skippedRows.length})</summary>`,
+            "",
+            ...skippedRows.map((s) => s.trim()),
+            "",
+            "</details>",
+            "",
+          ]
+        : []),
+    ].join("\n")
+  );
+  console.log(`[publish-results] ${headline}`);
+
+  if (shouldPostToSlack(trigger, runStatus)) {
+    const shown = failedRows.slice(0, 15).map(line);
+    const more =
+      failedRows.length > shown.length
+        ? [`…and ${failedRows.length - shown.length} more`]
+        : [];
+    await postSlack(
+      [`${icon} ${headline}`, ...shown, ...more].join("\n") + links
+    );
+  }
 }
 
-// Never fail the CI job on a telemetry error.
-main().catch((e) => {
-  console.warn("[publish-results] unexpected error (ignoring):", e);
-});
+// Never fail the CI job on a telemetry error. (Guarded so the unit test can
+// import shouldPostToSlack without running the script.)
+if (require.main === module)
+  main().catch((e) => {
+    console.warn("[publish-results] unexpected error (ignoring):", e);
+  });
