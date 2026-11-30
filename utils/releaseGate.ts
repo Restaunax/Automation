@@ -257,6 +257,15 @@ export const RELEASED_ON_QA = {
    *  "See how it works" link. On QA since 2026-11-29 (TC-2120/2121 green
    *  there). */
   howToLinks: true,
+  /** RestauNax feat/confirmation-and-receipts (backend): a kiosk's emailed
+   *  receipt is the receipt email (View receipt + Download PDF), not the
+   *  order confirmation. Flip once it is on QA. */
+  kioskReceiptEmail: false,
+  /** Template-wind + template-lima fix/order-confirmation-details with the
+   *  backend's feat/confirmation-and-receipts: the confirmation page shows
+   *  "Receipt #", the pickup address and the card. Flip once the backend and
+   *  BOTH storefronts are on QA. */
+  orderConfirmationDetails: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -339,6 +348,10 @@ const REASON: Record<ReleasePart, string> = {
     "The deal 'Limit per order' field (RestauNax feat/deal-copies-late-promotions) is not on this dashboard yet — locales/en/promotions.json has no rules.card.limits.perOrder",
   dealCopiesWind:
     "Deal copies (Template-wind feat/deal-copies-late-promotions) are not on this website yet — the deal builder has no deal-add-another after an Add",
+  kioskReceiptEmail:
+    "The kiosk receipt email (RestauNax feat/confirmation-and-receipts) is not on this environment yet: the kiosk's email has no Download PDF link",
+  orderConfirmationDetails:
+    "The order confirmation details (fix/order-confirmation-details on template-wind/template-lima + RestauNax feat/confirmation-and-receipts) are not on this environment yet: the confirmation page shows no Receipt #",
   howToLinks:
     "The portal's Watch how links (RestauNax fix/reservations-howto-pass) are not on this dashboard yet — locales/en/common.json has no help.watchHow",
 };

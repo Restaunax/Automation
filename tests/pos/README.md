@@ -244,6 +244,8 @@ closed: false}` before it even generates candidate slots from the period —
   device (owner PIN session, open drawer) and a KIOSK device. Orders are paid in cash
   through an open check and `settle-cash`. Covers: a 30-day-old order emails (POS door),
   the kiosk's 24h limit and a register's missing staff session (401 `sessionRequired`),
+  the kiosk's email being the receipt email with View receipt + Download PDF (Mailpit,
+  gated by `RELEASED_ON_QA.kioskReceiptEmail`),
   a refunded order and its `/r/` page, an open check refused, the 4th send in an hour
   (429), another restaurant's owner (403 on send, history, PDF), the PDF (content type,
   `%PDF-`, no Stripe fee or "Net to you", text checked with `pdftotext` when on PATH), the PDF
