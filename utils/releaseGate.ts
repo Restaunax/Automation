@@ -259,13 +259,14 @@ export const RELEASED_ON_QA = {
   howToLinks: true,
   /** RestauNax feat/confirmation-and-receipts (backend): a kiosk's emailed
    *  receipt is the receipt email (View receipt + Download PDF), not the
-   *  order confirmation. Flip once it is on QA. */
-  kioskReceiptEmail: false,
+   *  order confirmation. On QA since 2026-11-30 (#1213; TC-2069 green
+   *  there). */
+  kioskReceiptEmail: true,
   /** Template-wind + template-lima fix/order-confirmation-details with the
    *  backend's feat/confirmation-and-receipts: the confirmation page shows
-   *  "Receipt #", the pickup address and the card. Flip once the backend and
-   *  BOTH storefronts are on QA. */
-  orderConfirmationDetails: false,
+   *  "Receipt #", the pickup address and the card. On QA since 2026-11-30
+   *  (RestauNax #1213, wind #168, lima #146; TC-26 and TC-L40 green there). */
+  orderConfirmationDetails: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
