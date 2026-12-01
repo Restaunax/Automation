@@ -934,10 +934,11 @@ older build that call would really cancel the plan.
 
 To run them before merge, point the suite at a local stack that has the change
 (`FRONTEND_URL` / `BACKEND_URL` on localhost are allowed by `targetGuard`, and
-exported variables win over `.env`). The learner specs additionally need a
-PUBLISHED training module; on an environment where every module is still DRAFT
-they skip with that reason (the HQ preview spec covers the player and quiz on
-drafts).
+exported variables win over `.env`). The learner specs additionally need two
+PUBLISHED training modules. The real modules are DRAFT pending content review,
+so QA and local carry two published sample modules ("Sample: …", RestauNax
+`src/data/training/sampleModules`, never in production); the learner specs
+fail, not skip, when no published module is found.
 
 **How selection works.** There is no `grepInvert` and no opt-in env flag. Every
 invocation — `npm test`, a bare `npx playwright test`, the nightly — runs the
