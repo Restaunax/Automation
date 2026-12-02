@@ -28,7 +28,9 @@ import { FRONTEND_URL } from "./testData";
 
 export const RELEASED_ON_QA = {
   /** RestauNax branch feat/training-academy — /training + HQ → People → Training. */
-  training: false,
+  // On QA: GET /api/training/catalogue answers 200 and HQ lists the modules
+  // (checked 2026-12-01), so a miss now fails.
+  training: true,
   /** RestauNax PR #1036 (fix/app-bug-batch-2026-10). */
   bugBatch: true,
   /** RestauNax PR #1038 (feat/restaurant-closeout). */

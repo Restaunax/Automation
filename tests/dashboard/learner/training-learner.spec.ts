@@ -9,13 +9,13 @@
  * persistent "AUTO Training Learners" title whose path holds one PUBLISHED
  * module, and logs in as them through the UI.
  *
- * Two gates, both skip-with-reason:
- *   1. The training branch must be deployed (RELEASED_ON_QA.training).
- *   2. A PUBLISHED module must exist. Today all modules are DRAFT pending
- *      content review — assignments, the catalogue and real quiz attempts
- *      only exist for published modules — so these tests run once the first
- *      module is published. The HQ preview spec (training-hq.spec.ts) covers
- *      the player and quiz on drafts meanwhile.
+ * The training branch must be deployed (RELEASED_ON_QA.training), and two
+ * PUBLISHED modules must exist: assignments, the catalogue and real quiz
+ * attempts only exist for published modules. The real modules are DRAFT
+ * pending content review, so QA and local carry two published sample modules
+ * ("Sample: …", RestauNax src/data/training/sampleModules, never in
+ * production). A missing published module therefore FAILS the test: it means
+ * the samples did not load, not that there is nothing to test.
  *
  * Cleanup: the title loses the learner and its path; the learner account is
  * deleted by globalTeardown (erasure scrubs their training rows).
@@ -117,10 +117,10 @@ test.describe("Learner — Training Academy", { tag: "@training" }, () => {
 
   test.beforeEach(async () => {
     requireRelease("training", deployed);
-    test.skip(
-      !pathModule,
-      "No PUBLISHED training module with a quick check and a quiz pool on this environment — every module is still DRAFT pending content review"
-    );
+    expect(
+      pathModule,
+      "No PUBLISHED training module with a quick check and a quiz pool on this environment — the sample modules (RestauNax src/data/training/sampleModules) should provide two"
+    ).not.toBeNull();
     await allure.label("feature", "Training Academy (learner)");
     await allure.label("severity", "critical");
   });
@@ -167,10 +167,10 @@ test.describe("Learner — Training Academy", { tag: "@training" }, () => {
         "Start calls POST /api/training/modules/:id/enrol and opens the player; the learner now holds the " +
         "module as optional (SELF), with no due date."
     );
-    test.skip(
-      !catalogueModuleId,
-      "Only one module is published here — nothing to enrol in beyond the path module"
-    );
+    expect(
+      catalogueModuleId,
+      "Only one module is published here — the sample modules should provide a second one to enrol in"
+    ).not.toBeNull();
     const page = (session as UiLoginSession).page;
     const player = createTrainingPlayerPage(page);
     const token = (learner as { token: string }).token;
