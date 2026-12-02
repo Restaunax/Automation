@@ -268,9 +268,12 @@ test.describe("Journey 6 — the books (partner restaurants, read-only)", () => 
     expect((av.health as Rec).state, JSON.stringify(av.health)).toBe("OK");
     const out: { date: string; avalara: Rec; entry: Rec; refunds: boolean }[] =
       [];
-    for (const d of list(av.days)
-      .filter((d) => d.status === "SENT" && String(d.date) <= cutoff)
-      .slice(0, 7)) {
+    // Every sent day the page lists, not only the newest few: the QA
+    // simulator refunds something every day, so a day without refunds is
+    // only ever an older one.
+    for (const d of list(av.days).filter(
+      (d) => d.status === "SENT" && String(d.date) <= cutoff
+    )) {
       const entry = (await dayEntry(id, String(d.date))).entry as Rec;
       out.push({
         date: String(d.date),
@@ -300,12 +303,16 @@ test.describe("Journey 6 — the books (partner restaurants, read-only)", () => 
   };
 
   test(
-    "TC-1030: my 2 store — on days without refunds Avalara has the same tax as the books, for the same orders",
+    "TC-1030: my 2 store — Avalara has the same tax as the books, for the same orders, on the newest sent days and on days without refunds",
     PARTNER,
     async () => {
-      const days = (await taxDays()).filter((d) => !d.refunds);
-      test.skip(days.length === 0, "no day in Avalara without refunds");
-      for (const d of days.slice(0, 3)) expectSameTax(d);
+      const days = await taxDays();
+      expect(days.length, "no day sent to Avalara").toBeGreaterThan(0);
+      // The newest days always exist. Days without refunds are checked when
+      // the page still lists one (the simulator refunds daily, so they age
+      // out); their absence is not a reason to skip the whole check.
+      const plain = days.filter((d) => !d.refunds).slice(0, 3);
+      for (const d of [...days.slice(0, 3), ...plain]) expectSameTax(d);
     }
   );
 
