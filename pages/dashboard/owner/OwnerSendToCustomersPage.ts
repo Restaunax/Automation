@@ -168,6 +168,8 @@ export const createOwnerSendToCustomersPage = (page: Page) => {
       campaignId?: string;
       totalQueued?: number;
       totalSkippedRecent?: number;
+      /** true on a non-production server: only the first 2 customers are emailed. */
+      isDevMode?: boolean;
     } | null;
   }> => {
     await sendButton().click();
@@ -193,6 +195,8 @@ export const createOwnerSendToCustomersPage = (page: Page) => {
         campaignId?: string;
         totalQueued?: number;
         totalSkippedRecent?: number;
+        /** true on a non-production server: only the first 2 customers are emailed. */
+        isDevMode?: boolean;
       } | null,
     };
   };

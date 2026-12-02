@@ -8,11 +8,26 @@ import {
   deleteMarketingEventApi,
   deleteOrgCouponApi,
   getMarketingEventsApi,
+  deleteTestRestaurant,
   renewEventCouponRaw,
 } from "../../../utils/apiHelper";
+import { listEmailIds } from "../../../utils/emailHelper";
+import {
+  addOptedInCustomer,
+  anyMarketingTemplateId,
+  createHolidayOfferRaw,
+  createSpacingTenant,
+  customerEmailHistoryRaw,
+  deleteHolidayOfferRaw,
+  holidayCampaignRaw,
+  type HolidayCampaign,
+  type SpacingTenant,
+} from "../../../utils/promoSpacingApi";
+import { generateRunId } from "../../../utils/testData";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
+const MAILPIT_BASE_URL = process.env.MAILPIT_BASE_URL ?? "";
 
 /**
  * Admin — Campaign Scheduler events (the pre-existing event/campaign service).
@@ -21,6 +36,11 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
  * #506): derived event status + Upcoming/Past/All filter, seed dedup (no
  * duplicate holiday rows), and renew idempotency (the original bug: a second
  * Renew failed with "coupon already exists").
+ *
+ * TC-2140 covers the customer email spacing rule on this path (RestauNax
+ * #1210): two holiday offers due the same day. It sends real email, so both
+ * offers are offered ONLY at a per-run throwaway restaurant with its own two
+ * customers; no other restaurant's customers can be reached or held.
  */
 test.describe("Admin — Marketing campaign events", () => {
   test.skip(
@@ -186,4 +206,186 @@ test.describe("Admin — Marketing campaign events", () => {
       }
     }
   });
+
+  test(
+    "TC-2140: two holiday offers due the same day: one reaches the customers, the other completes as all_recently_contacted",
+    { tag: ["@email"] },
+    async () => {
+      test.setTimeout(240_000);
+      await allure.description(
+        "A throwaway restaurant with two opted-in customers. HQ creates two send-now holiday events whose coupons are offered only at that restaurant. The first campaign completes with 2 emails sent and no resultReason; the second completes with resultReason all_recently_contacted and 0 emails (skipped, never failed). The owner's Emails to your customers lists one holiday email reaching 2. With Mailpit: each customer holds exactly one email, from the first offer."
+      );
+      const startedAt = new Date();
+      const runId = generateRunId();
+      const { accessToken } = await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
+      const first = {
+        name: `AUTO Holiday first ${runId}`,
+        code: `AUTOH1${runId.toUpperCase()}`,
+        eventId: "",
+        couponId: "",
+      };
+      const second = {
+        name: `AUTO Holiday second ${runId}`,
+        code: `AUTOH2${runId.toUpperCase()}`,
+        eventId: "",
+        couponId: "",
+      };
+      let tenant: SpacingTenant | undefined;
+
+      /** Creates the event, sends it now and waits for its campaign to finish. */
+      const sendNow = async (offer: typeof first): Promise<HolidayCampaign> => {
+        const res = await createHolidayOfferRaw(accessToken, {
+          name: offer.name,
+          code: offer.code,
+          restaurantIds: [tenant?.restaurantId ?? ""],
+          templateId,
+          sendNow: true,
+        });
+        offer.eventId = res.data.event?.id ?? "";
+        offer.couponId = res.data.event?.couponId ?? "";
+        expect(res.status, JSON.stringify(res.data)).toBe(201);
+        expect(res.data.campaignError).toBeFalsy();
+        const campaignId = res.data.campaign?.id ?? "";
+        expect(campaignId, "the send-now campaign").toBeTruthy();
+        let campaign: HolidayCampaign | undefined;
+        await expect
+          .poll(
+            async () => {
+              campaign = (await holidayCampaignRaw(accessToken, campaignId))
+                .data.campaign;
+              return campaign?.status;
+            },
+            {
+              message: `${offer.name} finishes`,
+              timeout: 60_000,
+              intervals: [2_000],
+            }
+          )
+          .toBe("COMPLETED");
+        return campaign as HolidayCampaign;
+      };
+
+      let templateId = "";
+      try {
+        tenant = await createSpacingTenant(accessToken, runId);
+        const customers = [
+          await addOptedInCustomer(tenant.ownerToken, tenant, `ha_${runId}`),
+          await addOptedInCustomer(tenant.ownerToken, tenant, `hb_${runId}`),
+        ];
+        templateId = await anyMarketingTemplateId(accessToken);
+
+        const reached = await allure.step(
+          "The first offer reaches both customers",
+          async () => {
+            const campaign = await sendNow(first);
+            expect(campaign.resultReason ?? null).toBeNull();
+            expect(campaign.totalCustomers).toBe(2);
+            expect(campaign.totalEmailsSent).toBe(2);
+            expect(campaign.totalEmailsFailed).toBe(0);
+            return campaign;
+          }
+        );
+
+        await allure.step(
+          "The second completes as all_recently_contacted",
+          async () => {
+            const campaign = await sendNow(second);
+            expect(campaign.resultReason).toBe("all_recently_contacted");
+            expect(campaign.totalEmailsSent).toBe(0);
+            // Held back is skipped, never failed.
+            expect(campaign.totalEmailsFailed).toBe(0);
+          }
+        );
+
+        await allure.step(
+          "The owner's list shows one holiday email, reaching 2",
+          async () => {
+            await expect
+              .poll(
+                async () =>
+                  (
+                    await customerEmailHistoryRaw(
+                      tenant?.ownerToken ?? "",
+                      { restaurantId: tenant?.restaurantId ?? "" },
+                      { limit: 50 }
+                    )
+                  ).data.data?.rows.map((r) => ({
+                    id: r.id,
+                    reached: r.reached,
+                    sentBy: r.sentByLabel,
+                  })),
+                { timeout: 60_000, intervals: [2_000] }
+              )
+              .toEqual([
+                {
+                  id: `h:${reached.id}`,
+                  reached: 2,
+                  sentBy: "RestauNax, for you",
+                },
+              ]);
+          }
+        );
+
+        if (MAILPIT_BASE_URL) {
+          await allure.step(
+            "Each customer holds exactly one holiday email, from the first offer",
+            async () => {
+              const count = (email: string, name: string) =>
+                listEmailIds(email, {
+                  notBefore: startedAt,
+                  subjectPattern: new RegExp(name),
+                }).then((ids) => ids.length);
+              await expect
+                .poll(
+                  async () =>
+                    Promise.all(
+                      customers.flatMap((c) => [
+                        count(c.email, first.name),
+                        count(c.email, second.name),
+                      ])
+                    ),
+                  { timeout: 60_000, intervals: [3_000] }
+                )
+                .toEqual([1, 0, 1, 0]);
+            }
+          );
+        } else {
+          // CI must prove the inbox; only a local run may skip that step.
+          expect(
+            process.env.CI,
+            "MAILPIT_BASE_URL must be set in CI — TC-2140 reads the inbox"
+          ).toBeFalsy();
+          test.info().annotations.push({
+            type: "skipped-step",
+            description: "MAILPIT_BASE_URL not set — inbox step skipped.",
+          });
+        }
+      } finally {
+        // Platform-wide rows first, then the tenant. Never fail the test on
+        // cleanup, but say what was left: org coupons have no teardown sweep.
+        const left: string[] = [];
+        for (const offer of [first, second]) {
+          if (!offer.eventId && !offer.couponId) continue;
+          const res = await deleteHolidayOfferRaw(accessToken, offer).catch(
+            () => undefined
+          );
+          if (!res || (res.event && !res.event.ok && res.event.status !== 404))
+            left.push(`event ${offer.name}`);
+          if (
+            !res ||
+            (res.coupon && !res.coupon.ok && res.coupon.status !== 404)
+          )
+            left.push(`org coupon ${offer.code}`);
+        }
+        if (tenant) {
+          await deleteTestRestaurant(accessToken, tenant.restaurantId).catch(
+            () => left.push(`restaurant ${tenant?.restaurantId}`)
+          );
+        }
+        if (left.length > 0) {
+          console.warn(`[TC-2140] cleanup left behind: ${left.join(", ")}`);
+        }
+      }
+    }
+  );
 });

@@ -56,6 +56,8 @@ export interface SpacingTenant {
   ownerEmail: string;
   ownerPassword: string;
   restaurantId: string;
+  /** As emails and the dashboard show it. */
+  restaurantName: string;
   /** One menu item: what every fixture customer orders. */
   item: { menuItemId: string; name: string; price: number };
 }
@@ -98,11 +100,22 @@ export async function createSpacingTenant(
   const name = `AUTO Burger ${runId}`;
   const price = 12;
   const item = await createMenuItemFull(ownerToken, group.id, name, price);
+  const restaurant = await apiRequestRaw<{ restaurant?: { name?: string } }>(
+    "GET",
+    `/restaurant/restaurantId/${restaurantId}`,
+    undefined,
+    ownerToken
+  );
+  const restaurantName = restaurant.data?.restaurant?.name?.trim();
+  if (!restaurantName) {
+    throw new Error("[createSpacingTenant] the restaurant has no name");
+  }
   return {
     ownerToken,
     ownerEmail: tenant.email,
     ownerPassword: tenant.password,
     restaurantId,
+    restaurantName,
     item: { menuItemId: item.id, name, price },
   };
 }
