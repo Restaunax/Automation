@@ -6,8 +6,8 @@
  * The chain shell (`/chain/:groupId/restaurantManagement?tab=promotions`) lists
  * the chain's own promotions, creates them behind the "This will affect all N
  * locations" confirm, and every member location's Promotions section is
- * disabled ("Managed at chain level") while its automated marketing page still
- * opens. The chain-deal API contract (shared schedule validation, per-location
+ * disabled ("Managed at chain level") while its "Offers that send on their
+ * own" page still opens. The chain-deal API contract (shared schedule validation, per-location
  * schedule-check) and the schedule section's chain wording keep their old ids
  * (TC-523 / TC-533 / TC-534).
  *
@@ -268,13 +268,13 @@ test.describe("Owner — Chain promotions", () => {
     }
   });
 
-  test("TC-835: a member location's Promotions section is disabled — managed at chain level — while its automated marketing still opens", async ({
+  test("TC-835: a member location's Promotions section is disabled — managed at chain level — while its offers that send on their own still open", async ({
     ownerPage,
   }) => {
     skipWithoutChain();
     await allure.description(
       "Location A (a chain member): the Promotions entry in the sidebar is disabled; ?tab=promotions (and create-promotion) " +
-        "show 'Managed at chain level' instead of the page; ?tab=marketing-automations still opens 'Automated Marketing'."
+        "show 'Managed at chain level' instead of the page; ?tab=marketing-automations still opens 'Offers that send on their own'."
     );
     const promos = createOwnerPromotionsPage(ownerPage);
     await promos.gotoLegacyTab(locA, "promotions");
@@ -301,7 +301,7 @@ test.describe("Owner — Chain promotions", () => {
       }
     );
 
-    await allure.step("automated marketing still opens", async () => {
+    await allure.step("offers that send on their own still open", async () => {
       await createOwnerMarketingAutomationsPage(ownerPage).goto(locA);
     });
   });
