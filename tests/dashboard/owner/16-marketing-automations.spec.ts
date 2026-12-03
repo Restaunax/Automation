@@ -1,6 +1,9 @@
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
-import { createOwnerMarketingAutomationsPage } from "../../../pages/dashboard/owner/OwnerMarketingAutomationsPage";
+import {
+  createOwnerMarketingAutomationsPage,
+  ownerProgramLabel,
+} from "../../../pages/dashboard/owner/OwnerMarketingAutomationsPage";
 import { readSharedState } from "../../../utils/testData";
 import {
   apiLogin,
@@ -13,14 +16,18 @@ const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
 
 /**
- * Owner — Automated Marketing portal tab (?tab=marketing-automations).
+ * Owner — "Offers that send on their own" portal tab
+ * (?tab=marketing-automations; titled "Automated Marketing" until RestauNax
+ * #1222). The owner sees win-back, welcome and VIP as "We miss you",
+ * "Welcome" and "Thank you" (`ownerProgramLabel`); any other offer keeps the
+ * API's name.
  *
- * The auto-enroll + opt-out contract: owners are enrolled by default and can
- * pause everything (master switch) or a single program. Every toggle is
+ * The on-by-default contract: every offer starts on, and the owner can switch
+ * all of them off (master switch) or a single one. Every toggle is
  * verified through the settings API and restored, so the seed restaurant's
  * marketing state is unchanged after the run.
  */
-test.describe("Owner — Automated Marketing", () => {
+test.describe("Owner — Offers that send on their own", () => {
   test.skip(
     !OWNER_EMAIL || !OWNER_PASSWORD,
     "OWNER_EMAIL / OWNER_PASSWORD not set in .env"
@@ -35,7 +42,7 @@ test.describe("Owner — Automated Marketing", () => {
     ownerPage,
   }) => {
     await allure.description(
-      "?tab=marketing-automations shows the Automated Marketing section, the master switch, and one row per program from the settings API."
+      "?tab=marketing-automations shows the Offers that send on their own section, the master switch, and one row per offer from the settings API: We miss you / Welcome / Thank you for win-back, welcome and VIP, the API name for any other."
     );
     const { restaurantId } = readSharedState();
     const { accessToken } = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
@@ -49,11 +56,13 @@ test.describe("Owner — Automated Marketing", () => {
 
     await expect(portal.masterSwitch()).toBeVisible();
     for (const automation of settings.automations) {
-      await expect(portal.programName(automation.name)).toBeVisible();
+      await expect(
+        portal.programName(ownerProgramLabel(automation))
+      ).toBeVisible();
     }
   });
 
-  test("TC-207: the master switch pauses and resumes all automated marketing", async ({
+  test("TC-207: the master switch turns all the offers that send on their own off and back on", async ({
     ownerPage,
   }) => {
     await allure.description(
@@ -112,7 +121,7 @@ test.describe("Owner — Automated Marketing", () => {
     const portal = createOwnerMarketingAutomationsPage(ownerPage);
     try {
       await portal.goto(restaurantId);
-      await portal.programSwitch(target.name).click();
+      await portal.programSwitch(ownerProgramLabel(target)).click();
 
       await expect
         .poll(async () => {

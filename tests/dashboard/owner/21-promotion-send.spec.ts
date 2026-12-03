@@ -4,9 +4,19 @@
  *
  * A restaurant can send one of its promotions to one person by typing their
  * email: the list row's "Send to customers" opens the "Send a promotion"
- * dialog on that promotion, the backend emails the code
- * (POST /api/coupons/:id/send-to-contact), and the send shows up in the
- * promotion's Send history on the Send & campaigns tab.
+ * dialog on that promotion, and the backend emails the code
+ * (POST /api/coupons/:id/send-to-contact).
+ *
+ * Where the owner sees it afterwards (RestauNax #1222, 2026-12): nowhere on
+ * the send screen. The per-promotion "Send history" panel left the owner
+ * portal (HQ keeps it) and its replacement, "Emails to your customers" on
+ * Promotions > Results, lists group emails only (product call 2026-12-01:
+ * "One-customer sends are not in the list"). A send to a typed-in email has
+ * no customer row to open either, so TC-852 pins what the product does show:
+ * the send screen opens on the promotion with no Send history panel, its
+ * "See emails to your customers" list has no row for this send, and the
+ * per-promotion sends API (still read by HQ and by owner app builds in the
+ * field) records it as one direct send.
  *
  * Own data on the seed restaurant: one AUTO code promotion (a coupon — no
  * deal slot), deleted in the test's `finally`; globalTeardown's AUTO coupon
@@ -20,8 +30,13 @@
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
 import { createOwnerPromotionsPage } from "../../../pages/dashboard/owner/OwnerPromotionsPage";
+import { createOwnerSendToCustomersPage } from "../../../pages/dashboard/owner/OwnerSendToCustomersPage";
 import { apiLogin, apiRequestRaw } from "../../../utils/apiHelper";
 import { createCouponPromotion } from "../../../utils/promotionsApi";
+import {
+  couponSendsRaw,
+  type CouponSendEvent,
+} from "../../../utils/promoSpacingApi";
 import { waitForEmail } from "../../../utils/emailHelper";
 import {
   generateCouponCode,
@@ -45,11 +60,11 @@ test.describe("Owner — Promotions send", () => {
     await allure.label("severity", "critical");
   });
 
-  test("TC-852: @email send a code promotion to one email — the code arrives and Send history lists it", async ({
+  test("TC-852: @email send a code promotion to one email — the code arrives, it is recorded as one direct send and stays off Emails to your customers", async ({
     ownerPage,
   }) => {
     await allure.description(
-      "Row action Send to customers → Send a promotion dialog (starts on that promotion) → Email to a unique Mailpit address. The email's subject names the restaurant and its body carries the code; Send & campaigns opened on the promotion shows a Direct send of 1 in its Send history."
+      "Row action Send to customers → Send a promotion dialog (starts on that promotion) → Email to a unique Mailpit address. The email's subject names the restaurant and its body carries the code. Afterwards the per-promotion sends API records one direct send to 1 person; Send to customers opened on the promotion has no Send history panel any more, and its Emails to your customers list (group emails only) has no row for this send."
     );
     // CI must prove the email arrives; only a local run may skip that step.
     // Checked first, so a misconfigured CI run sends nothing.
@@ -104,14 +119,39 @@ test.describe("Owner — Promotions send", () => {
       }
 
       await allure.step(
-        "Send & campaigns shows the send in its history",
+        "The sends API records one direct send to 1 person",
         async () => {
-          await list.gotoCampaigns(restaurantId, coupon.id);
-          const event = list.sendHistoryEvent("Direct sends (1)");
-          await expect(event).toBeVisible({ timeout: 20_000 });
+          let direct: CouponSendEvent[] = [];
+          await expect
+            .poll(
+              async () => {
+                const sends = await couponSendsRaw(token, coupon.id);
+                direct = (sends.data.events ?? []).filter(
+                  (e) => e.type === "direct"
+                );
+                return { status: sends.status, direct: direct.length };
+              },
+              { timeout: 20_000 }
+            )
+            .toEqual({ status: 200, direct: 1 });
+          expect(direct[0]?.label).toBe("Direct sends (1)");
+          expect(direct[0]?.totalCustomers).toBe(1);
+        }
+      );
+
+      await allure.step(
+        "Send to customers opens on the promotion; a send to one person is not in Emails to your customers",
+        async () => {
+          const send = createOwnerSendToCustomersPage(ownerPage);
+          await send.goto(restaurantId, coupon.id);
+          await expect(send.promotionOption(name)).toHaveClass(/Mui-selected/);
           await expect(
-            event.getByText("Direct", { exact: true })
-          ).toBeVisible();
+            ownerPage.getByRole("heading", { name: "Send history" })
+          ).toHaveCount(0);
+          await send.openEmailsToCustomers();
+          // Group emails only: this promotion went to one person, so no row
+          // carries its code.
+          await expect(send.emailRow(code)).toHaveCount(0);
         }
       );
     } finally {
