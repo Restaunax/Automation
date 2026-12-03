@@ -271,7 +271,7 @@ export const createOwnerSendToCustomersPage = (page: Page) => {
   /**
    * A row of the list, by text of its "What was offered" cell (for example a
    * promotion's code or a holiday offer's name). Cells: 0 date · 1 what was
-   * offered · 2 sent by · 3 people reached (+ "N left out…") · 4 opened ·
+   * offered (+ "N left out…" under it) · 2 sent by · 3 people reached · 4 opened ·
    * 5 used the offer · 6 unsubscribed · 7 "See who got it".
    */
   const emailRow = (offered: string | RegExp): Locator =>
