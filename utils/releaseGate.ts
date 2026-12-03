@@ -157,6 +157,10 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/send-receipt (backend): POST /api/tablet/orders/:id/send-receipt,
    *  the owner send-receipt / receipt-sends / receipt.pdf routes and the
    *  order search by card last 4 or amount. Flip once it is on QA. */
+  /** RestauNax feat/e2e-test-support (PR #1226): POST /api/e2e/:action, the
+   *  named test-support actions the reservation and receipt specs use instead
+   *  of a local database (utils/e2eSupport.ts). Flip once it is on QA. */
+  e2eSupport: false,
   sendReceipt: true,
   /** RestauNax feat/send-receipt (dashboard): Order details offers
    *  "Download receipt" and "Send receipt". Flip once it is on QA. */
@@ -319,6 +323,8 @@ const REASON: Record<ReleasePart, string> = {
     "Google review replies (RestauNax feat/google-review-replies) is not on this environment yet — /api/google-business/:id answers 404",
   booksOffboarding:
     "Books offboarding (RestauNax feat/books-offboarding) is not on this environment yet — /api/accounting/:id/past answers 404",
+  e2eSupport:
+    "E2E test support (RestauNax feat/e2e-test-support, PR #1226) is not on this environment yet: POST /api/e2e/sms-texts answers 404",
   sendReceipt:
     "Send any receipt (RestauNax feat/send-receipt) is not on this environment yet: /api/order/statistics/:id/receipt-sends answers 404",
   sendReceiptDashboard:

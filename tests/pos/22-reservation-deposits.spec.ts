@@ -8,10 +8,11 @@
  * REAL event Stripe emitted, POSTed to /api/stripe/webhook signed with the
  * backend's own secret (utils/stripeTestMode.ts). Refunds are checked on Stripe.
  *
- * Needs: scripts/with-stripe-test-env.sh (Stripe secrets) + E2E_LOCAL_DATABASE_URL
- * (RUNNING_TESTS.md). Without them the file skips. Each Stripe tenant gets its own
- * real Custom test account. The local DB is only written to link that account and
- * to age rows instead of sleeping; never a delete.
+ * The suite holds no Stripe key and reaches no database: the Stripe calls, the
+ * account link and the row ageing (instead of sleeping) all go through the
+ * backend's test support (utils/e2eSupport.ts, gated by
+ * RELEASED_ON_QA.e2eSupport), so the file runs on QA and locally. Each Stripe
+ * tenant gets its own real Custom test account.
  *
  * Tenants: `t` (Stripe + a $20-per-guest rule, the main stage), `m` (Stripe, rule
  * matching and "Require deposit"), `ns` (add-on, deposits off, no Stripe), `bare`
@@ -61,9 +62,6 @@ import {
   depositQuoteTabletRaw,
   errorCode,
   listDepositRulesRaw,
-  localDbReady,
-  localSql,
-  setReservationTimeLocal,
   mintPhase4Tenant,
   msg,
   openCheckBody,
@@ -73,7 +71,6 @@ import {
   searchReservationsTabletRaw,
   sendDepositLinkOwnerRaw,
   sendDepositLinkTabletRaw,
-  smsTypesOf,
   unwrap,
   updateDepositRuleRaw,
   voidLegPreviewRaw,
@@ -91,19 +88,23 @@ import {
   payIntentAndFireWebhook,
   retrieveIntent,
   stripeApi,
-  stripeTestModeReady,
 } from "../../utils/stripeTestMode";
+import {
+  ageSmsLog,
+  e2eSupportPresent,
+  expireDeposits,
+  readReservation,
+  setReservationTime,
+  smsTypesOf,
+} from "../../utils/e2eSupport";
 
 const CREDS_OK = !!process.env.ADMIN_EMAIL && !!process.env.ADMIN_PASSWORD;
-const MONEY_OK = stripeTestModeReady() && localDbReady();
 const HOUR = 3_600_000;
 
 test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () => {
   test.skip(!CREDS_OK, "ADMIN creds needed (the file mints its own tenants)");
-  test.skip(
-    !MONEY_OK,
-    "Needs real Stripe test mode: run through scripts/with-stripe-test-env.sh with E2E_LOCAL_DATABASE_URL (RUNNING_TESTS.md)"
-  );
+  /** The backend's test support is there (probed once in beforeAll). */
+  let support = false;
 
   const runId = generateRunId();
   let t: Phase4Tenant;
@@ -320,10 +321,9 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
 
   test.beforeAll(async () => {
     test.setTimeout(5 * 60_000);
-    if (!CREDS_OK || !MONEY_OK) return;
-    const key = process.env.E2E_STRIPE_SECRET_KEY ?? "";
-    if (!key.startsWith("sk_test_") && !key.startsWith("rk_test_"))
-      throw new Error("Refusing to run: not a Stripe test key");
+    if (!CREDS_OK) return;
+    support = await e2eSupportPresent();
+    if (!support) return;
     t = await mintPhase4Tenant(runId, {
       label: "dep",
       stripe: true,
@@ -386,6 +386,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
   test.beforeEach(async () => {
     await allure.label("feature", "Reservations — deposits");
     await allure.label("severity", "critical");
+    requireRelease("e2eSupport", support);
     requireRelease("reservationsPhase4", onStack);
   });
 
@@ -886,7 +887,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(pi.metadata.reservationId).toBe(b.id);
     expect(pi.metadata.restaurantId).toBe(t.restaurantId);
 
-    expect(smsTypesOf(b.id)).toEqual([]);
+    expect(await smsTypesOf(b.id)).toEqual([]);
     const view = await manage(b.token);
     expect(view.status).toBe("BOOKED");
     expect(view.deposit).toMatchObject({
@@ -943,14 +944,14 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(view.deposit.paidAt).toBeTruthy();
     expect(view.depositDue).toBeNull();
     expect(view.depositPolicy.refundableUntil).toBeTruthy();
-    expect(smsTypesOf(d.id ?? d.reservationId)).toContain(
+    expect(await smsTypesOf(d.id ?? d.reservationId)).toContain(
       "RESERVATION_CONFIRMED"
     );
 
-    const smsBefore = smsTypesOf(d.id ?? d.reservationId).length;
+    const smsBefore = (await smsTypesOf(d.id ?? d.reservationId)).length;
     const again = await deliverStripeEvent(event);
     expect(again.status).toBeLessThan(300);
-    expect(smsTypesOf(d.id ?? d.reservationId).length).toBe(smsBefore);
+    expect((await smsTypesOf(d.id ?? d.reservationId)).length).toBe(smsBefore);
 
     const replayAfter = await createPublicReservationRaw(t.restaurantId, body);
     expect(replayAfter.status).toBe(200);
@@ -1000,7 +1001,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(view.status).toBe("BOOKED");
     expect(view.depositDue.lastPaymentError).toBeTruthy();
     expect(view.depositDue.clientSecret).toBeTruthy();
-    expect(smsTypesOf(b.id)).toEqual([]);
+    expect(await smsTypesOf(b.id)).toEqual([]);
 
     await payIntentAndFireWebhook(b.intentId);
     const paid = await manage(b.token);
@@ -1014,11 +1015,9 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
       amountCents: TWO_GUESTS,
       status: "PENDING",
     });
-    expect(smsTypesOf(row.id).join()).not.toContain("CONFIRMED");
-    expect(smsTypesOf(row.id).length).toBe(1);
-    const token = localSql<{ manageToken: string }>(
-      `select "manageToken" from "Reservation" where id = '${row.id}'`
-    )[0]!.manageToken;
+    expect((await smsTypesOf(row.id)).join()).not.toContain("CONFIRMED");
+    expect((await smsTypesOf(row.id)).length).toBe(1);
+    const token = (await readReservation(row.id)).manageToken;
 
     const view = await manage(token);
     expect(view.depositDue.policyAccepted).toBe(false);
@@ -1047,7 +1046,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     );
     const paid = await manage(token);
     expect(paid.deposit.status).toBe("PAID");
-    expect(smsTypesOf(row.id).join()).toContain("CONFIRMED");
+    expect((await smsTypesOf(row.id)).join()).toContain("CONFIRMED");
 
     const notDue = await acceptDepositPolicyRaw(token, {
       policyAccepted: true,
@@ -1185,9 +1184,9 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
   test("TC-1283: no-show → FORFEITED, no money moves; reinstating leaves it FORFEITED; a manager can still refund it", async () => {
     const b = await bookAndPay("No-show");
     // No booking is a no-show before its own time (2026-11-20): age both
-    // bookings past their grace window first (local DB; the API refuses a
+    // bookings past their grace window first (test support; the API refuses a
     // booking in the past).
-    setReservationTimeLocal(b.id, new Date(Date.now() - 3 * 3_600_000));
+    await setReservationTime(b.id, new Date(Date.now() - 3 * 3_600_000));
     const noShow = await reservationStatusTabletRaw(
       t.tabletToken,
       t.managerSession,
@@ -1216,7 +1215,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
 
     // Owner PATCH no-show follows the same rule.
     const owner = await bookAndPay("Owner no-show");
-    setReservationTimeLocal(owner.id, new Date(Date.now() - 3 * 3_600_000));
+    await setReservationTime(owner.id, new Date(Date.now() - 3 * 3_600_000));
     const patched = await patchReservationOwnerRaw(
       t.token,
       t.restaurantId,
@@ -1716,11 +1715,8 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(cooldown.status).toBe(429);
     expect(errorCode(cooldown.data)).toBe("DEPOSIT_LINK_COOLDOWN");
 
-    const age = () =>
-      localSql(
-        `update "SmsLog" set "createdAt" = "createdAt" - interval '3 minutes' where "reservationId" = '${row.id}'`
-      );
-    age();
+    const age = () => ageSmsLog(row.id, 3);
+    await age();
     const second = await sendDepositLinkOwnerRaw(
       t.token,
       t.restaurantId,
@@ -1730,7 +1726,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect((second.data as any).data.status).toBe("PENDING");
     expect((second.data as any).sms).toEqual({ status: "SENT", reason: null });
 
-    age();
+    await age();
     const third = await sendDepositLinkTabletRaw(
       t.tabletToken,
       t.managerSession,
@@ -1739,7 +1735,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(third.status, msg(third.data)).toBe(200);
     expect((third.data as any).sms.status).toBe("SENT");
 
-    age();
+    await age();
     const limit = await sendDepositLinkTabletRaw(
       t.tabletToken,
       t.managerSession,
@@ -1888,21 +1884,15 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
 
     // Age both instead of waiting 15 minutes / an hour; the REAL sweep (every
     // five minutes in the running backend) does the rest.
-    localSql(
-      `update "ReservationDeposit" set "expiresAt" = now() - interval '1 minute' where "reservationId" in ('${online.id}', '${phoneBooked.id}')`
-    );
-    const phoneIntent = localSql<{ stripePaymentIntentId: string }>(
-      `select "stripePaymentIntentId" from "ReservationDeposit" where "reservationId" = '${phoneBooked.id}'`
-    )[0]!.stripePaymentIntentId;
+    await expireDeposits([online.id, phoneBooked.id]);
+    const phoneIntent = (await readReservation(phoneBooked.id)).deposit
+      ?.stripePaymentIntentId;
 
     await expect
-      .poll(
-        () =>
-          localSql<{ status: string }>(
-            `select status from "Reservation" where id = '${online.id}'`
-          )[0]!.status,
-        { timeout: 6 * 60_000, intervals: [10_000] }
-      )
+      .poll(async () => (await readReservation(online.id)).status, {
+        timeout: 6 * 60_000,
+        intervals: [10_000],
+      })
       .toBe("CANCELLED");
 
     expect((await retrieveIntent(online.intentId)).status).toBe("canceled");
@@ -1910,22 +1900,17 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(onlineView.deposit.status).toBe("CANCELLED");
 
     await expect
-      .poll(
-        () =>
-          localSql<{ status: string }>(
-            `select status from "Reservation" where id = '${phoneBooked.id}'`
-          )[0]!.status,
-        { timeout: 60_000, intervals: [5_000] }
-      )
+      .poll(async () => (await readReservation(phoneBooked.id)).status, {
+        timeout: 60_000,
+        intervals: [5_000],
+      })
       .toBe("CANCELLED");
     if (phoneIntent) {
       expect((await retrieveIntent(phoneIntent)).status).toBe("canceled");
     }
-    expect(smsTypesOf(phoneBooked.id).length).toBeGreaterThanOrEqual(2);
+    expect((await smsTypesOf(phoneBooked.id)).length).toBeGreaterThanOrEqual(2);
 
-    const stillThere = localSql<{ status: string }>(
-      `select status from "Reservation" where id = '${neverExpires.id}'`
-    )[0]!.status;
+    const stillThere = (await readReservation(neverExpires.id)).status;
     expect(stillThere).toBe("BOOKED");
   });
 });

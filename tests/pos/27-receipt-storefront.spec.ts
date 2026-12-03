@@ -18,17 +18,25 @@
  * storefronts are on QA). The two page tests probe the storefront itself (the
  * unknown-token page must say "couldn't find"), so a storefront without the page
  * skips while the flag is off. Orders are cash at a register; the receipt token
- * is read from the local database when E2E_LOCAL_DATABASE_URL is set, otherwise
- * from the "View receipt" link of the email in Mailpit (MAILPIT_BASE_URL). With
- * neither, the token tests skip. TC-2079's storefront half sets
- * `Restaurant.website` in the LOCAL database (never a delete), so it needs the
- * database; its no-storefront half needs Mailpit only.
+ * is read through the backend's test support (utils/e2eSupport.ts) when it is
+ * there, otherwise from the "View receipt" link of the email in Mailpit
+ * (MAILPIT_BASE_URL). With neither, the token tests skip. TC-2079's storefront
+ * half sets `Restaurant.website` through test support (gated by
+ * RELEASED_ON_QA.e2eSupport); its no-storefront half needs Mailpit only.
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { generateRunId } from "../../utils/testData";
-import { localDbReady, localSql } from "../../utils/reservationPhase4Api";
-import { probeReceiptEndpoint, requireRelease } from "../../utils/releaseGate";
+import {
+  e2eSupportPresent,
+  receiptTokensOf,
+  setRestaurantWebsite,
+} from "../../utils/e2eSupport";
+import {
+  probeReceiptEndpoint,
+  RELEASED_ON_QA,
+  requireRelease,
+} from "../../utils/releaseGate";
 import { waitForEmail } from "../../utils/emailHelper";
 import { TEMPLATE_WIND_URL } from "../../utils/testData";
 import {
@@ -91,7 +99,8 @@ test.describe(
     // to that test, so one storefront missing never skips the other's test.
     let endpointPresent = false;
     let mailSeq = 0;
-    const localOnly = localDbReady();
+    /** The backend's test support is there (probed once in beforeAll). */
+    let support = false;
     const haveMail = !!process.env.MAILPIT_BASE_URL;
     const mail = () => `auto-rcptsf-${runId}-${++mailSeq}@${EMAIL_DOMAIN}`;
     const gate = (present = endpointPresent) =>
@@ -110,7 +119,7 @@ test.describe(
       const text = `${m.html_body}\n${m.text_body}`.replace(/&amp;/g, "&");
       return [...new Set(text.match(LINK) ?? [])];
     };
-    /** The order's receipt token: the database when reachable, else Mailpit. */
+    /** The order's receipt token: test support when it is there, else Mailpit. */
     // Email budget: the backend takes 3 receipt EMAILS per order per hour
     // (RECEIPTS_PER_HOUR, TC-2072), and this whole file uses ONE order. It
     // sends exactly 3: one to mint the token (read once, cached, reused by
@@ -122,21 +131,19 @@ test.describe(
       return cachedToken;
     };
     const mintReceiptToken = async (): Promise<string> => {
-      if (localOnly) {
+      if (RELEASED_ON_QA.e2eSupport || support) {
         const sent = await sendReceiptOwnerRaw(ownerToken, orderId, {
           channel: "email",
           to: mail(),
         });
         expect(sent.status, JSON.stringify(sent.data)).toBe(200);
-        const [row] = localSql<{ token: string }>(
-          `select token from "OrderReceiptLink" where "orderId" = '${orderId}' order by "createdAt" asc limit 1`
-        );
-        expect(row, "a receipt link was minted").toBeTruthy();
-        return row!.token;
+        const [token] = await receiptTokensOf(orderId);
+        expect(token, "a receipt link was minted").toBeTruthy();
+        return token!;
       }
       test.skip(
         !haveMail,
-        "no way to read a receipt token: needs E2E_LOCAL_DATABASE_URL or MAILPIT_BASE_URL"
+        "no way to read a receipt token: needs the backend's test support or MAILPIT_BASE_URL"
       );
       const links = await emailedLinks();
       const view = links.find((l) => !l.endsWith("/pdf"));
@@ -208,6 +215,7 @@ test.describe(
       });
       expect(s.status, JSON.stringify(s.data)).toBe(200);
       endpointPresent = await probeReceiptEndpoint(BACKEND_URL);
+      support = await e2eSupportPresent();
     });
 
     test.afterAll(async () => {
@@ -267,18 +275,10 @@ test.describe(
       expect(view(bare), bare.join(", ")).toMatch(/\/r\/[A-Za-z0-9_-]{22}$/);
       expect(view(bare)).not.toContain("/receipt/");
 
-      test.skip(
-        !localOnly,
-        "giving the restaurant a storefront writes Restaurant.website in the local database"
-      );
+      // Giving the restaurant a storefront sets Restaurant.website.
+      requireRelease("e2eSupport", support);
       const site = `https://rcpt-${runId.toLowerCase()}.example.test`;
-      const before =
-        localSql<{ website: string | null }>(
-          `select website from "Restaurant" where id = '${rid}'`
-        )[0]?.website ?? null;
-      localSql(
-        `update "Restaurant" set website = '${site}' where id = '${rid}'`
-      );
+      const before = await setRestaurantWebsite(rid, site);
       try {
         const withSite = await emailedLinks();
         const v = view(withSite)!;
@@ -291,11 +291,7 @@ test.describe(
         expect(pdf(withSite)).not.toContain(site);
       } finally {
         // Put back what was there, pass or fail.
-        localSql(
-          `update "Restaurant" set website = ${
-            before === null ? "null" : `'${before.replace(/'/g, "''")}'`
-          } where id = '${rid}'`
-        );
+        await setRestaurantWebsite(rid, before);
       }
     });
 

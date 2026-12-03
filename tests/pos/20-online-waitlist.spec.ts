@@ -40,15 +40,14 @@ import {
   errorCode,
   getPublicWaitlistRaw,
   joinPublicWaitlistRaw,
-  localDbReady,
   mintPhase4Tenant,
   msg,
   onlinePauseOwnerRaw,
   onlinePauseTabletRaw,
-  smsTypesOf,
   unwrap,
   type Phase4Tenant,
 } from "../../utils/reservationPhase4Api";
+import { e2eSupportOn, smsTypesOf } from "../../utils/e2eSupport";
 
 const CREDS_OK = !!process.env.ADMIN_EMAIL && !!process.env.ADMIN_PASSWORD;
 
@@ -327,8 +326,8 @@ test.describe("POS — Online waitlist (phase 4) @reservations-phase4", () => {
     );
     expect(replay.status).toBe(200);
     expect(unwrap(replay).reservationId).toBe(d.reservationId);
-    if (localDbReady()) {
-      expect(smsTypesOf(d.reservationId)).toEqual(["WAITLIST_JOINED"]);
+    if (await e2eSupportOn()) {
+      expect(await smsTypesOf(d.reservationId)).toEqual(["WAITLIST_JOINED"]);
     }
     await emptyTheLine();
   });
@@ -364,8 +363,8 @@ test.describe("POS — Online waitlist (phase 4) @reservations-phase4", () => {
     const text = JSON.stringify(dup.data);
     expect(text).not.toContain(tokenOf(first.manageUrl));
     expect(text).not.toContain("/reservations/manage/");
-    if (localDbReady()) {
-      expect(smsTypesOf(first.reservationId)).toEqual([
+    if (await e2eSupportOn()) {
+      expect(await smsTypesOf(first.reservationId)).toEqual([
         "WAITLIST_JOINED",
         "WAITLIST_JOINED",
       ]);

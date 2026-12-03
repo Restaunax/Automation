@@ -4,7 +4,7 @@
  * $20-a-guest rule. Writes the tenant to .reservation-guest-tenant.tmp.json; pin
  * template-wind / template-lima dev servers to its restaurantId (RUNNING_TESTS.md).
  *
- *   BACKEND_DIR=… scripts/with-stripe-test-env.sh npx tsx scripts/mint-reservation-guest-tenant.ts
+ *   npx tsx scripts/mint-reservation-guest-tenant.ts
  */
 import * as dotenv from "dotenv";
 import * as fs from "fs";

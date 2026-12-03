@@ -73,8 +73,8 @@ The POS uses a different auth model from the dashboard:
   bypasses it entirely and re-assigns the table), double-link 409,
   not-linkable 400, no no-show before the booked time (TC-410 tablet, TC-2058
   owner PATCH: 409 `RESERVATION_NO_SHOW_TOO_EARLY`), the grace-window
-  early-no-show split (TC-2059, local stack only: it ages the booking with
-  `localSql`), `clientRequestId` replay, advisory
+  early-no-show split (TC-2059: it ages the booking through the backend's test
+  support, `utils/e2eSupport.ts`), `clientRequestId` replay, advisory
   overbook past the paced cap, host list shape, transfer on a seated check,
   and cancelling a linked order unlinking the reservation WITHOUT reverting
   its status (confirmed: stays SEATED). TC-417 covers the manual table hold
@@ -251,9 +251,9 @@ closed: false}` before it even generates candidate slots from the period —
   `%PDF-`, no Stripe fee or "Net to you", text checked with `pdftotext` when on PATH), the PDF
   of an open check refused (400, TC-2077), and owner search by card last 4 and by amount. The
   hourly per-restaurant and per-recipient caps (`RATE_LIMITED`) are backend unit tests only. Runs on QA and locally (gated by
-  `RELEASED_ON_QA.sendReceipt`). Only the backdated order, the refund row (TC-2070,
-  skips) and `cardLast4` use `localSql` and are skipped without
-  `E2E_LOCAL_DATABASE_URL`; the rest needs no database or Stripe. The email is checked
+  `RELEASED_ON_QA.sendReceipt`). The backdated order, the refund row (TC-2070)
+  and `cardLast4` go through the backend's test support (`utils/e2eSupport.ts`,
+  gated by `RELEASED_ON_QA.e2eSupport`); the rest needs no Stripe. The email is checked
   in Mailpit when `MAILPIT_BASE_URL` is set. SMS is asserted only on refusal. The
   portal half is
   `dashboard/owner/order-receipt-download.spec.ts` (TC-2076). Run with
@@ -266,7 +266,7 @@ closed: false}` before it even generates candidate slots from the period —
   `/receipt/<token>` vs the API host's `/r/<token>`, PDF always on the API host), and the
   template-wind and template-lima receipt pages (Receipt # once, total, Download PDF;
   unknown token "couldn't find"). Gated by `RELEASED_ON_QA.receiptStorefront`, `@receipt-storefront`.
-  Token from `E2E_LOCAL_DATABASE_URL` or the Mailpit email. Lima's slug path needs the
+  Token from the backend's test support or the Mailpit email. Lima's slug path needs the
   built `server.ts` locally (see TEST_CASES.md). Run with `playwright.local.config.ts`.
 
 ## 09-dual-pricing.spec.ts

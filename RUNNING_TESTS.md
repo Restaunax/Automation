@@ -113,47 +113,42 @@ hard-deletes its sweeps, so run only self-contained files (ones that mint
 their own tenant) with a config that leaves `globalSetup`/`globalTeardown`
 out.
 
-### Real Stripe test payments and webhooks, against a running backend
+### Reservation and receipt specs: Stripe test payments, ageing rows, texts
 
-The deposit specs (`@reservations-phase4`: `tests/pos/22-*`, `tests/dashboard/owner/37-*`,
-the guest flows) make real test-mode charges. A backend that is already running only
-accepts webhooks signed with its own `STRIPE_WEBHOOK_SECRET`, and `stripe listen` signs
-with its own, so the suite does this instead (`utils/stripeTestMode.ts`):
+The reservation specs (`@reservations-phase4`: `tests/pos/06-*`, `20-*`, `22-*`,
+`23-*`, `tests/dashboard/owner/37-*`) and the receipt specs (`tests/pos/26-*`,
+`27-*`) need things no screen does: a deposit hold that expired, a check open
+for seven hours, the wording of a text while SMS is off, a real Stripe test
+charge and its webhook. They get them from the backend's test support
+(`POST /api/e2e/:action`, RestauNax `docs/features/E2E_TEST_SUPPORT.md`) through
+`utils/e2eSupport.ts` and `utils/stripeTestMode.ts`.
 
-1. confirm the PaymentIntent with `pm_card_visa` / `pm_card_chargeDeclined`, or a test
-   card in the real Payment Element;
-2. read the REAL event Stripe emitted from the Events API;
-3. POST it to `/api/stripe/webhook`, signed with the backend's secret.
+- It works on QA and on a local stack. The backend answers 404 in production.
+- The suite holds no Stripe key and reaches no database. Nothing to set up
+  beyond the usual `.env` (ADMIN login, `MAILPIT_BASE_URL`).
+- Gate: `RELEASED_ON_QA.e2eSupport`. While it is off the tests skip where the
+  route is missing; once on, a missing route fails them.
+- A payment is confirmed with `pm_card_visa` / `pm_card_chargeDeclined`, or a
+  test card in the real Payment Element. The webhook is the REAL event Stripe
+  emitted, delivered to the backend's own `/api/stripe/webhook` and signed with
+  the secret it runs with, so signature check, idempotency and routing all run.
+  On QA Stripe delivers the same event itself too; the handler is idempotent.
+- Each Stripe tenant gets its own real Custom test account
+  (`createChargeableTestAccount`): dummy onboarding can't reach "charges
+  enabled", because Stripe won't let the platform accept an Express account's
+  ToS.
+- `--grep-invert @slow` skips TC-1297, which waits up to 5 minutes for the real
+  sweep.
 
-Signature check, idempotency and routing all run for real, and no server restarts.
-`scripts/with-stripe-test-env.sh` supplies the two secrets from Infisical without
-echoing them, passes on nothing else, and refuses a non-test key:
-
-```bash
-# .env: the local URLs + logins as above, plus
-#   E2E_LOCAL_DATABASE_URL=<your own local Postgres, must be localhost>
-export BACKEND_DIR=/path/to/restaunax-backend
-scripts/with-stripe-test-env.sh npx playwright test tests/pos/22-reservation-deposits.spec.ts
-```
-
-`tests/pos/23-reservations-audit-round2.spec.ts` runs the same way, local stack only. Also set `E2E_BACKEND_LOG=<the running backend's log file>`: SMS is off locally and the backend logs the text it would have sent; the language tests read it. Mail is read from the local Mailpit (`MAILPIT_LOCAL_URL`, default `http://localhost:8025`), and the summary and reminder come from `scripts/e2e/reservationProbe.ts` in `BACKEND_DIR`, which refuses a non-local database or inbox.
-
-Each Stripe tenant gets its own real Custom test account (`createChargeableTestAccount`):
-dummy onboarding can't reach "charges enabled", because Stripe won't let the platform
-accept an Express account's ToS. `E2E_LOCAL_DATABASE_URL` (localhost only, never a
-DELETE) points the throwaway tenant at that account, reads `SmsLog` and ages rows instead
-of sleeping. `--grep-invert @slow` skips TC-1297, which waits up to 5 minutes for the real
-sweep. Without these variables the tests skip, so on QA they stay skipped until QA has a
-route for linking a test account.
-
-**Guest flows** run on a template dev server pinned to one tenant:
+**Guest flows** (`tests/customer/14-*`, `tests/customer-lima/19-*`) still need a
+template dev server pinned to one tenant, so they run locally only:
 
 ```bash
-scripts/with-stripe-test-env.sh npx tsx scripts/mint-reservation-guest-tenant.ts   # prints its id
+npx tsx scripts/mint-reservation-guest-tenant.ts   # prints its id
 # template-wind:  NEXT_PUBLIC_RESTAURANT_ID=<id> NEXT_PUBLIC_API_URL=http://localhost:9000 npx next dev -p 3411
 # template-lima:  VITE_REACT_APP_RESTAURANT_ID=<id> VITE_REACT_APP_BACKEND_URL=http://localhost:9000 npx vite --port 5411 --strictPort
 TEMPLATE_WIND_URL=http://localhost:3411 LIMA_ORDERING_URL=http://localhost:5411 \
-  scripts/with-stripe-test-env.sh npx playwright test tests/customer/14-* tests/customer-lima/19-*
+  npx playwright test tests/customer/14-* tests/customer-lima/19-*
 ```
 
 Set `E2E_SHOT_DIR` to keep screenshots.

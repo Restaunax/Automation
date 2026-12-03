@@ -4,8 +4,9 @@
  * preview, deposit chips, the Refund deposit dialog (a REAL Stripe test refund),
  * search all dates, the phone dialog's deposit and a Spanish spot check.
  *
- * Own tenants (Stripe test account + one without); needs
- * scripts/with-stripe-test-env.sh and E2E_LOCAL_DATABASE_URL, see RUNNING_TESTS.md.
+ * Own tenants (Stripe test account + one without). The Stripe calls and the
+ * booking ageing go through the backend's test support (utils/e2eSupport.ts,
+ * gated by RELEASED_ON_QA.e2eSupport), so it runs on QA and locally.
  * Set E2E_SHOT_DIR to keep screenshots. TC-1215 → TC-1224, TC-1239. Gated on
  * probeReservationsPhase4.
  */
@@ -40,8 +41,6 @@ import {
   deleteDepositRuleRaw,
   depositQuoteOwnerRaw,
   listDepositRulesRaw,
-  localDbReady,
-  setReservationTimeLocal,
   mintPhase4Tenant,
   msg,
   onlinePauseOwnerRaw,
@@ -54,20 +53,16 @@ import {
   intentIdFromClientSecret,
   listRefunds,
   payIntentAndFireWebhook,
-  stripeTestModeReady,
 } from "../../../utils/stripeTestMode";
+import {
+  e2eSupportPresent,
+  setReservationTime,
+} from "../../../utils/e2eSupport";
 
-const READY =
-  !!process.env.ADMIN_EMAIL &&
-  !!process.env.ADMIN_PASSWORD &&
-  stripeTestModeReady() &&
-  localDbReady();
+const READY = !!process.env.ADMIN_EMAIL && !!process.env.ADMIN_PASSWORD;
 
 test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
-  test.skip(
-    !READY,
-    "Needs ADMIN creds + real Stripe test mode: run through scripts/with-stripe-test-env.sh with E2E_LOCAL_DATABASE_URL (RUNNING_TESTS.md)"
-  );
+  test.skip(!READY, "ADMIN creds needed (the file mints its own tenants)");
 
   const runId = generateRunId();
   let t: Phase4Tenant;
@@ -76,6 +71,8 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
   let nsSession: UiLoginSession;
   let rp: OwnerReservationsPage;
   let onStack = false;
+  /** The backend's test support is there (probed once in beforeAll). */
+  let support = false;
   let seq = 600;
   const phone = () => generateGuestPhone(runId, ++seq);
 
@@ -119,6 +116,8 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
   test.beforeAll(async ({ browser }) => {
     test.setTimeout(5 * 60_000);
     if (!READY) return;
+    support = await e2eSupportPresent();
+    if (!support) return;
     t = await mintPhase4Tenant(runId, {
       label: "ui",
       stripe: true,
@@ -155,6 +154,7 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
 
   test.beforeEach(async () => {
     await allure.label("feature", "Owner Reservations");
+    requireRelease("e2eSupport", support);
     requireRelease("reservationsPhase4", onStack);
     // A failed test restarts the worker with a fresh tenant: past the settings
     // tests, deposits are on with a $20-a-guest rule.
@@ -424,7 +424,7 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
     // No booking is a no-show before its own time (2026-11-20): age it past
     // its grace window, mark it, then put it back on the seeded day it is
     // looked for on.
-    setReservationTimeLocal(k.id, new Date(Date.now() - 3 * 3_600_000));
+    await setReservationTime(k.id, new Date(Date.now() - 3 * 3_600_000));
     const noShow = await reservationStatusTabletRaw(
       t.tabletToken,
       t.managerSession,
@@ -432,7 +432,7 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
       "no_show"
     );
     expect(noShow.status, msg(noShow.data)).toBe(200);
-    setReservationTimeLocal(k.id, new Date(atSeeded("18:15")));
+    await setReservationTime(k.id, new Date(atSeeded("18:15")));
     const created = await createReservationOwnerRaw(t.token, t.restaurantId, {
       partySize: 2,
       scheduledAt: atSeeded("18:30"),
