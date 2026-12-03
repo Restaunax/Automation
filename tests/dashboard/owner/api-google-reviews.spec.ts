@@ -240,7 +240,13 @@ test.describe("Google review replies — API", () => {
       expect(cb.data.data?.restaurantId).toBe(rid);
 
       let status = await gb.getStatus(token, rid);
-      expect(status.data.data?.connection?.googleEmail).toBeTruthy();
+      // Connects ask for business.manage only since RestauNax #1217: Google
+      // gives no email, so the account is shown by the person's name.
+      const connection = status.data.data?.connection;
+      expect(connection, JSON.stringify(status.data)).toBeTruthy();
+      expect(
+        connection?.googleAccountName ?? connection?.googleEmail
+      ).toBeTruthy();
 
       if (!status.data.data?.link) {
         const locs = await gb.listLocations(token, rid);
