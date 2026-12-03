@@ -63,6 +63,10 @@ export const createAdminEmailActivityPage = (page: Page) => {
   const summaryCard = (label: string) =>
     page.getByText(label, { exact: true }).locator("xpath=..");
 
+  /** The number inside a summary card (the card's second paragraph, after its label). */
+  const summaryValue = (label: string) =>
+    summaryCard(label).locator("p").nth(1);
+
   const emptyState = () => page.getByText("No emails in this period");
 
   // ── Usage by restaurant ────────────────────────────────────────────────────
@@ -118,7 +122,7 @@ export const createAdminEmailActivityPage = (page: Page) => {
       waitUntil: "domcontentloaded",
     });
     await page
-      .locator('[aria-label="coupons and campaigns tabs"]')
+      .locator('[aria-label="coupons and campaigns tabs" i]')
       .getByRole("tab", { name: "Campaigns" })
       .click();
     await page
@@ -171,6 +175,7 @@ export const createAdminEmailActivityPage = (page: Page) => {
     sendRows,
     cellText,
     summaryCard,
+    summaryValue,
     emptyState,
     gotoUsage,
     usageRow,

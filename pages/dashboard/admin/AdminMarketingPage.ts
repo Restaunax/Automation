@@ -12,7 +12,7 @@ import { type Page, expect } from "@playwright/test";
  */
 export const createAdminMarketingPage = (page: Page) => {
   const outerTabs = () =>
-    page.locator('[aria-label="coupons and campaigns tabs"]');
+    page.locator('[aria-label="coupons and campaigns tabs" i]');
   const schedulerTabs = () =>
     page.locator('[aria-label="campaign scheduler tabs"]');
 

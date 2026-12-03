@@ -31,7 +31,9 @@
  *
  * Usage counts by UTC calendar month: the two owner sends of one run fall in
  * the same month (a run that straddles UTC midnight on the 1st would split
- * them: not handled).
+ * them: not handled). The month for the API is the UTC month of the first
+ * send's `sentAt`; the screen step only runs when that month is also in the
+ * screen's local month list.
  *
  * The send-log screen offers Retry only for a FAILED or SCHEDULED campaign, so
  * TC-2149 relabels the offer's row as FAILED in the list response the browser
@@ -354,12 +356,10 @@ test.describe(
           // The first send is still reached 2, left out 0.
           expect(await activity.cellText(send1Row, "reached")).toBe("2");
           expect(await activity.cellText(send1Row, "leftOut")).toBe("0");
-          await expect(activity.summaryCard("Emails reached")).toContainText(
-            "3"
-          );
+          await expect(activity.summaryValue("Emails reached")).toHaveText("3");
           await expect(
-            activity.summaryCard("Left out by the 3-day rule")
-          ).toContainText("2");
+            activity.summaryValue("Left out by the spacing rule")
+          ).toHaveText("2");
         }
       );
     });
@@ -374,33 +374,57 @@ test.describe(
       const activity = createAdminEmailActivityPage(adminPage);
       const month = (await waitForSends(2))[0]?.sentAt.slice(0, 7) ?? "";
 
-      const found = await allure.step(
-        "The API's row for the restaurant",
-        async () => {
-          const result = await findHqUsageRow(
-            adminToken,
-            tenant.restaurantId,
-            month
-          );
-          expect(result, "the restaurant's usage row").toBeDefined();
-          const { row } = result!;
-          expect(row.kind).toBe("RESTAURANT");
-          expect(row.name).toBe(tenant.restaurantName);
-          expect(row.customers).toBe(3);
-          expect(row.emails).toBe(3);
-          expect(row.emailsPerCustomer).toBe(1);
-          expect(row.sends).toBe(2);
-          return result!;
-        }
-      );
+      await allure.step("The API's row for the restaurant", async () => {
+        const result = await findHqUsageRow(
+          adminToken,
+          tenant.restaurantId,
+          month
+        );
+        expect(result, "the restaurant's usage row").toBeDefined();
+        const { row } = result!;
+        expect(row.kind).toBe("RESTAURANT");
+        expect(row.name).toBe(tenant.restaurantName);
+        expect(row.customers).toBe(3);
+        expect(row.emails).toBe(3);
+        expect(row.emailsPerCustomer).toBe(1);
+        expect(row.sends).toBe(2);
+        return result!;
+      });
 
       await activity.useWideWindow();
-      await activity.gotoUsage(month, found.page, 100);
-      const row = activity.usageRow(tenant.restaurantId);
-      await expect(row).toBeVisible();
-      await expect(row.locator('[data-field="customers"]')).toHaveText("3");
-      await expect(row.locator('[data-field="emails"]')).toHaveText("3");
-      await expect(row.locator('[data-field="perCustomer"]')).toHaveText("1.0");
+      // The screen's month list is the viewer's last 12 LOCAL months; the
+      // API's month is UTC. They agree except around a month boundary, where
+      // the screen step is skipped rather than failed.
+      const localMonths = [0, 1].map((back) => {
+        const d = new Date();
+        d.setMonth(d.getMonth() - back, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      });
+      if (!localMonths.includes(month)) {
+        test.info().annotations.push({
+          type: "skipped-step",
+          description: `UTC month ${month} is not in the screen's local month list.`,
+        });
+        return;
+      }
+      // The page is re-read from the API on every attempt: rows with equal
+      // emails per customer can swap places between requests.
+      await expect(async () => {
+        const again = await findHqUsageRow(
+          adminToken,
+          tenant.restaurantId,
+          month
+        );
+        expect(again, "the restaurant's usage row").toBeDefined();
+        await activity.gotoUsage(month, again?.page ?? 1, 100);
+        const row = activity.usageRow(tenant.restaurantId);
+        await expect(row).toBeVisible({ timeout: 10_000 });
+        await expect(row.locator('[data-field="customers"]')).toHaveText("3");
+        await expect(row.locator('[data-field="emails"]')).toHaveText("3");
+        await expect(row.locator('[data-field="perCustomer"]')).toHaveText(
+          "1.0"
+        );
+      }).toPass({ timeout: 60_000 });
     });
 
     test("TC-2145: Customer lookup shows exactly one customer's emails, finds the same rows for an address typed in capitals, and says so when there are none; email=notanemail is a 400", async ({
@@ -468,7 +492,16 @@ test.describe(
       await allure.step(
         "The screen: capitals find the same email",
         async () => {
-          await activity.lookUp(custA.email.toUpperCase());
+          // The previous lookup left the same text on screen: wait for the
+          // request that carries the capitalised address first.
+          const upper = custA.email.toUpperCase();
+          const answered = adminPage.waitForResponse(
+            (r) =>
+              r.url().includes("/promo-emails/recipient") &&
+              decodeURIComponent(r.url()).includes(`email=${upper}`)
+          );
+          await activity.lookUp(upper);
+          expect((await answered).status()).toBe(200);
           await expect(
             adminPage.getByText("1 promotional email")
           ).toBeVisible();
