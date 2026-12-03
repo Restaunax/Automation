@@ -27,6 +27,8 @@ export interface GbStatus {
   connection: {
     /** Null when Google didn't share the account's email. */
     googleEmail: string | null;
+    /** The person's name on the Google account (connects since RestauNax #1217 carry no email). */
+    googleAccountName?: string | null;
     connectedByName: string | null;
     needsReconnect: boolean;
   } | null;
