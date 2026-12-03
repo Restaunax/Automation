@@ -160,7 +160,7 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/e2e-test-support (PR #1226): POST /api/e2e/:action, the
    *  named test-support actions the reservation and receipt specs use instead
    *  of a local database (utils/e2eSupport.ts). Flip once it is on QA. */
-  e2eSupport: false,
+  e2eSupport: true,
   sendReceipt: true,
   /** RestauNax feat/send-receipt (dashboard): Order details offers
    *  "Download receipt" and "Send receipt". Flip once it is on QA. */

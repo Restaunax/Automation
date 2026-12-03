@@ -929,12 +929,12 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     const confirmed = await confirmIntent(intentId, "pm_card_visa");
     expect(confirmed.data.status).toBe("succeeded");
 
-    // The money moved but the backend hasn't heard yet.
-    expect((await manage(token)).deposit.status).toBe("PENDING");
-
+    // On QA Stripe delivers this event to the backend itself, at a moment the
+    // test can't choose, so the deposit may already be PAID here. No check of
+    // "still PENDING" between the charge and our own delivery: it raced
+    // Stripe and lost (2026-12-02). Our delivery below is then the redelivery.
     const event = await findStripeEvent("payment_intent.succeeded", intentId);
     expect(await deliverBadlySignedEvent(event)).toBe(400);
-    expect((await manage(token)).deposit.status).toBe("PENDING");
 
     const delivered = await deliverStripeEvent(event);
     expect(delivered.status, delivered.body).toBeLessThan(300);
