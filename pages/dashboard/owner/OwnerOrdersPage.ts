@@ -462,7 +462,11 @@ export const createOwnerOrdersPage = (page: Page) => {
       page.waitForResponse(
         (r) =>
           /\/api\/order\/orderId\/.+\/status/.test(r.url()) &&
-          r.request().method() === "PUT"
+          r.request().method() === "PUT" &&
+          // An expired access token answers 401; the dashboard refreshes it
+          // and sends the PUT again. That second answer is the one to read
+          // (TC-244 took the 401 in the 2026-12-03 nightly).
+          r.status() !== 401
       ),
       trigger(),
     ]);

@@ -20,6 +20,8 @@ import { apiRequestRaw, BACKEND_URL, type RawResponse } from "./apiHelper";
 
 export const FAKE_LOCATION_1 = "locations/fake-loc-1";
 export const FAKE_PLACE_1 = "FAKE_PLACE_1";
+/** The second fake listing: the review alert test links it to its own restaurant. */
+export const FAKE_LOCATION_2 = "locations/fake-loc-2";
 
 export interface GbStatus {
   available: boolean;
