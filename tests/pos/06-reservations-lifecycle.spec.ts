@@ -96,10 +96,8 @@ import {
   type TabletDevice,
   type ApiMenuItem,
 } from "../../utils/apiHelper";
-import {
-  localDbReady,
-  setReservationTimeLocal,
-} from "../../utils/reservationPhase4Api";
+import { e2eSupportPresent, setReservationTime } from "../../utils/e2eSupport";
+import { requireRelease } from "../../utils/releaseGate";
 
 const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
@@ -713,9 +711,9 @@ test.describe("POS — Reservation Lifecycle (tablet host stand)", () => {
   // window" case. Since 2026-11-20 no booking is a no-show before its own
   // time (RESERVATION_NO_SHOW_TOO_EARLY), and the API refuses to create a
   // booking in the past, so a booking that is DUE but still inside its grace
-  // window can't be made on QA without waiting. So: TC-410 pins the
-  // before-the-time rule on every stack, and the real grace-window split
-  // (TC-2059) runs on the local stack only, where localSql ages the booking.
+  // window can't be made without waiting. So: TC-410 pins the before-the-time
+  // rule, and the real grace-window split (TC-2059) ages its booking through
+  // the backend's test support (utils/e2eSupport.ts).
   test("TC-410: no no-show before the booked time — STAFF still 403s on the early-no-show gate, MANAGER gets 409 RESERVATION_NO_SHOW_TOO_EARLY, nothing changes", async () => {
     await allure.description(
       "A booking ~48h out. STAFF (HOST_MANAGE_RESERVATIONS only) is stopped " +
@@ -805,13 +803,10 @@ test.describe("POS — Reservation Lifecycle (tablet host stand)", () => {
     expect(after.scheduledAt).toBe(res.scheduledAt);
   });
 
-  test("TC-2059: early no-show capability split inside the grace window — STAFF 403s, MANAGER succeeds; past grace STAFF may (local stack)", async () => {
-    test.skip(
-      !localDbReady(),
-      "Local stack only: needs E2E_LOCAL_DATABASE_URL to age a booking (the API refuses a booking in the past)"
-    );
+  test("TC-2059: early no-show capability split inside the grace window — STAFF 403s, MANAGER succeeds; past grace STAFF may", async () => {
+    requireRelease("e2eSupport", await e2eSupportPresent());
     await allure.description(
-      "A booking aged (localSql) to 1 minute past its time is due but inside " +
+      "A booking aged (test support) to 1 minute past its time is due but inside " +
         "its grace window: `no_show` needs OVERRIDE_RESERVATION_CONFLICT. " +
         "STAFF → 403 AUTH_FORBIDDEN; MANAGER → 200 NO_SHOW. A second booking " +
         "aged past scheduledAt + graceMinutes is a plain no-show: STAFF → 200."
@@ -831,7 +826,7 @@ test.describe("POS — Reservation Lifecycle (tablet host stand)", () => {
       ) as { id: string };
 
     const inGrace = await book("Grace NoShow");
-    setReservationTimeLocal(inGrace.id, new Date(Date.now() - 60_000));
+    await setReservationTime(inGrace.id, new Date(Date.now() - 60_000));
     const staffSess = await tabletStaffSignIn(
       tabletToken,
       staffMemberId,
@@ -862,7 +857,7 @@ test.describe("POS — Reservation Lifecycle (tablet host stand)", () => {
     expect(unwrap(allowed).status).toBe("NO_SHOW");
 
     const pastGrace = await book("Late NoShow");
-    setReservationTimeLocal(
+    await setReservationTime(
       pastGrace.id,
       new Date(Date.now() - (settings.graceMinutes + 5) * 60_000)
     );

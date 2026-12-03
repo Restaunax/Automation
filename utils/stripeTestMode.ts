@@ -1,54 +1,29 @@
 /**
  * stripeTestMode.ts — real Stripe TEST-mode payments for the deposit specs, and
- * real webhook delivery to the backend under test without `stripe listen`.
+ * real webhook delivery to the backend under test.
  *
- * `stripe listen` signs with its own secret, which a backend that is already
- * running won't accept. Instead: read the REAL event Stripe emitted from the
- * Events API and POST it to /api/stripe/webhook, signed with the secret the
- * backend runs with — signature check, idempotency and routing all run for real.
- *
- * Needs E2E_STRIPE_SECRET_KEY + E2E_STRIPE_WEBHOOK_SECRET
- * (scripts/with-stripe-test-env.sh sets them from Infisical without echoing).
- * Refuses anything but a test key. Without them `stripeTestModeReady()` is
- * false and the money tests skip.
+ * The suite holds no Stripe key. Each call goes through the backend's test
+ * support (utils/e2eSupport.ts), which makes it with the TEST key the backend
+ * runs with and allows only a short list of calls. A webhook is delivered by
+ * event id: the backend reads the REAL event from Stripe and posts it to its
+ * own /api/stripe/webhook, signed with its own secret, so the signature check,
+ * idempotency and routing all run for real. On QA Stripe delivers the same
+ * event itself as well; the handler is idempotent, so both are fine.
  */
-import * as crypto from "crypto";
-import { BACKEND_URL } from "./apiHelper";
-
-const secretKey = () => process.env.E2E_STRIPE_SECRET_KEY ?? "";
-const webhookSecret = () => process.env.E2E_STRIPE_WEBHOOK_SECRET ?? "";
-
-export const stripeTestModeReady = (): boolean => {
-  const key = secretKey();
-  if (key && !/^(sk|rk)_test_/.test(key))
-    throw new Error(
-      "E2E_STRIPE_SECRET_KEY is not a Stripe TEST key — refusing"
-    );
-  return !!key && !!webhookSecret();
-};
+import { e2e } from "./e2eSupport";
 
 export type StripeObject = Record<string, any>;
 
-export async function stripeApi(
+export function stripeApi(
   method: "GET" | "POST",
   path: string,
   params: Record<string, string> = {}
 ): Promise<{ status: number; data: StripeObject }> {
-  if (!stripeTestModeReady())
-    throw new Error("Stripe test mode is not configured for this run");
-  const qs = new URLSearchParams(params).toString();
-  const res = await fetch(
-    `https://api.stripe.com/v1${path}${method === "GET" && qs ? `?${qs}` : ""}`,
-    {
-      method,
-      headers: {
-        Authorization: `Bearer ${secretKey()}`,
-        "Content-Type": "application/x-www-form-urlencoded",
-      },
-      body: method === "POST" ? qs : undefined,
-    }
-  );
-  return { status: res.status, data: (await res.json()) as StripeObject };
+  return e2e<{ status: number; data: StripeObject }>("stripe", {
+    method,
+    path,
+    params,
+  });
 }
 
 /** "pi_123_secret_abc" → "pi_123". */
@@ -109,46 +84,25 @@ export async function findStripeEvent(
   throw new Error(`Stripe never emitted ${type} for ${objectId}`);
 }
 
-/** Same header `stripe.webhooks.generateTestHeaderString` builds. */
-const signPayload = (payload: string): string => {
-  const t = Math.floor(Date.now() / 1000);
-  const v1 = crypto
-    .createHmac("sha256", webhookSecret())
-    .update(`${t}.${payload}`)
-    .digest("hex");
-  return `t=${t},v1=${v1}`;
-};
-
-/** POST an event to the running backend's webhook route, signed. */
-export async function deliverStripeEvent(
+/** Deliver the real event to the backend's webhook route, signed. */
+export function deliverStripeEvent(
   event: StripeObject
 ): Promise<{ status: number; body: string }> {
-  const payload = JSON.stringify(event);
-  const res = await fetch(`${BACKEND_URL}/api/stripe/webhook`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "stripe-signature": signPayload(payload),
-    },
-    body: payload,
+  return e2e<{ status: number; body: string }>("stripe-deliver", {
+    eventId: event.id,
   });
-  return { status: res.status, body: await res.text() };
 }
 
-/** A body signed with the wrong secret, for the "signature is checked" test. */
+/** The same event with a wrong signature, for the "signature is checked" test. */
 export async function deliverBadlySignedEvent(
   event: StripeObject
 ): Promise<number> {
-  const payload = JSON.stringify(event);
-  const res = await fetch(`${BACKEND_URL}/api/stripe/webhook`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "stripe-signature": `t=${Math.floor(Date.now() / 1000)},v1=${"0".repeat(64)}`,
-    },
-    body: payload,
-  });
-  return res.status;
+  return (
+    await e2e<{ status: number }>("stripe-deliver", {
+      eventId: event.id,
+      badSignature: true,
+    })
+  ).status;
 }
 
 /** Find the real event for the object and deliver it; throws unless accepted. */

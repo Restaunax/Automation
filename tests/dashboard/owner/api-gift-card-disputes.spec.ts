@@ -21,8 +21,9 @@
  * system. That is accepted on QA (Neaj, 2026-11-16). The seed is shared, so
  * the cases assert this run's dispute and card by id, and the summary as a
  * delta, never the seed's totals; the gift card config is put back after. The setup polls the owner's
- * disputes for up to 120 s; if QA never delivers it and E2E_STRIPE_* is set,
- * the real `charge.dispute.created` event is delivered by hand.
+ * disputes for up to 120 s; if QA never delivers it and the backend's test
+ * support is there (utils/e2eSupport.ts), the real `charge.dispute.created`
+ * event is delivered by hand.
  *
  * Gated behind RELEASED_ON_QA.ownerGiftCards: skips with the gate's reason
  * until the owner routes are on the stack, and nothing is bought before that.
@@ -56,11 +57,8 @@ import {
   probeOwnerGiftCards,
   requireRelease,
 } from "../../../utils/releaseGate";
-import {
-  fireStripeEvent,
-  retrieveIntent,
-  stripeTestModeReady,
-} from "../../../utils/stripeTestMode";
+import { fireStripeEvent, retrieveIntent } from "../../../utils/stripeTestMode";
+import { e2eSupportOn } from "../../../utils/e2eSupport";
 import { loginViaUi } from "../../../utils/auth";
 import { createOwnerGiftCardsPage } from "../../../pages/dashboard/owner/OwnerGiftCardsPage";
 import {
@@ -206,7 +204,7 @@ test.describe(
       recordGiftCardForCleanup(card.id);
 
       let found = await pollDispute(POLL_LIMIT_MS);
-      if (!found && stripeTestModeReady()) {
+      if (!found && (await e2eSupportOn())) {
         const intent = await retrieveIntent(card.pi);
         const chargeId = String(intent.latest_charge ?? "");
         if (chargeId) {

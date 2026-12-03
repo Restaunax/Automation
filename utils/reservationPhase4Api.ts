@@ -1,10 +1,10 @@
 /**
  * reservationPhase4Api.ts — shared helpers for the Phase 4 reservation specs
- * (online waitlist, server rotation, deposits): routes, a throwaway tenant, and
- * two LOCAL-ONLY reaches into the database. Spec: PHASE4 contracts A/B/C,
+ * (online waitlist, server rotation, deposits): routes and a throwaway tenant.
+ * What no route reaches (ageing a row, reading what was texted) is in
+ * utils/e2eSupport.ts. Spec: PHASE4 contracts A/B/C,
  * restaunax/docs/features/TABLE_RESERVATIONS.md.
  */
-import { execFileSync } from "child_process";
 import {
   apiLogin,
   apiRequestRaw,
@@ -25,6 +25,7 @@ import {
   type ApiMenuItem,
   type RawResponse,
 } from "./apiHelper";
+import { linkStripeAccount } from "./e2eSupport";
 import { createChargeableTestAccount } from "./stripeTestMode";
 
 type Json = Record<string, any>;
@@ -43,80 +44,6 @@ export const errorCode = (body: unknown): string =>
     : "";
 
 export const unwrap = (res: { data: unknown }): any => (res.data as any)?.data;
-
-// ── Local database reach ────────────────────────────────────────────────────
-//
-// A few things can't be reached through a route: pointing a throwaway tenant at
-// a Stripe account that can take charges (no route writes those columns), reading
-// what was texted, and aging a row instead of sleeping for hours. Only ever a localhost
-// database, never a DELETE. Unset on QA → those tests skip.
-
-const localDbUrl = (): string => {
-  const url = process.env.E2E_LOCAL_DATABASE_URL ?? "";
-  if (!url) return "";
-  const host = new URL(url).hostname;
-  if (host !== "localhost" && host !== "127.0.0.1")
-    throw new Error("E2E_LOCAL_DATABASE_URL must point at localhost");
-  return url;
-};
-
-export const localDbReady = (): boolean => !!localDbUrl();
-
-/** Run one statement; rows come back as JSON objects. */
-export function localSql<T = Json>(sql: string): T[] {
-  if (/^\s*(delete|drop|truncate)\b/i.test(sql))
-    throw new Error("localSql never deletes (the local DB keeps every row)");
-  const wrapped = /^\s*select\b/i.test(sql)
-    ? `select coalesce(json_agg(q), '[]') from (${sql}) q`
-    : sql;
-  let out: string;
-  try {
-    out = execFileSync(
-      "psql",
-      [localDbUrl(), "-At", "-v", "ON_ERROR_STOP=1", "-c", wrapped],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
-    ).trim();
-  } catch (err) {
-    // The exec error's message carries the command line, password included.
-    const stderr = String((err as { stderr?: unknown }).stderr ?? "");
-    throw new Error(`psql failed: ${stderr.trim()}`);
-  }
-  return /^\s*select\b/i.test(sql) ? (JSON.parse(out) as T[]) : [];
-}
-
-/**
- * Move a booking's time on the local DB. The API refuses a booking in the past,
- * and since 2026-11-20 no booking can be a no-show before its own time
- * (409 RESERVATION_NO_SHOW_TOO_EARLY), so a test that needs a booking that is
- * already due books it ahead and then ages it here instead of waiting.
- * `scheduledAt` is a timestamp WITHOUT time zone holding UTC, hence the cast.
- */
-export const setReservationTimeLocal = (
-  reservationId: string,
-  at: Date
-): void => {
-  localSql(
-    `update "Reservation" set "scheduledAt" = ('${at.toISOString()}'::timestamptz at time zone 'UTC') where id = '${reservationId}'`
-  );
-};
-
-/** SmsLog rows for a booking, oldest first. */
-export const smsTypesOf = (reservationId: string): string[] =>
-  localSql<{ smsType: string }>(
-    `select "smsType" from "SmsLog" where "reservationId" = '${reservationId}' order by "createdAt"`
-  ).map((r) => r.smsType);
-
-/** Point a tenant at a real connected account. */
-export function linkStripeAccountLocally(
-  restaurantId: string,
-  account: string
-): void {
-  if (!/^acct_[A-Za-z0-9]+$/.test(account))
-    throw new Error("not a Stripe account id");
-  localSql(
-    `update "Restaurant" set "stripeAccountId" = '${account}', "stripeChargesEnabled" = true, "stripePayoutsEnabled" = true where id = '${restaurantId}'`
-  );
-}
 
 // ── Throwaway tenant ────────────────────────────────────────────────────────
 
@@ -195,7 +122,7 @@ export async function mintPhase4Tenant(
   let stripeAccountId = "";
   if (stripe) {
     stripeAccountId = await createChargeableTestAccount();
-    linkStripeAccountLocally(restaurantId, stripeAccountId);
+    await linkStripeAccount(restaurantId, stripeAccountId);
   }
 
   const groupId = (

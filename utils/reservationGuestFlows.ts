@@ -7,8 +7,9 @@
  * calendar.
  *
  * The dev server is pinned to the tenant in .reservation-guest-tenant.tmp.json
- * (scripts/mint-reservation-guest-tenant.ts, RUNNING_TESTS.md); without that file,
- * or without Stripe test mode, the tests skip. Set E2E_SHOT_DIR for screenshots.
+ * (scripts/mint-reservation-guest-tenant.ts, RUNNING_TESTS.md); without that file
+ * the tests skip. The Stripe checks go through the backend's test support
+ * (utils/e2eSupport.ts). Set E2E_SHOT_DIR for screenshots.
  */
 import * as fs from "fs";
 import * as path from "path";
@@ -25,7 +26,6 @@ import {
   fireStripeEvent,
   intentIdFromClientSecret,
   listRefunds,
-  stripeTestModeReady,
 } from "./stripeTestMode";
 import { generateGuestPhone, generateRunId } from "./testData";
 
@@ -42,7 +42,7 @@ const loadTenant = (): (Phase4Tenant & { runId: string }) | null => {
 
 export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
   const tenant = loadTenant();
-  const ready = !!tenant && stripeTestModeReady();
+  const ready = !!tenant;
   const runId = generateRunId();
   let seq = app === "wind" ? 1000 : 2000;
   const phone = () => generateGuestPhone(runId, ++seq);

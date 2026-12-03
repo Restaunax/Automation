@@ -10,13 +10,12 @@
  * device; a second restaurant's owner is the stranger.
  *
  * Runs on QA and locally (gated by RELEASED_ON_QA.sendReceipt). Orders are
- * paid in cash at the register, so no Stripe is needed. Three things reach
- * into the LOCAL database (E2E_LOCAL_DATABASE_URL, localhost only, never a
- * delete) and are done only when it is set: backdating an order (TC-2068's
- * "30 days old", TC-2069's 24h refusal), the refund row (TC-2070, which skips
- * without it: the owner refund route needs a Stripe payment) and a card last 4
- * (TC-2075's card half). Without the database those tests still run their
- * other halves on a fresh order. The sent email is read from Mailpit when
+ * paid in cash at the register, so no Stripe is needed. Three things no
+ * route does go through the backend's test support (utils/e2eSupport.ts,
+ * gated by RELEASED_ON_QA.e2eSupport): backdating an order (TC-2068's
+ * "30 days old", TC-2069's 24h refusal), the refund row (TC-2070: the owner
+ * refund route needs a Stripe payment) and a card last 4 (TC-2075's card
+ * half). The sent email is read from Mailpit when
  * MAILPIT_BASE_URL is set. SMS is not sent in tests (Twilio is off locally and
  * real on QA); a text is asserted only where it is refused (bad number).
  *
@@ -39,9 +38,16 @@ import { execFileSync } from "child_process";
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { generateRunId } from "../../utils/testData";
-import { localDbReady, localSql } from "../../utils/reservationPhase4Api";
+import {
+  ageOrder,
+  e2eSupportPresent,
+  markOrderRefunded,
+  receiptTokensOf,
+  setOrderCardLast4,
+} from "../../utils/e2eSupport";
 import {
   probeSendReceipt,
+  RELEASED_ON_QA,
   releasePresent,
   requireRelease,
 } from "../../utils/releaseGate";
@@ -110,7 +116,11 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
   /** The send-receipt routes exist on this stack (probed once in beforeAll). */
   let present = false;
   const gate = () => requireRelease("sendReceipt", present);
-  const localOnly = localDbReady();
+  /** The backend's test support is there (probed once in beforeAll). */
+  let support = false;
+  const needSupport = () => requireRelease("e2eSupport", support);
+  /** For a half of a test: done once the flag is on, or wherever it is there. */
+  const supportOn = () => RELEASED_ON_QA.e2eSupport || support;
 
   const mail = () => `auto-receipt-${runId}-${++mailSeq}@${EMAIL_DOMAIN}`;
   const body = (extra: Record<string, unknown> = {}) => ({
@@ -160,11 +170,8 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
     expect(s.status, JSON.stringify(s.data)).toBe(200);
     return id;
   };
-  /** Move an order's creation time back (local database only). */
-  const age = (orderId: string, interval: string) =>
-    localSql(
-      `update "Order" set "createdAt" = now() - interval '${interval}' where id = '${orderId}'`
-    );
+  /** Move an order's creation time back. */
+  const age = (orderId: string, hours: number) => ageOrder(orderId, hours * 60);
   /** The email reached Mailpit (only checked when MAILPIT_BASE_URL is set;
    *  the history row's `succeeded` is the proof otherwise). */
   const mailArrived = async (to: string): Promise<boolean> => {
@@ -246,6 +253,7 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
     staffSession = await tabletStaffSignIn(register, member, PIN);
     await openRegisterSessionPos(register, staffSession, 100);
     present = await probeSendReceipt(ownerToken, await paidOrder());
+    support = await e2eSupportPresent();
   });
 
   test.afterAll(async () => {
@@ -261,12 +269,11 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
     await allure.label("severity", "critical");
   });
 
-  test("TC-2068: staff on a register email the receipt of a paid order (30 days old when the local database is reachable); the history row is masked", async () => {
+  test("TC-2068: staff on a register email the receipt of a paid order (30 days old); the history row is masked", async () => {
     gate();
     const id = await paidOrder();
-    // QA has no database reach: there the order is fresh (the POS door has no
-    // age limit either way; the 30 days only proves it).
-    if (localOnly) age(id, "30 days");
+    // The POS door has no age limit; the 30 days proves it.
+    if (supportOn()) await age(id, 30 * 24);
     const to = mail();
     const r = await sendReceiptTabletRaw(register, staffSession, id, {
       channel: "email",
@@ -318,10 +325,10 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
       }
     }
 
-    // The 24h refusal needs an old order: only where the database is reachable.
-    if (localOnly) {
+    // The 24h refusal needs an old order.
+    if (supportOn()) {
       const old = await paidOrder();
-      age(old, "25 hours");
+      await age(old, 25);
       const refused = await sendReceiptTabletRaw(kiosk, undefined, old, {
         channel: "email",
         to: mail(),
@@ -347,21 +354,12 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
 
   test("TC-2070: a refunded order still sends, and its /r/ page shows the refund", async () => {
     gate();
-    test.skip(
-      !localOnly,
-      "the refund row is written to the local database: the owner refund route needs a Stripe payment, which a cash order has none of"
-    );
+    needSupport();
     const id = await paidOrder();
     // The owner refund route needs a Stripe payment (a cash order answers
-    // PAYMENT_NOT_FOUND), and Stripe is not reachable locally, so the refund
-    // is written the way the route leaves it: a SUCCEEDED Refund row and a
-    // REFUNDED order. Local database only (localSql never deletes).
-    localSql(
-      `insert into "Refund" (id, "orderId", amount, reason, status, "updatedAt") values (gen_random_uuid()::text, '${id}', ${PRICE}, 'e2e', 'SUCCEEDED', now())`
-    );
-    localSql(
-      `update "Order" set "paymentStatus" = 'REFUNDED' where id = '${id}'`
-    );
+    // PAYMENT_NOT_FOUND), so the refund is recorded the way the route leaves
+    // it: a SUCCEEDED Refund row and a REFUNDED order.
+    await markOrderRefunded(id, PRICE);
     const to = mail();
     const r = await sendReceiptOwnerRaw(ownerToken, id, {
       channel: "email",
@@ -369,11 +367,9 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
     });
     expect(r.status, JSON.stringify(r.data)).toBe(200);
     expect(r.data.send).toMatchObject({ source: "PORTAL", succeeded: true });
-    const [link] = localSql<{ token: string }>(
-      `select token from "OrderReceiptLink" where "orderId" = '${id}'`
-    );
+    const [link] = await receiptTokensOf(id);
     expect(link, "a receipt link was minted").toBeTruthy();
-    const page = await fetch(`${BACKEND_URL}/r/${link!.token}`);
+    const page = await fetch(`${BACKEND_URL}/r/${link}`);
     expect(page.status).toBe(200);
     expect(await page.text()).toMatch(/refund/i);
     // Control: the page of an order that was not refunded says nothing of it.
@@ -383,10 +379,8 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
       to: mail(),
     });
     expect(sent.status, JSON.stringify(sent.data)).toBe(200);
-    const [plainLink] = localSql<{ token: string }>(
-      `select token from "OrderReceiptLink" where "orderId" = '${plain}'`
-    );
-    const plainPage = await fetch(`${BACKEND_URL}/r/${plainLink!.token}`);
+    const [plainLink] = await receiptTokensOf(plain);
+    const plainPage = await fetch(`${BACKEND_URL}/r/${plainLink}`);
     expect(await plainPage.text()).not.toMatch(/refund/i);
   });
 
@@ -480,12 +474,10 @@ test.describe("Send any receipt (API)", { tag: ["@send-receipt"] }, () => {
     gate();
     const id = await paidOrder();
     // The card half needs an order with a card: a cash walk-in has none, so
-    // the last 4 is written locally (no card order exists on QA from here).
-    if (localOnly) {
+    // the last 4 is set through test support.
+    if (supportOn()) {
       const last4 = String(1000 + (Date.now() % 8999));
-      localSql(
-        `update "Order" set "cardLast4" = '${last4}' where id = '${id}'`
-      );
+      await setOrderCardLast4(id, last4);
       const byCard = await listOrdersRaw(ownerToken, rid, { search: last4 });
       expect(byCard.status, JSON.stringify(byCard.data)).toBe(200);
       expect(byCard.data.orders.map((o) => o.id)).toContain(id);

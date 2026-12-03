@@ -1,28 +1,23 @@
 /**
- * 23-reservations-audit-round2.spec.ts — the newest reservation work against
- * the REAL local stack: booking hours past midnight, the guest's own language,
- * same-day availability from the floor's prediction, the Tonight summary and
- * the reservation items in Needs you today. Spec:
- * restaunax/docs/features/TABLE_RESERVATIONS.md, back-office/NEEDS_YOU_TODAY.md.
+ * 23-reservations-audit-round2.spec.ts — the newest reservation work: booking
+ * hours past midnight, the guest's own language, same-day availability from
+ * the floor's prediction, the Tonight summary and the reservation items in
+ * Needs you today. Spec: restaunax/docs/features/TABLE_RESERVATIONS.md,
+ * back-office/NEEDS_YOU_TODAY.md.
  *
- * Real HTTP throughout. Three local reaches, all refusing anything but localhost:
- *  - E2E_LOCAL_DATABASE_URL: a tenant's time zone is set so the time of day is
- *    what the test needs (12:10 AM is a state, not something to wait for), rows
- *    are aged instead of sleeping. Never a delete.
- *  - BACKEND_DIR: backend's scripts/e2e/reservationProbe.ts runs the real worker
- *    code with no route: the morning summary and the reminder sweep.
- *  - E2E_BACKEND_LOG: SMS is off locally, and the backend logs the exact text it
- *    would have sent; that log file is read here.
- * Mail comes from the local Mailpit (MAILPIT_LOCAL_URL, default :8025).
- *
- * Run: BACKEND_DIR=<backend> KEEP_TEST_DATA=true E2E_BACKEND_LOG=<log>
- *   scripts/with-stripe-test-env.sh ./node_modules/.bin/playwright test
- *   --config $PWD/playwright.local.config.ts tests/pos/23-...
+ * Real HTTP throughout. What no route reaches goes through the backend's test
+ * support (utils/e2eSupport.ts, gated by RELEASED_ON_QA.e2eSupport), so the
+ * file runs on QA and locally:
+ *  - a tenant's time zone is set so the time of day is what the test needs
+ *    (12:10 AM is a state, not something to wait for), and rows are aged
+ *    instead of sleeping;
+ *  - worker code with no route is run now: the Tonight figures, the morning
+ *    summary and the reminder sweep;
+ *  - SMS is off, and the backend keeps the exact text it would have sent.
+ * Mail is read from Mailpit (MAILPIT_BASE_URL).
  *
  * TC-1900 → TC-1942. Gated on probeReservationsPhase4.
  */
-import { execFileSync } from "child_process";
-import { existsSync, readFileSync } from "fs";
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { generateGuestPhone, generateRunId } from "../../utils/testData";
@@ -58,8 +53,6 @@ import {
   errorCode,
   getRotationRaw,
   joinPublicWaitlistRaw,
-  localDbReady,
-  localSql,
   mintPhase4Tenant,
   msg,
   onlinePauseOwnerRaw,
@@ -68,12 +61,26 @@ import {
   unwrap,
   type Phase4Tenant,
 } from "../../utils/reservationPhase4Api";
-import { stripeTestModeReady } from "../../utils/stripeTestMode";
+import {
+  ageOpenCheck,
+  ageWaitlistPause,
+  e2eSupportPresent,
+  markReservationNoShow,
+  readReservation,
+  runMorningSummary,
+  runReservationReminders,
+  runTonight,
+  resendStaffConfirmation,
+  setDepositRefundFailed,
+  setRestaurantTimeZone,
+  setUserLocale,
+  smsTextsTo,
+  smsTypesOf,
+  turnServicePeriodsOff,
+} from "../../utils/e2eSupport";
+import { waitForEmail } from "../../utils/emailHelper";
 
 const CREDS_OK = !!process.env.ADMIN_EMAIL && !!process.env.ADMIN_PASSWORD;
-const BACKEND_DIR = process.env.BACKEND_DIR ?? "";
-const BACKEND_LOG = process.env.E2E_BACKEND_LOG ?? "";
-const MAILPIT = process.env.MAILPIT_LOCAL_URL ?? "http://localhost:8025";
 const MIN = 60_000;
 const PUBLIC_RES = (rid: string) =>
   `/api/public/restaurants/${rid}/reservations`;
@@ -91,18 +98,14 @@ const zoneAtLocalHour = (hour: number): string => {
   return offset > 0 ? `Etc/GMT-${offset}` : `Etc/GMT+${-offset}`;
 };
 
-const setZone = (t: Phase4Tenant, zone: string): void => {
-  localSql(
-    `update "Restaurant" set timezone = '${zone}' where id = '${t.restaurantId}'`
-  );
+const setZone = async (t: Phase4Tenant, zone: string): Promise<void> => {
+  await setRestaurantTimeZone(t.restaurantId, zone);
   t.timeZone = zone;
 };
 
 /** The minted tenant's every-day periods off; the test states its own. */
-const clearPeriods = (t: Phase4Tenant): void => {
-  localSql(
-    `update "ReservationServicePeriod" set "isActive" = false where "restaurantId" = '${t.restaurantId}'`
-  );
+const clearPeriods = async (t: Phase4Tenant): Promise<void> => {
+  await turnServicePeriodsOff(t.restaurantId);
 };
 
 const weekdayOf = (dateKey: string): number =>
@@ -166,28 +169,6 @@ const hostList = async (t: Phase4Tenant, date?: string) => {
   };
 };
 
-/** The exact texts the backend would have sent this phone since `since`. */
-const smsTextsTo = (guestPhone: string, since: number): string[] => {
-  const last4 = guestPhone.replace(/\D/g, "").slice(-4);
-  return readFileSync(BACKEND_LOG, "utf8")
-    .split("\n")
-    .filter((l) => l.includes('"sms_skipped_disabled"') && l.includes(last4))
-    .flatMap((l) => {
-      try {
-        const row = JSON.parse(l) as {
-          ts: string;
-          toLast4: string;
-          message: string;
-        };
-        return row.toLast4 === last4 && Date.parse(row.ts) >= since
-          ? [row.message]
-          : [];
-      } catch {
-        return [];
-      }
-    });
-};
-
 const waitForSms = async (
   guestPhone: string,
   since: number,
@@ -196,9 +177,10 @@ const waitForSms = async (
   let found = "";
   await expect
     .poll(
-      () => {
+      async () => {
         found =
-          smsTextsTo(guestPhone, since).find((m) => pattern.test(m)) ?? "";
+          (await smsTextsTo(guestPhone, since)).find((m) => pattern.test(m)) ??
+          "";
         return found;
       },
       { timeout: 30_000, intervals: [500] }
@@ -217,58 +199,33 @@ interface Mail {
   html: string;
 }
 
-const mailTo = async (address: string, subject: RegExp): Promise<Mail> => {
-  let found: Mail | null = null;
-  await expect
-    .poll(
-      async () => {
-        const list = (await (
-          await fetch(
-            `${MAILPIT}/api/v1/search?limit=20&query=${encodeURIComponent(`to:"${address}"`)}`
-          )
-        ).json()) as { messages: { ID: string; Subject: string }[] };
-        const hit = list.messages.find((m) => subject.test(m.Subject));
-        if (!hit) return false;
-        const full = (await (
-          await fetch(`${MAILPIT}/api/v1/message/${hit.ID}`)
-        ).json()) as { Subject: string; Text: string; HTML: string };
-        found = { subject: full.Subject, text: full.Text, html: full.HTML };
-        return true;
-      },
-      { timeout: 30_000, intervals: [1000] }
-    )
-    .toBe(true);
-  return found!;
+const mailTo = async (
+  address: string,
+  subject: RegExp,
+  notBefore?: number
+): Promise<Mail> => {
+  const m = await waitForEmail(address, {
+    subjectPattern: subject,
+    timeoutMs: 30_000,
+    ...(notBefore !== undefined && { notBefore }),
+  });
+  return { subject: m.subject, text: m.text_body, html: m.html_body };
 };
 
-/** Runs real worker code in a process of its own (backend scripts/e2e). */
-const probe = (args: string[]): { result: any; output: string } => {
-  const output = execFileSync(
-    "./node_modules/.bin/tsx",
-    ["scripts/e2e/reservationProbe.ts", ...args],
-    {
-      cwd: BACKEND_DIR,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        DATABASE_URL: process.env.E2E_LOCAL_DATABASE_URL,
-        EMAIL_SANDBOX_PROVIDER: "mailpit",
-        MAILPIT_SMTP_HOST: "localhost",
-        MAILPIT_SMTP_PORT: "1025",
-        MAILPIT_SMTP_USER: "",
-        MAILPIT_SMTP_PASS: "",
-        ENABLE_LIVE_EMAIL: "false",
-        ENABLE_SMS: "false",
-        NODE_ENV: "development",
-        REDIS_HOST: "localhost",
-      },
-    }
-  );
-  const line = output.split("\n").find((l) => l.startsWith("RESULT:"));
-  if (!line) throw new Error(`probe answered nothing: ${output.slice(-500)}`);
-  return { result: JSON.parse(line.slice("RESULT:".length)), output };
+/** Runs real worker code that has no route (the backend's test support). */
+const probe = async (args: string[]): Promise<{ result: any }> => {
+  const [command, restaurantId, arg] = args;
+  if (command === "tonight")
+    return {
+      result: await runTonight(restaurantId!, arg ? new Date(arg) : undefined),
+    };
+  if (command === "morning")
+    return { result: await runMorningSummary(restaurantId!, arg!) };
+  if (command === "reminders")
+    return { result: await runReservationReminders() };
+  if (command === "confirm")
+    return { result: await resendStaffConfirmation(restaurantId!, arg!) };
+  throw new Error(`unknown probe ${command}`);
 };
 
 const needsYouKinds = async (t: Phase4Tenant): Promise<string[]> => {
@@ -288,9 +245,14 @@ const needsYouKinds = async (t: Phase4Tenant): Promise<string[]> => {
 test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => {
   test.skip(!CREDS_OK, "ADMIN creds needed (the file mints its own tenants)");
   test.skip(
-    !localDbReady() || !BACKEND_DIR,
-    "Local stack only: E2E_LOCAL_DATABASE_URL + BACKEND_DIR (RUNNING_TESTS.md)"
+    !process.env.MAILPIT_BASE_URL,
+    "MAILPIT_BASE_URL needed (the file reads the mail it causes)"
   );
+  /** The backend's test support is there (probed once in beforeAll). */
+  let support = false;
+  test.beforeAll(async () => {
+    if (CREDS_OK) support = await e2eSupportPresent();
+  });
   test.describe.configure({ timeout: 4 * MIN });
 
   const runId = generateRunId();
@@ -329,14 +291,14 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     } = {}
   ) => {
     const t = await fresh(label, opts.mint);
-    setZone(t, "America/New_York");
+    await setZone(t, "America/New_York");
     const settings = await putReservationSettingsOwnerRaw(
       t.token,
       t.restaurantId,
       { defaultDurationMinutes: 30 }
     );
     expect(settings.status, msg(settings.data)).toBe(200);
-    clearPeriods(t);
+    await clearPeriods(t);
     const day = localDateKey(t.timeZone, opts.daysAhead ?? 3);
     await period(
       t,
@@ -408,6 +370,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
 
   test.beforeEach(async () => {
     await allure.label("feature", "Reservations — audit round 2");
+    requireRelease("e2eSupport", support);
   });
 
   // ── 1. Booking hours past midnight ──────────────────────────────────────
@@ -603,10 +566,10 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       { defaultDurationMinutes: 30, advanceBookingDays: 365 }
     );
     expect(settings.status, msg(settings.data)).toBe(200);
-    clearPeriods(t);
+    await clearPeriods(t);
 
     // US spring forward: Sunday 2027-03-14, 02:00 → 03:00.
-    setZone(t, "America/New_York");
+    await setZone(t, "America/New_York");
     const spring = "2027-03-13";
     await period(t, weekdayOf(spring), "22:00", "04:00");
     const springSlots = await slotsOf(t, spring);
@@ -631,7 +594,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
 
     // Sydney falls back: Sunday 2027-04-04, 03:00 → 02:00. Also a Saturday, so
     // the same period serves.
-    setZone(t, "Australia/Sydney");
+    await setZone(t, "Australia/Sydney");
     const autumn = "2027-04-03";
     const autumnSlots = await slotsOf(t, autumn);
     const instants = autumnSlots.map((s) => Date.parse(s.scheduledAt));
@@ -649,8 +612,8 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     await putReservationSettingsOwnerRaw(t.token, t.restaurantId, {
       defaultDurationMinutes: 30,
     });
-    clearPeriods(t);
-    setZone(t, zoneAtLocalHour(1));
+    await clearPeriods(t);
+    await setZone(t, zoneAtLocalHour(1));
     const calendarToday = localDateKey(t.timeZone);
     const lastNight = addDays(calendarToday, -1);
     await period(t, weekdayOf(lastNight), "22:00", "05:00");
@@ -697,7 +660,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     expect(host.serviceToday).toBe(lastNight);
 
     // Past the period's end: an ordinary day again.
-    setZone(t, zoneAtLocalHour(7));
+    await setZone(t, zoneAtLocalHour(7));
     const later = localDateKey(t.timeZone);
     const afterEnd = unwrap(
       await getPublicAvailabilityDaysRaw(t.restaurantId, {
@@ -712,7 +675,6 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
   });
 
   test("TC-1907: deposit rules match the service day: Friday's rule covers Friday's 12:30 AM, Saturday's doesn't", async () => {
-    test.skip(!stripeTestModeReady(), "Needs Stripe test mode");
     const { t, day, next } = await overnightTenant("nightdep", {
       mint: { stripe: true },
     });
@@ -794,21 +756,19 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     );
     expect(check.status, msg(check.data)).toBe(201);
     // Seated 2.5 hours ago. At 1 AM that is before midnight, yesterday's date.
-    localSql(
-      `update "Order" set "tabOpenedAt" = now() - interval '150 minutes', "seatedAt" = now() - interval '150 minutes' where id = '${check.data.id}'`
-    );
+    await ageOpenCheck(String(check.data.id), 150);
     const row = async () =>
       (
         unwrap(await getRotationRaw(t.tabletToken, t.managerSession)) as any[]
       ).find((r) => r.staffMemberId === nia);
 
-    setZone(t, zoneAtLocalHour(1));
+    await setZone(t, zoneAtLocalHour(1));
     const lateShift = await row();
     expect(lateShift.coversToday).toBe(3);
     expect(lateShift.lastSeatedAt).toBeTruthy();
 
     // At 5 AM it was seated before the 4 AM line: a new day.
-    setZone(t, zoneAtLocalHour(5));
+    await setZone(t, zoneAtLocalHour(5));
     const nextDay = await row();
     expect(nextDay.coversToday).toBe(0);
     expect(nextDay.lastSeatedAt).toBeNull();
@@ -817,13 +777,9 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
   // ── 2. The guest's language ─────────────────────────────────────────────
 
   test("TC-1910: a Spanish booking stores es and hears everything in Spanish, GSM-7: confirmation, changed, cancelled, reminder", async () => {
-    test.skip(
-      !BACKEND_LOG || !existsSync(BACKEND_LOG),
-      "Needs E2E_BACKEND_LOG"
-    );
     const since = Date.now() - 1000;
     const t = await fresh("langes");
-    setZone(t, zoneAtLocalHour(10));
+    await setZone(t, zoneAtLocalHour(10));
     const es = { "Accept-Language": "es-MX,es;q=0.9,en;q=0.5" };
     const guestEmail = email("es");
 
@@ -834,10 +790,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     const first = slots.find((s) => s.time === "18:00")!;
     const b = await booked(t, first.scheduledAt, { guestEmail }, es);
 
-    const row = localSql<{ guestLocale: string }>(
-      `select "guestLocale" from "Reservation" where id = '${b.id}'`
-    )[0]!;
-    expect(row.guestLocale).toBe("es");
+    expect((await readReservation(b.id)).guestLocale).toBe("es");
 
     const confirmed = await waitForSms(b.guestPhone, since, /mesa para 2/);
     expect(confirmed).not.toMatch(/table for|Manage|Confirmation code/);
@@ -847,7 +800,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
 
     // The running backend's sandbox inbox may not be this one: the same real
     // send, from a process pointed at the local Mailpit.
-    probe(["confirm", t.restaurantId, b.id]);
+    await probe(["confirm", t.restaurantId, b.id]);
     const mail = await mailTo(guestEmail, /.*/);
     expect(mail.subject).not.toMatch(/\b(your|reservation|confirmed)\b/i);
     expect(mail.subject).toMatch(/reserva/i);
@@ -904,36 +857,21 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       (s) => Date.parse(s.scheduledAt) > Date.now() + 60 * MIN
     )!;
     const r = await booked(t, soon.scheduledAt, {}, es);
-    const { output } = probe(["reminders"]);
-    const reminder = output
-      .split("\n")
-      .filter(
-        (l) =>
-          l.includes('"sms_skipped_disabled"') &&
-          l.includes(`"toLast4":"${r.guestPhone.slice(-4)}"`)
-      )
-      .map((l) => (JSON.parse(l) as { message: string }).message)
-      .join("\n");
-    // The running backend's own sweep can get there first; either way it is logged.
-    const text =
-      reminder || (await waitForSms(r.guestPhone, since, /recordatorio/));
+    // The backend's own sweep can get there first; either way the text is kept.
+    await probe(["reminders"]);
+    const text = await waitForSms(r.guestPhone, since, /recordatorio/);
     expect(text).toContain("recordatorio");
     expect(text).toMatch(GSM7);
     expect(
-      localSql<{ smsType: string }>(
-        `select "smsType" from "SmsLog" where "reservationId" = '${r.id}' and "smsType" = 'RESERVATION_REMINDER'`
-      ).length
+      (await smsTypesOf(r.id)).filter((k) => k === "RESERVATION_REMINDER")
+        .length
     ).toBe(1);
   });
 
   test("TC-1911: joining the waitlist in Spanish gets the Spanish text; an unknown language is English", async () => {
-    test.skip(
-      !BACKEND_LOG || !existsSync(BACKEND_LOG),
-      "Needs E2E_BACKEND_LOG"
-    );
     const since = Date.now() - 1000;
     const t = await fresh("langwl");
-    setZone(t, zoneAtLocalHour(12));
+    await setZone(t, zoneAtLocalHour(12));
     const on = await putReservationSettingsOwnerRaw(t.token, t.restaurantId, {
       onlineWaitlistEnabled: true,
     });
@@ -962,10 +900,6 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
   });
 
   test("TC-1912: an unknown language books in English; a staff booking stays English whatever language the request came in", async () => {
-    test.skip(
-      !BACKEND_LOG || !existsSync(BACKEND_LOG),
-      "Needs E2E_BACKEND_LOG"
-    );
     const since = Date.now() - 1000;
     const t = await fresh("langen");
     const day = localDateKey(t.timeZone, 3);
@@ -977,11 +911,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       {},
       { "Accept-Language": "fr-FR,fr;q=0.9" }
     );
-    expect(
-      localSql<{ guestLocale: string | null }>(
-        `select "guestLocale" from "Reservation" where id = '${french.id}'`
-      )[0]!.guestLocale ?? "en"
-    ).toBe("en");
+    expect((await readReservation(french.id)).guestLocale ?? "en").toBe("en");
     expect(await waitForSms(french.guestPhone, since, /table for 2/)).toMatch(
       GSM7
     );
@@ -1006,7 +936,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     expect(await waitForSms(guestPhone, since, /table for 2/)).not.toMatch(
       /mesa/
     );
-    probe(["confirm", t.restaurantId, unwrap(staff).id]);
+    await probe(["confirm", t.restaurantId, unwrap(staff).id]);
     const staffMail = await mailTo(staffEmail, /./);
     expect(staffMail.subject).toMatch(/reservation/i);
     expect(staffMail.text).not.toMatch(/\breserva\b/i);
@@ -1079,7 +1009,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
   const busyTenant = async (label: string) => {
     const t = await fresh(label);
     // Midday: the whole 4-hour near-term window is inside today's hours.
-    setZone(t, zoneAtLocalHour(11));
+    await setZone(t, zoneAtLocalHour(11));
     return t;
   };
 
@@ -1189,9 +1119,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       openCheckBody(t, t.tableId)
     );
     expect(check.status, msg(check.data)).toBe(201);
-    localSql(
-      `update "Order" set "tabOpenedAt" = now() - interval '7 hours', "seatedAt" = now() - interval '7 hours' where id = '${check.data.id}'`
-    );
+    await ageOpenCheck(String(check.data.id), 7 * 60);
     const slots = await nowSlots(t);
     const window = Date.now() + 4 * 60 * MIN;
     expect(slots.filter((s) => s.at <= window).map((s) => s.time)).toEqual([]);
@@ -1217,7 +1145,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
 
   test("TC-1930: Tonight counts expected bookings once, in EN and ES, excluding cancelled, no-show and tomorrow", async () => {
     const t = await fresh("tonight");
-    setZone(t, zoneAtLocalHour(8));
+    await setZone(t, zoneAtLocalHour(8));
     await staffBooking(t, todayAt(t, "18:00"), { partySize: 2 });
     await staffBooking(t, todayAt(t, "19:00"), {
       partySize: 4,
@@ -1232,12 +1160,10 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     );
     expect(cancel.status, msg(cancel.data)).toBe(200);
     const noShow = await staffBooking(t, todayAt(t, "20:30"), { partySize: 5 });
-    localSql(
-      `update "Reservation" set status = 'NO_SHOW' where id = '${noShow.id}'`
-    );
+    await markReservationNoShow(noShow.id);
     await staffBooking(t, todayAt(t, "18:00", 1), { partySize: 8 });
 
-    const { result } = probe(["tonight", t.restaurantId]);
+    const { result } = await probe(["tonight", t.restaurantId]);
     expect(result.figures.bookings).toBe(2);
     expect(result.figures.guests).toBe(6);
     expect(result.figures.allergies).toBe(1);
@@ -1253,11 +1179,13 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
 
   test("TC-1931: a lunch restaurant reads Today, not Tonight, and with no add-on or no bookings there is no line", async () => {
     const t = await fresh("tonightlunch");
-    setZone(t, zoneAtLocalHour(8));
-    expect(probe(["tonight", t.restaurantId]).result.figures).toBeNull();
+    await setZone(t, zoneAtLocalHour(8));
+    expect(
+      (await probe(["tonight", t.restaurantId])).result.figures
+    ).toBeNull();
 
     await staffBooking(t, todayAt(t, "12:00"), { partySize: 2 });
-    const { result } = probe(["tonight", t.restaurantId]);
+    const { result } = await probe(["tonight", t.restaurantId]);
     expect(result.en.headline).toBe(
       "Today: 1 booking, 2 guests, first at 12:00 PM"
     );
@@ -1272,7 +1200,9 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       false
     );
     expect(off.ok, msg(off.data)).toBe(true);
-    expect(probe(["tonight", t.restaurantId]).result.figures).toBeNull();
+    expect(
+      (await probe(["tonight", t.restaurantId])).result.figures
+    ).toBeNull();
   });
 
   test("TC-1932: after-midnight bookings count once: on the night they belong to, not on the next morning's summary, even past the 4 AM business day", async () => {
@@ -1280,8 +1210,8 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     await putReservationSettingsOwnerRaw(t.token, t.restaurantId, {
       defaultDurationMinutes: 30,
     });
-    clearPeriods(t);
-    setZone(t, zoneAtLocalHour(8));
+    await clearPeriods(t);
+    await setZone(t, zoneAtLocalHour(8));
     const today = localDateKey(t.timeZone);
     await period(t, weekdayOf(today), "22:00", "05:00");
     await staffBooking(t, todayAt(t, "23:00"), { partySize: 2 });
@@ -1308,49 +1238,31 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
 
   test("TC-1933: the real morning summary reaches Mailpit with the line, in the owner's language", async () => {
     const t = await fresh("tonightmail");
-    setZone(t, zoneAtLocalHour(8));
+    await setZone(t, zoneAtLocalHour(8));
     await staffBooking(t, todayAt(t, "18:00"), { partySize: 2 });
     const yesterday = addDays(localDateKey(t.timeZone), -1);
 
-    const en = probe(["morning", t.restaurantId, yesterday]);
+    const en = await probe(["morning", t.restaurantId, yesterday]);
     expect(en.result.sent).toBeGreaterThan(0);
     const english = await mailTo(t.ownerEmail, /./);
     expect(english.html).toContain(
       "Tonight: 1 booking, 2 guests, first at 6:00"
     );
 
-    localSql(`update "User" set locale = 'es' where email = '${t.ownerEmail}'`);
+    await setUserLocale(t.ownerEmail, "es");
     const before = Date.now();
-    const es = probe(["morning", t.restaurantId, yesterday]);
+    const es = await probe(["morning", t.restaurantId, yesterday]);
     expect(es.result.sent).toBeGreaterThan(0);
-    await expect
-      .poll(
-        async () => {
-          const list = (await (
-            await fetch(
-              `${MAILPIT}/api/v1/search?limit=5&query=${encodeURIComponent(`to:"${t.ownerEmail}"`)}`
-            )
-          ).json()) as { messages: { ID: string; Created: string }[] };
-          const hit = list.messages.find(
-            (m) => Date.parse(m.Created) >= before - 2000
-          );
-          if (!hit) return "";
-          return (
-            (await (
-              await fetch(`${MAILPIT}/api/v1/message/${hit.ID}`)
-            ).json()) as { HTML: string }
-          ).HTML;
-        },
-        { timeout: 30_000, intervals: [1000] }
-      )
-      .toContain("Esta noche: 1 reserva, 2 personas");
+    expect((await mailTo(t.ownerEmail, /./, before - 2000)).html).toContain(
+      "Esta noche: 1 reserva, 2 personas"
+    );
   });
 
   // ── 5. Needs you today ──────────────────────────────────────────────────
 
   test("TC-1940: a party no table seats shows until a table or combination fits", async () => {
     const t = await fresh("needtable");
-    setZone(t, zoneAtLocalHour(8));
+    await setZone(t, zoneAtLocalHour(8));
     const kinds = () => needsYouKinds(t);
     expect(await kinds()).not.toContain("RESERVATION_NO_TABLE");
 
@@ -1373,9 +1285,8 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
   });
 
   test("TC-1941: an unpaid staff deposit today shows; a guest still in online checkout and tomorrow's don't; add-on off returns none", async () => {
-    test.skip(!stripeTestModeReady(), "Needs Stripe test mode");
     const t = await fresh("needdep", { stripe: true });
-    setZone(t, zoneAtLocalHour(8));
+    await setZone(t, zoneAtLocalHour(8));
     const on = await putReservationSettingsOwnerRaw(t.token, t.restaurantId, {
       depositsEnabled: true,
     });
@@ -1405,16 +1316,14 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     expect(await kinds()).toContain("RESERVATION_DEPOSIT_DUE");
 
     // The Tonight line owes both: its 40.00 each, whoever took the booking.
-    const tonight = probe(["tonight", t.restaurantId]).result;
+    const tonight = (await probe(["tonight", t.restaurantId])).result;
     expect(tonight.figures.depositsOwed).toBe(2);
     expect(tonight.en.details).toContain("2 deposits still owed ($80.00)");
     expect(tonight.es.details).toContain("2 depósitos sin pagar ($80.00)");
 
     // A deposit refund that failed shows until one goes through.
     expect(await kinds()).not.toContain("RESERVATION_REFUND_FAILED");
-    localSql(
-      `update "ReservationDeposit" set "refundFailedAt" = now() where "reservationId" = '${online.id}'`
-    );
+    await setDepositRefundFailed(online.id, true);
     expect(await kinds()).toContain("RESERVATION_REFUND_FAILED");
 
     // Without the add-on, none of them, whatever rows exist.
@@ -1435,9 +1344,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       true
     );
     expect(back.ok, msg(back.data)).toBe(true);
-    localSql(
-      `update "ReservationDeposit" set "refundFailedAt" = null where "reservationId" = '${online.id}'`
-    );
+    await setDepositRefundFailed(online.id, false);
     expect(await kinds()).not.toContain("RESERVATION_REFUND_FAILED");
     expect(await kinds()).toContain("RESERVATION_DEPOSIT_DUE");
 
@@ -1453,7 +1360,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
 
   test("TC-1942: the online waitlist left paused over an hour during open hours shows; a fresh pause, a timed pause and a resume don't", async () => {
     const t = await fresh("needpause");
-    setZone(t, zoneAtLocalHour(12));
+    await setZone(t, zoneAtLocalHour(12));
     const on = await putReservationSettingsOwnerRaw(t.token, t.restaurantId, {
       onlineWaitlistEnabled: true,
     });
@@ -1467,9 +1374,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     expect(pause.status, msg(pause.data)).toBe(200);
     expect(await kinds()).not.toContain("RESERVATION_WAITLIST_PAUSED");
 
-    localSql(
-      `update "ReservationSettings" set "onlineWaitlistPausedAt" = now() - interval '61 minutes' where "restaurantId" = '${t.restaurantId}'`
-    );
+    await ageWaitlistPause(t.restaurantId, 61);
     expect(await kinds()).toContain("RESERVATION_WAITLIST_PAUSED");
 
     const resume = await onlinePauseOwnerRaw(t.token, t.restaurantId, {
@@ -1482,9 +1387,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       minutes: 30,
     });
     expect(timed.status, msg(timed.data)).toBe(200);
-    localSql(
-      `update "ReservationSettings" set "onlineWaitlistPausedAt" = now() - interval '61 minutes' where "restaurantId" = '${t.restaurantId}'`
-    );
+    await ageWaitlistPause(t.restaurantId, 61);
     expect(await kinds()).not.toContain("RESERVATION_WAITLIST_PAUSED");
   });
 });
