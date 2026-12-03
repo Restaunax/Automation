@@ -39,6 +39,10 @@ import { acquireSuiteLock } from "../../../utils/suiteLock";
 import { listEmailIds, waitForEmail } from "../../../utils/emailHelper";
 import { requireRelease, probeGoogleReviews } from "../../../utils/releaseGate";
 import * as gb from "../../../utils/googleBusinessApi";
+import {
+  e2eSupportPresent,
+  setRestaurantTimeZone,
+} from "../../../utils/e2eSupport";
 
 const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
@@ -49,6 +53,34 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const VIEWER_EMAIL = process.env.GBR_VIEWER_EMAIL ?? "";
 const VIEWER_PASSWORD = process.env.GBR_VIEWER_PASSWORD ?? "";
 const MAILPIT = !!process.env.MAILPIT_BASE_URL;
+
+/** A time zone where it is between 10:00 and 18:00 right now (one always is). */
+function daytimeZone(now = new Date()): string {
+  const zones = [
+    "America/New_York",
+    "America/Los_Angeles",
+    "Pacific/Honolulu",
+    "Pacific/Auckland",
+    "Asia/Tokyo",
+    "Asia/Dhaka",
+    "Asia/Dubai",
+    "Europe/Berlin",
+    "Atlantic/Azores",
+    "America/Sao_Paulo",
+  ];
+  const hourIn = (timeZone: string) =>
+    Number(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hour: "numeric",
+        hourCycle: "h23",
+      }).format(now)
+    );
+  const zone = zones.find((z) => hourIn(z) >= 10 && hourIn(z) < 18);
+  if (!zone)
+    throw new Error("no daytime zone in the list for " + now.toISOString());
+  return zone;
+}
 
 // Reply writes are throttled (10/min) and the helper waits the window out, so
 // a write test (plus its afterEach cleanup) can take over a minute.
@@ -642,50 +674,82 @@ test.describe("Google review replies — API", () => {
     "a new review alerts the owner by email once: fake review -> sync -> one email; a second sync sends nothing",
     { tag: ["@google-reviews"] },
     async () => {
-      test.skip(!connected, "connect step did not complete");
       test.skip(
         !MAILPIT,
         "Requires Mailpit (MAILPIT_BASE_URL): an owner without the owner app gets the alert by email"
       );
-      const before = await gb.getReplySettings(token, rid);
-      expect(before.status, JSON.stringify(before.data)).toBe(200);
-      const s = before.data.data!.settings;
-      alertBaseline ??= {
-        alertLowRatings: s.alertLowRatings,
-        alertHighRatings: s.alertHighRatings,
-        dailyDigest: s.dailyDigest,
-      };
+      test.skip(
+        !ADMIN_EMAIL || !ADMIN_PASSWORD,
+        "ADMIN_EMAIL / ADMIN_PASSWORD not set: the test mints its own owner and restaurant"
+      );
+      // Quiet hours (21:00–08:00 restaurant time) HOLD an alert until the
+      // first sync after 08:00, and the nightly runs at about 01:00 in the
+      // shared restaurant's time: there this test skipped every night. So it
+      // has its own owner and restaurant, set to a time zone where it is
+      // daytime right now, linked to the second fake listing.
+      requireRelease("e2eSupport", await e2eSupportPresent());
+      adminToken ||= (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).accessToken;
+      const owner = await createSecondOwner(adminToken, generateRunId(), {
+        alwaysFresh: true,
+      });
+      const alertRid = owner.restaurantId ?? "";
+      expect(alertRid, "the minted owner has a restaurant").toBeTruthy();
       const subjectPattern = /^New review at /;
       try {
+        await setRestaurantTimeZone(alertRid, daytimeZone());
+
+        const started = await gb.startConnect(owner.accessToken, alertRid);
+        expect(started.status, JSON.stringify(started.data)).toBe(200);
+        const consent = await gb.followFakeConsent(started.data.data!.url);
+        const cb = await gb.oauthCallback(
+          owner.accessToken,
+          consent.code!,
+          consent.state!
+        );
+        expect(cb.status, JSON.stringify(cb.data)).toBe(200);
+        const link = await gb.linkLocationConfirmed(
+          owner.accessToken,
+          alertRid,
+          gb.FAKE_LOCATION_2
+        );
+        expect(link.status, JSON.stringify(link.data)).toBe(200);
+
         // A 1-star review alerts only with low-rating alerts on (the default).
-        if (!s.alertLowRatings) {
-          await gb.putReplySettings(token, rid, { alertLowRatings: true });
-        }
+        const settings = await gb.getReplySettings(owner.accessToken, alertRid);
+        expect(settings.status, JSON.stringify(settings.data)).toBe(200);
+        expect(settings.data.data!.settings.alertLowRatings).toBe(true);
         // The link's first sync imports history (never alerts); make sure it
         // has run before the "guest" reviews.
-        expect((await gb.syncReviews(token, rid)).status).toBe(200);
+        expect((await gb.syncReviews(owner.accessToken, alertRid)).status).toBe(
+          200
+        );
 
         const notBefore = new Date();
         const comment = `Automation alert check ${Date.now()}`;
-        const added = await gb.fakeAddReview(token, rid, 1, comment);
+        const added = await gb.fakeAddReview(
+          owner.accessToken,
+          alertRid,
+          1,
+          comment
+        );
         expect(added.status, JSON.stringify(added.data)).toBe(201);
         expect(added.data.data?.firstSyncDone).toBe(true);
-        // Quiet hours (21:00–08:00 restaurant time) HOLD alerts until the
-        // first sync after 08:00, so nothing would arrive now.
-        test.skip(
-          added.data.data?.quietHours === true,
-          "The restaurant is in quiet hours (21:00–08:00 local): the alert is held until 08:00"
-        );
+        expect(
+          added.data.data?.quietHours,
+          "the restaurant was put in a daytime time zone"
+        ).toBe(false);
 
-        const sync = await gb.syncReviews(token, rid);
+        const sync = await gb.syncReviews(owner.accessToken, alertRid);
         expect(sync.status, JSON.stringify(sync.data)).toBe(200);
-        const list = await gb.listReviews(token, rid, { limit: 5 });
+        const list = await gb.listReviews(owner.accessToken, alertRid, {
+          limit: 5,
+        });
         expect(
           list.data.data?.reviews.some((r) => r.comment === comment),
           "the sync picked up the fake review"
         ).toBe(true);
 
-        const mail = await waitForEmail(OWNER_EMAIL, {
+        const mail = await waitForEmail(owner.email, {
           subjectPattern,
           notBefore,
           timeoutMs: 45_000,
@@ -699,17 +763,20 @@ test.describe("Google review replies — API", () => {
 
         // A second sync: the review was already alerted, so no new email.
         const seen = new Set(
-          await listEmailIds(OWNER_EMAIL, { subjectPattern, notBefore })
+          await listEmailIds(owner.email, { subjectPattern, notBefore })
         );
-        expect((await gb.syncReviews(token, rid)).status).toBe(200);
+        expect((await gb.syncReviews(owner.accessToken, alertRid)).status).toBe(
+          200
+        );
         await new Promise((r) => setTimeout(r, 8_000));
         const fresh = (
-          await listEmailIds(OWNER_EMAIL, { subjectPattern, notBefore })
+          await listEmailIds(owner.email, { subjectPattern, notBefore })
         ).filter((id) => !seen.has(id));
         expect(fresh, "no second alert email").toEqual([]);
       } finally {
-        await gb.putReplySettings(token, rid, alertBaseline);
-        alertBaseline = undefined;
+        // Frees FAKE_PLACE_2, then removes the throwaway restaurant.
+        await gb.disconnect(owner.accessToken, alertRid).catch(() => undefined);
+        await deleteTestRestaurant(adminToken, alertRid).catch(() => undefined);
       }
     }
   );
