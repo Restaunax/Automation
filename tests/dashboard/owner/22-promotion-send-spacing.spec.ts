@@ -707,9 +707,17 @@ test.describe(
       for (const [offered, reached, held] of ownerRows) {
         await expect(send.emailRow(offered)).toHaveCount(1);
         await expect(send.emailRowCell(offered, 2)).toHaveText("You");
-        await expect(send.emailRowCell(offered, 3)).toHaveText(
-          held > 0 ? `${reached}${leftOut(held)}` : String(reached)
-        );
+        await expect(send.emailRowCell(offered, 3)).toHaveText(String(reached));
+        // The "left out" line sits under what was offered (RestauNax #1224).
+        if (held > 0) {
+          await expect(send.emailRowCell(offered, 1)).toContainText(
+            leftOut(held)
+          );
+        } else {
+          await expect(send.emailRowCell(offered, 1)).not.toContainText(
+            "left out"
+          );
+        }
         await expect(
           send
             .emailRow(offered)
@@ -718,14 +726,12 @@ test.describe(
       }
 
       await expect(send.emailRowCell(holidayNow.name, 1)).toHaveText(
-        `${holidayNow.name} 15% off`
+        `${holidayNow.name} 15% off${leftOut(3)}`
       );
       await expect(send.emailRowCell(holidayNow.name, 2)).toHaveText(
         "RestauNax, for you"
       );
-      await expect(send.emailRowCell(holidayNow.name, 3)).toHaveText(
-        `1${leftOut(3)}`
-      );
+      await expect(send.emailRowCell(holidayNow.name, 3)).toHaveText("1");
 
       // Header + the four group emails: the send to one person is not listed.
       await expect(send.emailsSection().getByRole("row")).toHaveCount(5);
