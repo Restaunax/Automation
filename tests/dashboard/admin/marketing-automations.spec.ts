@@ -13,6 +13,10 @@ import {
   toggleAutomationApi,
 } from "../../../utils/apiHelper";
 import { waitForEmail } from "../../../utils/emailHelper";
+import {
+  automationConfigRaw,
+  patchAutomationConfigRaw,
+} from "../../../utils/promoSpacingApi";
 import { requireRelease } from "../../../utils/releaseGate";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
@@ -28,6 +32,12 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
  * inbox, never a real customer — so TC-210 exercises the enabled run-now
  * path for real (tagged @email; cap-bounded, state-restoring). TC-205 covers
  * the disabled contract (400, zero sends).
+ *
+ * TC-2141 covers the two HQ settings of the customer email spacing rule
+ * (RestauNax #1210): promoSpacingDays and singleSmsDailyCap. They are GLOBAL
+ * on QA and every promotional send reads the first, so the test only ever
+ * RAISES it by one day, for the two requests it takes to save and reload,
+ * and restores it in a finally.
  */
 test.describe("Admin — Marketing automations", () => {
   test.skip(
@@ -445,5 +455,128 @@ test.describe("Admin — Marketing automations", () => {
         await toggleAutomationApi(accessToken, target!.id, true);
       }
     }
+  });
+
+  test("TC-2141: the automations config saves and reloads promoSpacingDays and singleSmsDailyCap, and rejects 0 and 31 days", async ({
+    adminPage,
+  }) => {
+    await allure.description(
+      "PATCH /api/marketing/automations/config refuses promoSpacingDays 0, 31, 2.5 and a string, and singleSmsDailyCap -1 and 1001 (400 each, nothing changes). A valid pair is saved (the response carries it) and a GET reloads it; the original values are restored in a finally. The admin Automations tab shows both fields with the stored values. " +
+        "Global QA settings: promoSpacingDays is only raised by one day (a longer window can never let an extra email through), for two requests."
+    );
+    const { accessToken } = await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
+    const initial = await automationConfigRaw(accessToken);
+    expect(initial.status, JSON.stringify(initial.data)).toBe(200);
+    const before = initial.data.config;
+    expect(before, "the config").toBeTruthy();
+    if (!before) return;
+    const spacing = () =>
+      automationConfigRaw(accessToken).then((r) => ({
+        promoSpacingDays: r.data.config?.promoSpacingDays,
+        singleSmsDailyCap: r.data.config?.singleSmsDailyCap,
+      }));
+    const original = {
+      promoSpacingDays: before.promoSpacingDays,
+      singleSmsDailyCap: before.singleSmsDailyCap,
+    };
+    expect(Number.isInteger(original.promoSpacingDays)).toBe(true);
+    expect(original.promoSpacingDays).toBeGreaterThanOrEqual(1);
+    expect(original.promoSpacingDays).toBeLessThanOrEqual(30);
+    expect(Number.isInteger(original.singleSmsDailyCap)).toBe(true);
+    expect(original.singleSmsDailyCap).toBeGreaterThanOrEqual(0);
+    expect(original.singleSmsDailyCap).toBeLessThanOrEqual(1000);
+
+    // Up by one (down by one only at the top of the range).
+    const next = {
+      promoSpacingDays:
+        original.promoSpacingDays >= 30
+          ? original.promoSpacingDays - 1
+          : original.promoSpacingDays + 1,
+      singleSmsDailyCap:
+        original.singleSmsDailyCap >= 1000
+          ? original.singleSmsDailyCap - 1
+          : original.singleSmsDailyCap + 1,
+    };
+
+    let saved: Awaited<ReturnType<typeof patchAutomationConfigRaw>> | undefined;
+    let reloaded: Awaited<ReturnType<typeof spacing>> | undefined;
+    try {
+      await allure.step(
+        "Out-of-range and non-whole values are refused",
+        async () => {
+          for (const bad of [0, 31, 2.5, "3"]) {
+            const res = await patchAutomationConfigRaw(accessToken, {
+              promoSpacingDays: bad,
+            });
+            expect(
+              res.status,
+              `promoSpacingDays ${JSON.stringify(bad)}: ${JSON.stringify(res.data)}`
+            ).toBe(400);
+            expect(res.data.success).toBe(false);
+          }
+          for (const bad of [-1, 1001]) {
+            const res = await patchAutomationConfigRaw(accessToken, {
+              singleSmsDailyCap: bad,
+            });
+            expect(
+              res.status,
+              `singleSmsDailyCap ${bad}: ${JSON.stringify(res.data)}`
+            ).toBe(400);
+          }
+          expect(await spacing()).toEqual(original);
+        }
+      );
+
+      // Save and reload back to back; the checks wait until after the restore
+      // so a failed expectation cannot leave the settings changed for longer.
+      saved = await patchAutomationConfigRaw(accessToken, next);
+      reloaded = await spacing();
+    } finally {
+      const restored = await patchAutomationConfigRaw(accessToken, original);
+      expect(
+        restored.status,
+        `RESTORE FAILED — set promoSpacingDays back to ${original.promoSpacingDays} and singleSmsDailyCap to ${original.singleSmsDailyCap} by hand: ${JSON.stringify(restored.data)}`
+      ).toBe(200);
+    }
+
+    await allure.step("The save answered with the new values", async () => {
+      expect(saved?.status, JSON.stringify(saved?.data)).toBe(200);
+      expect(saved?.data.config?.promoSpacingDays).toBe(next.promoSpacingDays);
+      expect(saved?.data.config?.singleSmsDailyCap).toBe(
+        next.singleSmsDailyCap
+      );
+    });
+    await allure.step("A reload returned them", async () => {
+      expect(reloaded).toEqual(next);
+    });
+    await allure.step("The originals are back", async () => {
+      expect(await spacing()).toEqual(original);
+    });
+
+    await allure.step(
+      "The Automations tab shows both settings (read only here)",
+      async () => {
+        const marketing = createAdminMarketingPage(adminPage);
+        await marketing.gotoCampaignScheduler();
+        await marketing.openAutomationsSubTab();
+        await expect(marketing.promoSpacingDaysInput()).toHaveValue(
+          String(original.promoSpacingDays)
+        );
+        await expect(marketing.singleSmsDailyCapInput()).toHaveValue(
+          String(original.singleSmsDailyCap)
+        );
+        await expect(
+          adminPage.getByText(
+            "Days between promotional emails to one customer",
+            { exact: true }
+          )
+        ).toBeVisible();
+        await expect(
+          adminPage.getByText("Single texts a restaurant can send per day", {
+            exact: true,
+          })
+        ).toBeVisible();
+      }
+    );
   });
 });

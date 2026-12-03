@@ -108,6 +108,10 @@ export const createAdminMarketingPage = (page: Page) => {
     page.getByText("A pace, not a limit on reach", { exact: false });
   const frequencyCapInput = () => page.locator("#frequency-cap-days");
   const dailyCapInput = () => page.locator("#daily-send-cap");
+  /** "Days between promotional emails to one customer" (1–30; the customer email spacing rule). */
+  const promoSpacingDaysInput = () => page.locator("#promo-spacing-days");
+  /** "Single texts a restaurant can send per day" (0–1000; 0 turns them off). */
+  const singleSmsDailyCapInput = () => page.locator("#single-sms-daily-cap");
 
   /** Table row for a program, matched by its type chip (Win-Back/Welcome/VIP). */
   const programRow = (typeLabel: "Win-Back" | "Welcome" | "VIP") =>
@@ -154,6 +158,8 @@ export const createAdminMarketingPage = (page: Page) => {
     dailyPaceHelper,
     frequencyCapInput,
     dailyCapInput,
+    promoSpacingDaysInput,
+    singleSmsDailyCapInput,
     programRow,
     programSwitch,
     openEditDialog,

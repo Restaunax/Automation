@@ -3133,6 +3133,13 @@ export interface SeedOrderOpts {
   /** Omit name/email/phone entirely → the dashboard shows "Guest" / "N/A". */
   guest?: boolean;
   quantity?: number;
+  /**
+   * The checkout's "send me offers by email" box. Only `true` makes the
+   * customer reachable by a promotional group send at this restaurant (the
+   * order writes CustomerMarketingPreference.emailMarketingOptIn). Absent =
+   * the backend default (not opted in).
+   */
+  emailMarketingOptIn?: boolean;
 }
 
 /**
@@ -3259,6 +3266,9 @@ export async function createSeededOrder(
       ? { specialInstructions: opts.specialInstructions }
       : {}),
     ...(opts.deliveryAddress ? { deliveryAddress: opts.deliveryAddress } : {}),
+    ...(opts.emailMarketingOptIn !== undefined
+      ? { emailMarketingOptIn: opts.emailMarketingOptIn }
+      : {}),
     orderItems: [
       {
         menuItemId: item.menuItemId,

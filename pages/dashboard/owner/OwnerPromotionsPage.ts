@@ -305,27 +305,6 @@ export const createOwnerPromotionsPage = (page: Page) => {
   /** The dialog's success toast ("Promotion sent."). */
   const sentToast = () => page.getByText("Promotion sent.", { exact: true });
 
-  /**
-   * Promotions › Send & campaigns, opened on one promotion (the list's
-   * chain Send uses the same `promotion=` link). A coupon shows its
-   * "Send history" panel under the send form.
-   */
-  const gotoCampaigns = async (restaurantId: string, promotionId: string) => {
-    await page.goto(
-      `/restaurant/restaurantId/${restaurantId}/restaurantManagement?tab=promotion-campaigns&promotion=${promotionId}`,
-      { waitUntil: "domcontentloaded" }
-    );
-    await expect(
-      page.getByRole("heading", { name: "Send history", exact: true })
-    ).toBeVisible({ timeout: 20_000 });
-  };
-
-  /** One card of the Send history panel, found by its label. */
-  const sendHistoryEvent = (label: string | RegExp) =>
-    page
-      .locator(".MuiCard-root")
-      .filter({ has: page.getByText(label, { exact: true }) });
-
   /** A chain member opened a centralized promotions tab. */
   const expectSectionDisabled = () =>
     expect(
@@ -371,8 +350,6 @@ export const createOwnerPromotionsPage = (page: Page) => {
     sendDialog,
     sendToEmail,
     sentToast,
-    gotoCampaigns,
-    sendHistoryEvent,
   };
 };
 
