@@ -524,6 +524,80 @@ export function holidayCampaignRaw(
   );
 }
 
+/** One log row of a holiday email run (AutomatedCampaignLog), as the send log lists it. */
+export interface CampaignLogRow {
+  id: string;
+  customerEmail: string;
+  emailStatus: "SENT" | "FAILED" | "SKIPPED" | null;
+  skipReason?: string | null;
+  restaurantId: string;
+  restaurantName: string | null;
+  [k: string]: unknown;
+}
+
+export interface CampaignLogsResponse {
+  success: boolean;
+  logs?: CampaignLogRow[];
+  total?: number;
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+  message?: string;
+}
+
+/**
+ * GET /api/marketing/campaigns/:id/logs — the holiday send log. `email` is a
+ * case-insensitive substring of the customer's address; `status` is SENT,
+ * FAILED or SKIPPED. The answer carries `pagination` beside the old
+ * `total`/`page`/`limit` fields.
+ */
+export function campaignLogsRaw(
+  adminToken: string,
+  campaignId: string,
+  query: {
+    email?: string;
+    status?: "SENT" | "FAILED" | "SKIPPED";
+    page?: number;
+    limit?: number;
+    restaurantId?: string;
+  } = {}
+): Promise<RawResponse<CampaignLogsResponse>> {
+  const params = new URLSearchParams();
+  if (query.email !== undefined) params.set("email", query.email);
+  if (query.status) params.set("status", query.status);
+  if (query.page !== undefined) params.set("page", String(query.page));
+  if (query.limit !== undefined) params.set("limit", String(query.limit));
+  if (query.restaurantId) params.set("restaurantId", query.restaurantId);
+  const qs = params.toString();
+  return apiRequestRaw(
+    "GET",
+    `/api/marketing/campaigns/${campaignId}/logs${qs ? `?${qs}` : ""}`,
+    undefined,
+    adminToken
+  );
+}
+
+/**
+ * POST /api/marketing/campaigns/:id/retry — raw. A completed send answers 400
+ * with `{ success: false, message }` (translated); an unknown id answers 400
+ * with the NOT_FOUND message too, so a test that means "completed" must
+ * compare the message, not only the status.
+ */
+export function retryCampaignRaw(
+  adminToken: string,
+  campaignId: string
+): Promise<RawResponse<{ success: boolean; message?: string }>> {
+  return apiRequestRaw(
+    "POST",
+    `/api/marketing/campaigns/${campaignId}/retry`,
+    undefined,
+    adminToken
+  );
+}
+
 /** DELETE the event, then its coupon. Raw results, for cleanup that reports instead of throwing. */
 export async function deleteHolidayOfferRaw(
   adminToken: string,
@@ -592,5 +666,185 @@ export function automationConfigRaw(
     "/api/marketing/automations/config",
     undefined,
     adminToken
+  );
+}
+
+// ── HQ: Email activity (Marketing → Coupons & Campaigns → Email activity) ───
+
+export type HqSendSource = "OWNER" | "HOLIDAY" | "AUTOMATION" | "HQ";
+
+export interface HqSendRow {
+  /** c:<id> owner send · q:<id> HQ send · h:<id> holiday email · a:<automation>:<restaurant>:<day> */
+  id: string;
+  sentAt: string;
+  source: HqSendSource;
+  /** Finished text. */
+  title: string;
+  scope: {
+    kind: "RESTAURANT" | "CHAIN" | "PLATFORM";
+    id: string | null;
+    name: string | null;
+    restaurants: number;
+  };
+  reached: number;
+  opened: number;
+  clicked: number;
+  bounced: number;
+  complained: number;
+  /** null = not known for this row. */
+  leftOut: number | null;
+  unsubscribed: number | null;
+  used: number | null;
+}
+
+export interface HqSendsPage {
+  rows: HqSendRow[];
+  total: number;
+  summary: {
+    sends: number;
+    reached: number;
+    opened: number;
+    clicked: number;
+    bounced: number;
+    complained: number;
+    leftOut: number;
+  };
+  completeSince: string | null;
+  page: number;
+  limit: number;
+}
+
+/** What every HQ promo-email endpoint answers: `data` on success, a translated `error` on a 400/500. */
+export interface HqEnvelope<T> {
+  success: boolean;
+  data?: T;
+  error?: string;
+}
+
+const hqQuery = (query: Record<string, string | number | undefined>) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(query)) {
+    if (value !== undefined) params.set(key, String(value));
+  }
+  const qs = params.toString();
+  return qs ? `?${qs}` : "";
+};
+
+/**
+ * GET /api/marketing/promo-emails/sends — every promotional send. HQ only: the
+ * token is a parameter so a test can present an owner's. `from`/`to` are UTC
+ * days (YYYY-MM-DD, inclusive); the default is the last 30 days.
+ */
+export function hqSendsRaw(
+  token: string,
+  query: {
+    from?: string;
+    to?: string;
+    source?: string;
+    restaurantId?: string;
+    groupId?: string;
+    q?: string;
+    page?: number;
+    limit?: number;
+  } = {}
+): Promise<RawResponse<HqEnvelope<HqSendsPage>>> {
+  return apiRequestRaw(
+    "GET",
+    `/api/marketing/promo-emails/sends${hqQuery(query)}`,
+    undefined,
+    token
+  );
+}
+
+export interface HqUsageRow {
+  /** The restaurant's id, or the chain's. */
+  unitKey: string;
+  kind: "RESTAURANT" | "CHAIN";
+  name: string;
+  restaurants: number;
+  customers: number;
+  emails: number;
+  emailsPerCustomer: number;
+  sends: number;
+  unsubscribes: number;
+  unsubscribeRate: number;
+}
+
+export interface HqUsagePage {
+  rows: HqUsageRow[];
+  total: number;
+  page: number;
+  limit: number;
+  /** YYYY-MM, UTC. */
+  month: string;
+}
+
+/** GET /api/marketing/promo-emails/usage — emails per restaurant or chain for a UTC month, heaviest first. */
+export function hqUsageRaw(
+  token: string,
+  query: { month?: string; page?: number; limit?: number } = {}
+): Promise<RawResponse<HqEnvelope<HqUsagePage>>> {
+  return apiRequestRaw(
+    "GET",
+    `/api/marketing/promo-emails/usage${hqQuery(query)}`,
+    undefined,
+    token
+  );
+}
+
+/**
+ * The usage row of one restaurant, with the page it sits on at `limit` per
+ * page (rows are sorted by emails per customer, so a throwaway restaurant is
+ * rarely on page 1 of a busy month). Undefined when no page lists it.
+ */
+export async function findHqUsageRow(
+  token: string,
+  restaurantId: string,
+  month: string,
+  limit = 100
+): Promise<{ row: HqUsageRow; page: number } | undefined> {
+  for (let page = 1; ; page++) {
+    const res = await hqUsageRaw(token, { month, page, limit });
+    if (!res.ok || !res.data.data) {
+      throw new Error(
+        `promo-emails/usage → ${res.status}: ${JSON.stringify(res.data)}`
+      );
+    }
+    const found = res.data.data.rows.find((r) => r.unitKey === restaurantId);
+    if (found) return { row: found, page };
+    if (page * limit >= res.data.data.total) return undefined;
+  }
+}
+
+export interface HqRecipientEmail {
+  id: string;
+  sentAt: string;
+  restaurantName: string | null;
+  chainName: string | null;
+  /** SINGLE: an email sent before tagging began. */
+  source: HqSendSource | "SINGLE";
+  subject: string;
+  status: string;
+  openedAt: string | null;
+  clickedAt: string | null;
+  complainedAt: string | null;
+}
+
+/**
+ * GET /api/marketing/promo-emails/recipient — the promotional emails one
+ * address got (default the last 90 days). The match is exact on the address as
+ * typed and on its lowercase form. 400 when `email` is missing or not an address.
+ */
+export function hqRecipientRaw(
+  token: string,
+  query: { email?: string; from?: string; to?: string }
+): Promise<
+  RawResponse<HqEnvelope<{ rows: HqRecipientEmail[]; truncated: boolean }>>
+> {
+  return apiRequestRaw(
+    "GET",
+    `/api/marketing/promo-emails/recipient${hqQuery(query)}`,
+    undefined,
+    token
   );
 }
