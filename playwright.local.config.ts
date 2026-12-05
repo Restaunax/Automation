@@ -13,7 +13,8 @@ import * as path from "path";
  *   hard-delete their sweeps. Run only self-contained specs here (ones that
  *   mint their own tenant), as RUNNING_TESTS.md → "Local run" lists.
  * - KEEP_TEST_DATA defaults to true: a developer's database never loses rows.
- * - Refuses to start unless BACKEND_URL and FRONTEND_URL are localhost.
+ * - Refuses to start unless BACKEND_URL and FRONTEND_URL are localhost;
+ *   TEMPLATE_WIND_URL is forced to a local wind (default :3411).
  */
 dotenv.config({ path: path.resolve(__dirname, ".env.local") });
 dotenv.config({ path: path.resolve(__dirname, ".env") });
@@ -23,6 +24,14 @@ const FRONTEND_URL = process.env.FRONTEND_URL ?? "http://localhost:5173";
 process.env.BACKEND_URL = BACKEND_URL;
 process.env.FRONTEND_URL = FRONTEND_URL;
 process.env.KEEP_TEST_DATA ??= "true";
+// Storefront specs (e.g. 17-customer-account-wind) drive a LOCAL
+// template-wind dev server only: a QA site in .env would talk to QA's backend.
+const windEnv = process.env.TEMPLATE_WIND_URL ?? "";
+process.env.TEMPLATE_WIND_URL = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(
+  windEnv
+)
+  ? windEnv
+  : "http://localhost:3411";
 
 for (const [name, url] of [
   ["BACKEND_URL", BACKEND_URL],
@@ -67,9 +76,10 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"], baseURL: FRONTEND_URL },
     },
     {
-      // API-only customer specs that mint their own tenants (e.g.
-      // 16-customer-account-api). Browser storefront specs need a local
-      // template dev server instead (RUNNING_TESTS.md).
+      // Customer specs that mint their own tenants: API-only (e.g.
+      // 16-customer-account-api), or a local template-wind dev server pinned
+      // per page through its /api/config (17-customer-account-wind,
+      // RUNNING_TESTS.md).
       name: "customer",
       testDir: "./tests/customer",
       use: { ...devices["Desktop Chrome"], baseURL: FRONTEND_URL },

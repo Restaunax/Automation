@@ -47,7 +47,6 @@
  * backend secrets). Never print it.
  */
 import * as allure from "allure-js-commons";
-import { createHmac } from "crypto";
 import { test, expect } from "@playwright/test";
 import {
   adminCreateChain,
@@ -72,6 +71,7 @@ import {
   getMenuItemApi,
   getOrderByIdRaw,
   keepTestData,
+  legacyWebToken as legacyWebTokenWith,
   linkGiftCardRaw,
   myGiftCardsRaw,
   placeCustomerOrderRaw,
@@ -132,20 +132,8 @@ const CONTACT_FIELDS = [
 const show = (data: unknown) => JSON.stringify(data).slice(0, 600);
 
 /** A website token as the backend signed it before 2026-12 (HS256). */
-const legacyWebToken = (claims: Json): string => {
-  const b64 = (v: unknown) =>
-    Buffer.from(JSON.stringify(v)).toString("base64url");
-  const now = Math.floor(Date.now() / 1000);
-  const head = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({
-    ...claims,
-    iat: now,
-    exp: now + 3600,
-  })}`;
-  const sig = createHmac("sha256", TOKEN_SECRET)
-    .update(head)
-    .digest("base64url");
-  return `${head}.${sig}`;
-};
+const legacyWebToken = (claims: Json): string =>
+  legacyWebTokenWith(TOKEN_SECRET, claims);
 
 test.describe("One customer account — app and web sign-in (API) @customer-account", () => {
   test.describe.configure({ mode: "serial" });

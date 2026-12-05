@@ -12,6 +12,7 @@
  * minutes of test execution — re-login instead.
  */
 
+import { createHmac } from "crypto";
 import type { ApiBreakdown } from "./orderBreakdown";
 import { oldEnoughToSweep, SWEEP_MIN_AGE_MS } from "./sweepAge";
 import {
@@ -8417,6 +8418,27 @@ export async function getReceiptPdfOwnerRaw(
 // with the fixed code 123456 (generateSeedPhone gives one).
 
 export const CUSTOMER_TEST_OTP = "123456";
+
+/**
+ * A website token as the backend signed it before 2026-12 (HS256, a member's
+ * `rewardMemberId` and no `customerId`). `secret` is the backend's customer
+ * token secret (CUSTOMER_TOKEN_SECRET, local only): never print it.
+ */
+export function legacyWebToken(
+  secret: string,
+  claims: Record<string, unknown>
+): string {
+  const b64 = (v: unknown) =>
+    Buffer.from(JSON.stringify(v)).toString("base64url");
+  const now = Math.floor(Date.now() / 1000);
+  const head = `${b64({ alg: "HS256", typ: "JWT" })}.${b64({
+    ...claims,
+    iat: now,
+    exp: now + 3600,
+  })}`;
+  const sig = createHmac("sha256", secret).update(head).digest("base64url");
+  return `${head}.${sig}`;
+}
 
 /** The web sign-in answer (`/login/verify-otp`), members and non-members alike. */
 export interface WebSignInBody {

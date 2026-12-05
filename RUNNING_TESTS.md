@@ -153,6 +153,19 @@ TEMPLATE_WIND_URL=http://localhost:3411 LIMA_ORDERING_URL=http://localhost:5411 
 
 Set `E2E_SHOT_DIR` to keep screenshots.
 
+**Website account** (`tests/customer/17-customer-account-wind.spec.ts`) pins
+wind per page through its own `/api/config`, so the dev server needs NO
+restaurant id, only the API URL (in wind's git-ignored `.env.local`):
+
+```bash
+# template-wind:  NEXT_PUBLIC_API_URL=http://localhost:9000 npx next dev -p 3411
+npx playwright test -c playwright.local.config.ts --project=customer \
+  tests/customer/17-customer-account-wind.spec.ts
+```
+
+The local config always points `TEMPLATE_WIND_URL` at a local wind (default
+`http://localhost:3411`).
+
 ## 4. See the report
 
 Two human-readable reports are generated on **every** run:

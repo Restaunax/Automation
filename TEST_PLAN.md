@@ -906,34 +906,72 @@ plan's web/app parity matrix.
   tenant would price every other order): unit-covered in the backend's
   `reorderCoupon.test.ts`. The website/app screens of F2–F13 are E2–E4.
 
-| TC      | F   | Case                                                                                                                                                                         | Layer |
-| ------- | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----- |
-| TC-2150 | F1  | Non-member web sign-in: token, `customer.customerId`, `isMember` false, program on the envelope only, `member` null                                                          | API   |
-| TC-2151 | F1  | Member web sign-in: `isMember`, `member` (its customer, points), `program`, earn/redeem permissions                                                                          | API   |
-| TC-2152 | F1  | Restaurant with no rewards program: signed in, `hasRewardProgram` false, `rewardProgram` null                                                                                | API   |
-| TC-2153 | F1  | Wrong code: 400, no token                                                                                                                                                    | API   |
-| TC-2154 | F2  | `verify-reward-token` with the saved web token: same customer                                                                                                                | API   |
-| TC-2155 | F2  | Pre-deploy web token (rewardMemberId only): verify, history and profile still resolve                                                                                        | API   |
-| TC-2156 | F2  | No token / tampered token: 401                                                                                                                                               | API   |
-| TC-2157 | F3  | History `?restaurantId=`: only that restaurant, newest first, no INITIALIZED, deleted-item and combo orders listed                                                           | API   |
-| TC-2158 | F3  | History `?chainId=`: only the chain's restaurants; unscoped (app) lists everything                                                                                           | API   |
-| TC-2159 | F3  | `limit` + `nextCursor` page through the same rows as one list; last page `nextCursor` null                                                                                   | API   |
-| TC-2160 | F3  | Malformed cursor and limit 0 / 51 / abc / 2.5: 400 `SYSTEM_VALIDATION_ERROR`                                                                                                 | API   |
-| TC-2161 | F6  | Shared code order: `reorderCoupon {code}` in history and on order detail (owner's tokens only); another customer's token gets no code and no contact fields                  | API   |
-| TC-2162 | F6  | One-time code order (`couponCodeId`): `reorderCoupon` null                                                                                                                   | API   |
-| TC-2163 | F6  | No code (plain, combo, deleted item): `reorderCoupon` null                                                                                                                   | API   |
-| TC-2164 | F8  | Name/email saved with the web token show on the app door, and back                                                                                                           | API   |
-| TC-2165 | F9  | Addresses: add/edit (web), default/delete (app); one list on both doors; 401 signed out                                                                                      | API   |
-| TC-2166 | F10 | Reservation at B listed for both tokens by `restaurantId` and `chainId`, with `manageUrl`; none at A                                                                         | API   |
-| TC-2167 | F11 | Delete account with the web and the app token: 200 + confirmation code, its deletion status PENDING; 401 signed out                                                          | API   |
-| TC-2168 | F12 | Non-member joins (enroll); next web sign-in: member, same customer, welcome points                                                                                           | API   |
-| TC-2169 | F12 | Points: a non-member's quote gets `points_exceed_balance` and no discount (member gets it); redeem route 401 for tokens                                                      | API   |
-| TC-2170 | F12 | Store credit: a promo-card credit shows for its owner's token only; another customer's token + `?customerId=` reads its own 0; no token 401 (with or without `?customerId=`) | API   |
-| TC-2171 | F13 | Web-signed-in non-member links a gift card; `my-cards` lists it for both tokens; 401 signed out                                                                              | API   |
-| TC-2172 | F14 | Same phone: app first then web → one `customerId` (and web first then app)                                                                                                   | API   |
-| TC-2173 | F14 | App-placed order in the web history; web-placed orders in the app history                                                                                                    | API   |
-| TC-2174 | F15 | Deleted option: `/quote` (both tokens) and submit 400 `ORDER_VALIDATION_FAILED`, `details.code` `modifier_unavailable` + `details.menuItemId`, sentence naming the item      | API   |
-| TC-2175 | F15 | 86'd option: refused the same way (guest quote too); the live option prices                                                                                                  | API   |
+| TC      | F           | Case                                                                                                                                                                                     | Layer  |
+| ------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| TC-2150 | F1          | Non-member web sign-in: token, `customer.customerId`, `isMember` false, program on the envelope only, `member` null                                                                      | API    |
+| TC-2151 | F1          | Member web sign-in: `isMember`, `member` (its customer, points), `program`, earn/redeem permissions                                                                                      | API    |
+| TC-2152 | F1          | Restaurant with no rewards program: signed in, `hasRewardProgram` false, `rewardProgram` null                                                                                            | API    |
+| TC-2153 | F1          | Wrong code: 400, no token                                                                                                                                                                | API    |
+| TC-2154 | F2          | `verify-reward-token` with the saved web token: same customer                                                                                                                            | API    |
+| TC-2155 | F2          | Pre-deploy web token (rewardMemberId only): verify, history and profile still resolve                                                                                                    | API    |
+| TC-2156 | F2          | No token / tampered token: 401                                                                                                                                                           | API    |
+| TC-2157 | F3          | History `?restaurantId=`: only that restaurant, newest first, no INITIALIZED, deleted-item and combo orders listed                                                                       | API    |
+| TC-2158 | F3          | History `?chainId=`: only the chain's restaurants; unscoped (app) lists everything                                                                                                       | API    |
+| TC-2159 | F3          | `limit` + `nextCursor` page through the same rows as one list; last page `nextCursor` null                                                                                               | API    |
+| TC-2160 | F3          | Malformed cursor and limit 0 / 51 / abc / 2.5: 400 `SYSTEM_VALIDATION_ERROR`                                                                                                             | API    |
+| TC-2161 | F6          | Shared code order: `reorderCoupon {code}` in history and on order detail (owner's tokens only); another customer's token gets no code and no contact fields                              | API    |
+| TC-2162 | F6          | One-time code order (`couponCodeId`): `reorderCoupon` null                                                                                                                               | API    |
+| TC-2163 | F6          | No code (plain, combo, deleted item): `reorderCoupon` null                                                                                                                               | API    |
+| TC-2164 | F8          | Name/email saved with the web token show on the app door, and back                                                                                                                       | API    |
+| TC-2165 | F9          | Addresses: add/edit (web), default/delete (app); one list on both doors; 401 signed out                                                                                                  | API    |
+| TC-2166 | F10         | Reservation at B listed for both tokens by `restaurantId` and `chainId`, with `manageUrl`; none at A                                                                                     | API    |
+| TC-2167 | F11         | Delete account with the web and the app token: 200 + confirmation code, its deletion status PENDING; 401 signed out                                                                      | API    |
+| TC-2168 | F12         | Non-member joins (enroll); next web sign-in: member, same customer, welcome points                                                                                                       | API    |
+| TC-2169 | F12         | Points: a non-member's quote gets `points_exceed_balance` and no discount (member gets it); redeem route 401 for tokens                                                                  | API    |
+| TC-2170 | F12         | Store credit: a promo-card credit shows for its owner's token only; another customer's token + `?customerId=` reads its own 0; no token 401 (with or without `?customerId=`)             | API    |
+| TC-2171 | F13         | Web-signed-in non-member links a gift card; `my-cards` lists it for both tokens; 401 signed out                                                                                          | API    |
+| TC-2172 | F14         | Same phone: app first then web → one `customerId` (and web first then app)                                                                                                               | API    |
+| TC-2173 | F14         | App-placed order in the web history; web-placed orders in the app history                                                                                                                | API    |
+| TC-2174 | F15         | Deleted option: `/quote` (both tokens) and submit 400 `ORDER_VALIDATION_FAILED`, `details.code` `modifier_unavailable` + `details.menuItemId`, sentence naming the item                  | API    |
+| TC-2175 | F15         | 86'd option: refused the same way (guest quote too); the live option prices                                                                                                              | API    |
+| TC-2176 | F1          | Member signs in from `/account` (modal closable, inline "Sign in to see your orders" card); account opens; nav menu says "Rewards Member • N points"                                     | Web UI |
+| TC-2177 | F1          | Non-member signs in (no refusal): account opens, no orders yet; nav menu says "Signed in" (no points); the nav Account link opens `/account`                                             | Web UI |
+| TC-2178 | F1          | Restaurant with no rewards program: the customer signs in; token verifies with `hasRewardProgram` false                                                                                  | Web UI |
+| TC-2179 | F1          | Wrong code: error shown, modal stays on the code step, no token saved                                                                                                                    | Web UI |
+| TC-2180 | F2          | Session survives a reload; Sign out clears the token, lands on `/`, `/account` asks to sign in again                                                                                     | Web UI |
+| TC-2181 | F2          | Pre-deploy saved session (member id only) opens `/account` and the member's points (needs `CUSTOMER_TOKEN_SECRET`)                                                                       | Web UI |
+| TC-2182 | F3          | `/account`: only this restaurant's orders (not B's, no INITIALIZED), newest first = the API's order, 10 then Load more to 12; rows say "Order #"                                         | Web UI |
+| TC-2183 | F4          | Combo order page: "Order #" + "Receipt #" header, the combo and its two components, summary Total                                                                                        | Web UI |
+| TC-2184 | F5          | Order Again names deleted, 86'd, lost-option (with the "Open … to choose its options again" hint) and lost-combo lines; Continue → `/checkout` with the rest at today's price            | Web UI |
+| TC-2185 | F5          | Nothing comes back: "Nothing to order again", the cart stays empty                                                                                                                       | Web UI |
+| TC-2186 | F6          | Live shared code from the order is applied again; `/checkout` shows it                                                                                                                   | Web UI |
+| TC-2187 | F6          | Ended code: "Your code X from this order no longer applies" + the server's reason; food added; Go to checkout                                                                            | Web UI |
+| TC-2188 | F6          | One-time code never reapplied, nothing said                                                                                                                                              | Web UI |
+| TC-2189 | F7          | Cart with items + its own code: "You already have items" → Add keeps the code, both orders' food in the cart                                                                             | Web UI |
+| TC-2190 | F7          | Replace cart: the cart becomes the order's food and the order's own shared code                                                                                                          | Web UI |
+| TC-2191 | F8          | Name/email saved on `/account` show on the app door (same customer); an app edit shows on `/account` after reload                                                                        | Web UI |
+| TC-2192 | F9          | Addresses added/edited on the app door list on `/account`; Make default and Remove there show on the app door (adding/editing on the web happens at checkout)                            | Web UI |
+| TC-2193 | F10         | Upcoming booking at B on B's `/account` with "Party of 2" and a `/reservations/manage/…` link; B lists only B's order; A shows no reservations                                           | Web UI |
+| TC-2194 | F11         | Delete my account → confirm → "Yes, delete": DELETE 200 with a code, signed out on `/`, deletion status PENDING                                                                          | Web UI |
+| TC-2195 | F12         | Signed-in non-member at checkout: "Join our rewards" offered, no "points available", no Redeem                                                                                           | Web UI |
+| TC-2196 | F12         | Non-member on `/loyalty`: nav "Signed in", View My Rewards → Join rewards (free) → Current Points shows the welcome points; token now a member                                           | Web UI |
+| TC-2197 | F13         | Website-signed-in customer links a seeded card under My gift cards; it lists (last 4, balance)                                                                                           | Web UI |
+| TC-2198 | F14         | An app-placed order shows on `/account` after a website sign-in with the same phone; same customerId                                                                                     | Web UI |
+| TC-2199 | F3/F5 chain | Chain site at location A: an order from location B is listed with B's name; its page says "This order was from B." (no plain Order Again); the switch orders it again at B → `/checkout` | Web UI |
+
+**Website (template-wind) UI parity:** `customer/17-customer-account-wind.spec.ts`
+(TC-2176 → TC-2199, serial, tag `@customer-account`). It pins wind to its own
+tenants per page by answering wind's runtime `/api/config` (`pinWind` in
+`pages/customer/WindAccount.ts`), so it runs against any wind; the
+`?restaurantId=` override does not reach the account pages. Sessions are seeded
+the way wind saves one (`rewardToken`) except where the sign-in is the case.
+Same release gate as the API file, plus a wind probe (`/account` not 404).
+Every phone gets at most 2 code sends. The chain case uses the persistent
+Automation Chain (published for the run and put back; one kept item
+"Wind Account Bagel" at location B); a local stack whose seed owner can't sign
+in builds one for a fresh owner. Not automated on the website: sign-in after
+delete is a fresh account (weekly worker, as in the API file); adding or
+editing an address on the web (it happens at checkout's address search).
 
 ## Helpers
 
