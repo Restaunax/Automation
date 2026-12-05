@@ -35,6 +35,11 @@
  *     an INITIALIZED placeholder) and once at B.
  *
  * OTP: off production every 555 phone gets the fixed code 123456 and no text.
+ * QA caps code SENDS at 3 per (phone, restaurant, IP) per 5 minutes and 5 per
+ * phone per hour (restaunax-backend src/config/rateLimiter.ts); the local
+ * backend skips the limits. So every phone here gets at most 2 sends per
+ * restaurant and 3 in all: P1 web + app at A, web at B; every other phone
+ * 1 or 2 at A. Reuse a sign-in body instead of signing in again.
  *
  * TC-2155 mints a website token the way the backend did before 2026-12
  * (rewardMemberId, no customerId). That needs the backend's customer-token
@@ -46,10 +51,12 @@ import { createHmac } from "crypto";
 import { test, expect } from "@playwright/test";
 import {
   adminCreateChain,
+  adminUnlinkRestaurantFromChainRaw,
   apiLogin,
   apiRequestRaw,
   applyMenuItemChanges,
   appSignInRaw,
+  CUSTOMER_TEST_OTP,
   createMenuGroupNamed,
   createMenuItemFull,
   createRewardProgramRaw,
@@ -105,14 +112,23 @@ const SODA = 3;
 const COMBO_PRICE = 11;
 const WELCOME_POINTS = 50;
 const MEMBER_POINTS = 250;
+const STORE_CREDIT = 7;
 
-// The backend's sentences (restaunax-backend src/locales/en). Asserted whole:
-// the wire carries no `modifier_unavailable` code on /quote, only the text.
+// The backend's sentence (restaunax-backend src/locales/en/api.json).
+// The machine-readable refusal (RestauNax task A7: details.code on every
+// pricing refusal); the sentence is the secondary check.
 const OPTION_GONE = (item: string) =>
   `${item}: one of your choices is no longer available. Please choose again.`;
-const CURSOR_INVALID = /cursor/i;
 
 type Json = Record<string, unknown>;
+/** Contact fields an order view must not show anyone but its customer. */
+const CONTACT_FIELDS = [
+  "phone",
+  "customerPhone",
+  "email",
+  "customerEmail",
+  "deliveryAddress",
+];
 const show = (data: unknown) => JSON.stringify(data).slice(0, 600);
 
 /** A website token as the backend signed it before 2026-12 (HS256). */
@@ -166,6 +182,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
   const p1 = generateSeedPhone();
   let p1Id = "";
   let p1Web = "";
+  let p1WebBody: WebSignInBody = {};
   let p1App = "";
   // Seeded member at A
   const pm = generateSeedPhone();
@@ -433,7 +450,8 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
     ).id;
 
     // ── Customers ──────────────────────────────────────────────────────────
-    p1Web = signedIn(await webSignInRaw(p1, rA), "P1 web sign-in").token;
+    p1WebBody = signedIn(await webSignInRaw(p1, rA), "P1 web sign-in");
+    p1Web = p1WebBody.token!;
     const app = signedIn(await appSignInRaw(p1, rA), "P1 app sign-in");
     p1App = app.token;
     p1Id = app.customer!.id;
@@ -525,6 +543,23 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
         { isActive: false },
         adminToken
       ).catch(() => {});
+    // There is no DELETE /api/admin/chains: a chain goes away only when an
+    // unlink dissolves it, and the server refuses to unlink an established
+    // member (published, with real orders), which B is by now. Try anyway
+    // and name the leftover so it can be found.
+    let dissolved = false;
+    if (chainId && rB) {
+      const r = await adminUnlinkRestaurantFromChainRaw(
+        adminToken,
+        chainId,
+        rB
+      ).catch(() => null);
+      dissolved = r?.status === 200 && r.data?.dissolved === true;
+    }
+    if (chainId && !dissolved)
+      console.warn(
+        `[customer-account] chain group left behind (no admin delete; member established): "AUTO One Account ${runId}" (${chainId})`
+      );
     for (const rid of [rA, rB])
       if (rid) await deleteTestRestaurant(adminToken, rid).catch(() => {});
   });
@@ -537,7 +572,10 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
   // ── F1 Sign in ─────────────────────────────────────────────────────────────
   test.describe("F1 web sign-in for every customer", () => {
     test("TC-2150: a non-member signs in on the website: token, customerId, the program on the envelope only", async () => {
-      const res = signedIn(await webSignInRaw(p1, rA), "non-member");
+      // P1's sign-in from beforeAll (web first): a second send to the same
+      // (phone, restaurant) would eat into QA's 3-per-5-minutes cap.
+      const res = p1WebBody;
+      expect(res.token).toBeTruthy();
       expect(res.authenticated).toBe(true);
       expect(res.hasRewardProgram).toBe(true);
       expect(res.isMember).toBe(false);
@@ -628,7 +666,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       });
       expect(tampered.status).toBe(401);
       const verify = await verifyRewardTokenRaw(`${p1Web}x`, rA);
-      expect(verify.status).not.toBe(200);
+      expect(verify.status, show(verify.data)).toBe(401);
     });
   });
 
@@ -718,11 +756,12 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
           cursor,
         });
         expect(res.status, `cursor ${cursor}: ${show(res.data)}`).toBe(400);
-        expect(show(res.data)).toMatch(CURSOR_INVALID);
+        expect(res.data.errorCode).toBe("SYSTEM_VALIDATION_ERROR");
       }
       for (const limit of ["0", "51", "abc", "2.5"]) {
         const res = await customerOrdersRaw(p1Web, { restaurantId: rA, limit });
         expect(res.status, `limit ${limit}: ${show(res.data)}`).toBe(400);
+        expect(res.data.errorCode).toBe("SYSTEM_VALIDATION_ERROR");
       }
     });
   });
@@ -742,9 +781,16 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
           code: sharedCode,
         });
       }
-      // Another customer's token never earns the reorder code.
+      // Another customer's token never earns the reorder code, nor the
+      // customer's contact: it gets the bare public view.
       const other = await getOrderByIdRaw(pmWeb, orders.shared);
-      expect((other.data as Json | undefined)?.reorderCoupon).toBeUndefined();
+      const view = (other.data ?? {}) as Json;
+      expect(view.reorderCoupon).toBeUndefined();
+      for (const field of CONTACT_FIELDS)
+        expect(view, `other customer sees ${field}`).not.toHaveProperty(field);
+      // The owner's own token does get the contact (the control).
+      const mine = (await getOrderByIdRaw(p1Web, orders.shared)).data as Json;
+      expect(mine.phone ?? mine.customerPhone, show(mine)).toBe(p1);
     });
 
     test("TC-2162: an order paid with a one-time code: reorderCoupon is null (the code is spent)", async () => {
@@ -770,139 +816,159 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
   });
 
   // ── F8 Profile ─────────────────────────────────────────────────────────────
-  test("TC-2164: F8 a name and email saved on the website show on the app door (and back)", async () => {
-    const email = `oneacct-${runId}@restaunax-test.com`;
-    const web = await customerProfileRaw(p1Web, {
-      firstName: "Webby",
-      lastName: `Acct${runId}`,
-      email,
-    });
-    expect(web.status, show(web.data)).toBe(200);
-    expect(web.data.customer?.id).toBe(p1Id);
-    const app = await apiRequestRaw<{ customer?: Json }>(
-      "POST",
-      "/login/mobile/verify-token",
-      { token: p1App, restaurantId: rA }
-    );
-    expect(app.status, show(app.data)).toBe(200);
-    expect(app.data.customer?.firstName).toBe("Webby");
-    expect(app.data.customer?.email).toBe(email);
+  test.describe("F8 profile", () => {
+    test("TC-2164: F8 a name and email saved on the website show on the app door (and back)", async () => {
+      const email = `oneacct-${runId}@restaunax-test.com`;
+      const web = await customerProfileRaw(p1Web, {
+        firstName: "Webby",
+        lastName: `Acct${runId}`,
+        email,
+      });
+      expect(web.status, show(web.data)).toBe(200);
+      expect(web.data.customer?.id).toBe(p1Id);
+      const app = await apiRequestRaw<{ customer?: Json }>(
+        "POST",
+        "/login/mobile/verify-token",
+        { token: p1App, restaurantId: rA }
+      );
+      expect(app.status, show(app.data)).toBe(200);
+      expect(app.data.customer?.firstName).toBe("Webby");
+      expect(app.data.customer?.email).toBe(email);
 
-    const back = await customerProfileRaw(p1App, { firstName: "Appy" });
-    expect(back.status, show(back.data)).toBe(200);
-    const webAgain = await verifyRewardTokenRaw(p1Web, rA);
-    expect(webAgain.data.customer?.firstName).toBe("Appy");
-    expect(webAgain.data.customer?.lastName).toBe(`Acct${runId}`);
-    expect(webAgain.data.customer?.email).toBe(email);
+      const back = await customerProfileRaw(p1App, { firstName: "Appy" });
+      expect(back.status, show(back.data)).toBe(200);
+      const webAgain = await verifyRewardTokenRaw(p1Web, rA);
+      expect(webAgain.data.customer?.firstName).toBe("Appy");
+      expect(webAgain.data.customer?.lastName).toBe(`Acct${runId}`);
+      expect(webAgain.data.customer?.email).toBe(email);
+    });
   });
 
   // ── F9 Addresses ───────────────────────────────────────────────────────────
-  test("TC-2165: F9 saved addresses: add and edit on the web, default and delete on the app; one list on both doors", async () => {
-    const at = { restaurantId: rA };
-    const add = (token: string, street: string, isDefault: boolean) =>
-      customerAddressesRaw(token, {
+  test.describe("F9 saved addresses", () => {
+    test("TC-2165: F9 saved addresses: add and edit on the web, default and delete on the app; one list on both doors", async () => {
+      const at = { restaurantId: rA };
+      const add = (token: string, street: string, isDefault: boolean) =>
+        customerAddressesRaw(token, {
+          ...at,
+          method: "POST",
+          body: {
+            label: street,
+            street,
+            city: "Miami",
+            state: "FL",
+            zipCode: "33101",
+            isDefault,
+          },
+        });
+      const first = await add(p1Web, `1 Web St ${runId}`, true);
+      expect(first.status, show(first.data)).toBe(201);
+      const second = await add(p1Web, `2 Web St ${runId}`, false);
+      expect(second.status, show(second.data)).toBe(201);
+      const id1 = first.data.address!.id;
+      const id2 = second.data.address!.id;
+
+      const edit = await customerAddressesRaw(p1Web, {
         ...at,
-        method: "POST",
-        body: {
-          label: street,
-          street,
-          city: "Miami",
-          state: "FL",
-          zipCode: "33101",
-          isDefault,
-        },
+        method: "PUT",
+        addressId: id2,
+        body: { street: `2 Edited St ${runId}` },
       });
-    const first = await add(p1Web, `1 Web St ${runId}`, true);
-    expect(first.status, show(first.data)).toBe(201);
-    const second = await add(p1Web, `2 Web St ${runId}`, false);
-    expect(second.status, show(second.data)).toBe(201);
-    const id1 = first.data.address!.id;
-    const id2 = second.data.address!.id;
+      expect(edit.status, show(edit.data)).toBe(200);
 
-    const edit = await customerAddressesRaw(p1Web, {
-      ...at,
-      method: "PUT",
-      addressId: id2,
-      body: { street: `2 Edited St ${runId}` },
+      const list = async (token: string) => {
+        const res = await customerAddressesRaw(token, at);
+        expect(res.status, show(res.data)).toBe(200);
+        return res.data.addresses ?? [];
+      };
+      const appView = await list(p1App);
+      expect(appView.map((a) => a.id).sort()).toEqual([id1, id2].sort());
+      expect(appView.find((a) => a.id === id2)?.street).toBe(
+        `2 Edited St ${runId}`
+      );
+      expect(appView.find((a) => a.isDefault)?.id).toBe(id1);
+
+      const def = await customerAddressesRaw(p1App, {
+        ...at,
+        addressId: id2,
+        setDefault: true,
+      });
+      expect(def.status, show(def.data)).toBe(200);
+      expect((await list(p1Web)).find((a) => a.isDefault)?.id).toBe(id2);
+
+      const del = await customerAddressesRaw(p1App, {
+        ...at,
+        method: "DELETE",
+        addressId: id1,
+      });
+      expect(del.status, show(del.data)).toBe(200);
+      const webView = await list(p1Web);
+      expect(webView.map((a) => a.id)).toEqual([id2]);
+      expect(webView[0]!.isDefault).toBe(true);
+      expect(await list(p1App)).toEqual(webView);
+      expect((await customerAddressesRaw(undefined, at)).status).toBe(401);
     });
-    expect(edit.status, show(edit.data)).toBe(200);
-
-    const list = async (token: string) => {
-      const res = await customerAddressesRaw(token, at);
-      expect(res.status, show(res.data)).toBe(200);
-      return res.data.addresses ?? [];
-    };
-    const appView = await list(p1App);
-    expect(appView.map((a) => a.id).sort()).toEqual([id1, id2].sort());
-    expect(appView.find((a) => a.id === id2)?.street).toBe(
-      `2 Edited St ${runId}`
-    );
-    expect(appView.find((a) => a.isDefault)?.id).toBe(id1);
-
-    const def = await customerAddressesRaw(p1App, {
-      ...at,
-      addressId: id2,
-      setDefault: true,
-    });
-    expect(def.status, show(def.data)).toBe(200);
-    expect((await list(p1Web)).find((a) => a.isDefault)?.id).toBe(id2);
-
-    const del = await customerAddressesRaw(p1App, {
-      ...at,
-      method: "DELETE",
-      addressId: id1,
-    });
-    expect(del.status, show(del.data)).toBe(200);
-    const webView = await list(p1Web);
-    expect(webView.map((a) => a.id)).toEqual([id2]);
-    expect(webView[0]!.isDefault).toBe(true);
-    expect(await list(p1App)).toEqual(webView);
-    expect((await customerAddressesRaw(undefined, at)).status).toBe(401);
   });
 
   // ── F10 Reservations ───────────────────────────────────────────────────────
-  test("TC-2166: F10 a booking at B is listed for both doors, by restaurant and by chain, with its manage link; not at A", async () => {
-    const booked = await createPublicReservationRaw(rB, {
-      partySize: 2,
-      scheduledAt: atLocal(tzB, localDateKey(tzB, 1), "18:00"),
-      guestName: `Acct Guest ${runId}`,
-      guestPhone: p1,
-    });
-    expect(booked.status, show(booked.data)).toBe(201);
-    const reservationId = String(
-      (booked.data.data as Json | undefined)?.reservationId ?? ""
-    );
-    expect(reservationId).toBeTruthy();
+  test.describe("F10 reservations", () => {
+    test("TC-2166: F10 a booking at B is listed for both doors, by restaurant and by chain, with its manage link; not at A", async () => {
+      const booked = await createPublicReservationRaw(rB, {
+        partySize: 2,
+        scheduledAt: atLocal(tzB, localDateKey(tzB, 1), "18:00"),
+        guestName: `Acct Guest ${runId}`,
+        guestPhone: p1,
+      });
+      expect(booked.status, show(booked.data)).toBe(201);
+      const reservationId = String(
+        (booked.data.data as Json | undefined)?.reservationId ?? ""
+      );
+      expect(reservationId).toBeTruthy();
 
-    for (const token of [p1Web, p1App]) {
-      for (const scope of [{ restaurantId: rB }, { chainId }]) {
-        const res = await customerReservationsRaw(token, scope);
-        expect(res.status, show(res.data)).toBe(200);
-        const row = (res.data.data ?? []).find((r) => r.id === reservationId);
-        expect(row, `${show(scope)}: ${show(res.data)}`).toBeTruthy();
-        expect(row!.manageUrl).toMatch(/^\/reservations\/manage\/.+/);
+      for (const token of [p1Web, p1App]) {
+        for (const scope of [{ restaurantId: rB }, { chainId }]) {
+          const res = await customerReservationsRaw(token, scope);
+          expect(res.status, show(res.data)).toBe(200);
+          const row = (res.data.data ?? []).find((r) => r.id === reservationId);
+          expect(row, `${show(scope)}: ${show(res.data)}`).toBeTruthy();
+          expect(row!.manageUrl).toMatch(/^\/reservations\/manage\/.+/);
+        }
+        const atA = await customerReservationsRaw(token, { restaurantId: rA });
+        expect(atA.status).toBe(200);
+        expect(atA.data.data ?? []).toHaveLength(0);
       }
-      const atA = await customerReservationsRaw(token, { restaurantId: rA });
-      expect(atA.status).toBe(200);
-      expect(atA.data.data ?? []).toHaveLength(0);
-    }
-    expect((await customerReservationsRaw(undefined, { chainId })).status).toBe(
-      401
-    );
+      expect(
+        (await customerReservationsRaw(undefined, { chainId })).status
+      ).toBe(401);
+    });
   });
 
   // ── F11 Delete account ─────────────────────────────────────────────────────
-  test("TC-2167: F11 delete account from the website and from the app files a deletion request; signed out is 401", async () => {
-    const phone = generateSeedPhone();
-    const web = signedIn(await webSignInRaw(phone, rA), "web").token;
-    const app = signedIn(await appSignInRaw(phone, rA), "app").token;
-    for (const token of [web, app]) {
-      const res = await deleteCustomerAccountRaw(token);
-      expect(res.status, show(res.data)).toBe(200);
-      expect(res.data.success).toBe(true);
-      expect(res.data.confirmationCode).toMatch(/^DEL_[0-9A-F]{32}$/);
-    }
-    expect((await deleteCustomerAccountRaw(undefined)).status).toBe(401);
+  test.describe("F11 delete account", () => {
+    test("TC-2167: F11 delete account from the website and from the app files a deletion request; signed out is 401", async () => {
+      const phone = generateSeedPhone();
+      const web = signedIn(await webSignInRaw(phone, rA), "web").token;
+      const app = signedIn(await appSignInRaw(phone, rA), "app").token;
+      for (const token of [web, app]) {
+        const res = await deleteCustomerAccountRaw(token);
+        expect(res.status, show(res.data)).toBe(200);
+        expect(res.data.success).toBe(true);
+        expect(res.data.confirmationCode).toMatch(/^DEL_[0-9A-F]{32}$/);
+        // The request row exists: the public status page reads it as PENDING.
+        const status = await apiRequestRaw<{
+          data?: { status?: string; confirmationCode?: string };
+        }>(
+          "GET",
+          `/api/social-media/data-deletion/status/${res.data.confirmationCode}`
+        );
+        expect(status.status, show(status.data)).toBe(200);
+        expect(status.data.data?.status, show(status.data)).toBe("PENDING");
+        expect(status.data.data?.confirmationCode).toBe(
+          res.data.confirmationCode
+        );
+      }
+      expect((await deleteCustomerAccountRaw(undefined)).status).toBe(401);
+    });
   });
 
   // ── F12 Rewards ────────────────────────────────────────────────────────────
@@ -974,37 +1040,95 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       }
     });
 
-    test("TC-2170: store credit: either token reads its own balance; no token is 401, and ?customerId= no longer stands in for one", async () => {
+    test("TC-2170: store credit: each token reads its own balance (another customer's ?customerId= changes nothing); no token is 401", async () => {
       for (const token of [p1Web, p1App]) {
         const res = await storeCreditBalanceRaw(token, { restaurantId: rA });
         expect(res.status, show(res.data)).toBe(200);
         expect(res.data.balance).toBe(0);
       }
+      const pmId = pmWebBody.customer!.customerId;
+      // Seeded credit, the legitimate way: an HQ promo card claimed with the
+      // member's phone (promo OTP, the fixed code off production). A promo
+      // card needs a restaurant with a website, and a throwaway restaurant
+      // can only get one through the Domains tab, which registers the host
+      // with Cloudflare and Stripe. So the card goes on the seed restaurant
+      // (it has a website): single use, so the claim spends it.
+      const creditAt = process.env.SEED_RESTAURANT_ID ?? "";
+      if (!creditAt) {
+        test.info().annotations.push({
+          type: "skipped part",
+          description:
+            "SEED_RESTAURANT_ID not set: no restaurant with a website to seed store credit at",
+        });
+      } else {
+        const card = await apiRequestRaw<{ data?: { code?: string } }>(
+          "POST",
+          "/api/promo",
+          { restaurantId: creditAt, amount: STORE_CREDIT, isMultiUse: false },
+          adminToken
+        );
+        expect(card.status, show(card.data)).toBe(201);
+        const promoCode = card.data.data?.code ?? "";
+        expect(promoCode).toBeTruthy();
+        const send = await apiRequestRaw("POST", "/api/promo/otp/send", {
+          phone: pm,
+          firstName: "AUTO",
+          lastName: `Member${runId}`,
+          email: `oneacct-credit-${runId}@restaunax-test.com`,
+          promoCode,
+          restaurantId: creditAt,
+        });
+        expect(send.status, show(send.data)).toBe(200);
+        const claim = await apiRequestRaw("POST", "/api/promo/otp/verify", {
+          phone: pm,
+          otp: CUSTOMER_TEST_OTP,
+          promoCode,
+          restaurantId: creditAt,
+        });
+        expect(claim.status, show(claim.data)).toBe(200);
+
+        const own = await storeCreditBalanceRaw(pmWeb, {
+          restaurantId: creditAt,
+        });
+        expect(own.status, show(own.data)).toBe(200);
+        expect(own.data.balance).toBe(STORE_CREDIT);
+        // P1's tokens naming the member still read P1's own balance (0).
+        for (const token of [p1Web, p1App]) {
+          const named = await storeCreditBalanceRaw(token, {
+            restaurantId: creditAt,
+            customerId: pmId,
+          });
+          expect(named.status, show(named.data)).toBe(200);
+          expect(named.data.balance).toBe(0);
+        }
+      }
       const none = await storeCreditBalanceRaw(undefined, { restaurantId: rA });
       expect(none.status).toBe(401);
       const byQuery = await storeCreditBalanceRaw(undefined, {
         restaurantId: rA,
-        customerId: p1Id,
+        customerId: pmId,
       });
       expect(byQuery.status, show(byQuery.data)).toBe(401);
     });
   });
 
   // ── F13 Gift cards ─────────────────────────────────────────────────────────
-  test("TC-2171: F13 a web-signed-in non-member links a card; my cards lists it on both doors", async () => {
-    const card = await seedFundedGiftCard(adminToken, rA, 25);
-    recordGiftCardForCleanup(card.id);
-    const link = await linkGiftCardRaw(p1Web, card.code);
-    expect(link.status, show(link.data)).toBe(200);
-    for (const token of [p1Web, p1App]) {
-      const mine = await myGiftCardsRaw(token);
-      expect(mine.status, show(mine.data)).toBe(200);
-      const row = (mine.data.data ?? []).find((c) => c.id === card.id);
-      expect(row, show(mine.data)).toBeTruthy();
-      expect(row!.code).toBe(card.code);
-      expect(row!.currentBalance).toBe(25);
-    }
-    expect((await myGiftCardsRaw(undefined)).status).toBe(401);
+  test.describe("F13 gift cards", () => {
+    test("TC-2171: F13 a web-signed-in non-member links a card; my cards lists it on both doors", async () => {
+      const card = await seedFundedGiftCard(adminToken, rA, 25);
+      recordGiftCardForCleanup(card.id);
+      const link = await linkGiftCardRaw(p1Web, card.code);
+      expect(link.status, show(link.data)).toBe(200);
+      for (const token of [p1Web, p1App]) {
+        const mine = await myGiftCardsRaw(token);
+        expect(mine.status, show(mine.data)).toBe(200);
+        const row = (mine.data.data ?? []).find((c) => c.id === card.id);
+        expect(row, show(mine.data)).toBeTruthy();
+        expect(row!.code).toBe(card.code);
+        expect(row!.currentBalance).toBe(25);
+      }
+      expect((await myGiftCardsRaw(undefined)).status).toBe(401);
+    });
   });
 
   // ── F14 One account ────────────────────────────────────────────────────────
@@ -1015,9 +1139,8 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(app.customer?.isNewCustomer).toBe(true);
       const web = signedIn(await webSignInRaw(phone, rA), "web second");
       expect(web.customer?.customerId).toBe(app.customer?.id);
-      // And P1 (web first in beforeAll, then app) is one customer too.
-      const p1Again = signedIn(await webSignInRaw(p1, rA), "P1 web");
-      expect(p1Again.customer?.customerId).toBe(p1Id);
+      // The other order (web first, then app) is P1: TC-2150 checks its web
+      // customerId against the app's (p1Id).
     });
 
     test("TC-2173: an order placed in the app is in the website's history, and a website order is in the app's", async () => {
@@ -1054,8 +1177,23 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
         },
         token
       );
-    const refusalText = (data: { message?: string; error?: string }) =>
-      data.message ?? data.error ?? "";
+    /** 400 ORDER_VALIDATION_FAILED, details {code: modifier_unavailable, menuItemId}. */
+    const expectOptionRefused = (
+      res: { status: number; data: unknown },
+      what: string
+    ) => {
+      const body = (res.data ?? {}) as {
+        errorCode?: string;
+        details?: { code?: string; menuItemId?: string };
+        message?: string;
+        error?: string;
+      };
+      expect(res.status, `${what}: ${show(body)}`).toBe(400);
+      expect(body.errorCode, what).toBe("ORDER_VALIDATION_FAILED");
+      expect(body.details?.code, what).toBe("modifier_unavailable");
+      expect(body.details?.menuItemId, what).toBe(optioned.id);
+      expect(body.message ?? body.error, what).toBe(OPTION_GONE(optioned.name));
+    };
 
     test("TC-2174: an option deleted from the item: /quote and order submit refuse it naming the item", async () => {
       const detail = await getMenuItemApi(ownerA, optioned.id);
@@ -1068,27 +1206,22 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       await applyMenuItemChanges(ownerA, optioned.id, {
         modifierGroups: { deleted: [side.id] },
       });
-      for (const token of [p1App, p1Web]) {
-        const res = await quoteWith(token, friesId);
-        expect(res.status, show(res.data)).toBe(400);
-        expect(refusalText(res.data)).toBe(OPTION_GONE(optioned.name));
-      }
+      for (const token of [p1App, p1Web])
+        expectOptionRefused(await quoteWith(token, friesId), "quote");
       const submit = await placeCustomerOrderRaw(
         p1Web,
         rA,
         orderBody([{ item: { ...optioned, price: BURGER }, mods: [friesId] }])
       );
-      expect(submit.status, show(submit.data)).toBe(400);
-      expect(refusalText(submit.data as Json)).toBe(OPTION_GONE(optioned.name));
+      expectOptionRefused(submit, "submit");
     });
 
     test("TC-2175: an 86'd option is refused the same way; the live option still prices", async () => {
       const live = await quoteWith(p1Web, optioned.okId);
       expect(live.status, show(live.data)).toBe(200);
-      const res = await quoteWith(p1Web, optioned.outId);
-      expect(res.status, show(res.data)).toBe(400);
-      expect(refusalText(res.data)).toBe(OPTION_GONE(optioned.name));
+      expectOptionRefused(await quoteWith(p1Web, optioned.outId), "quote");
       const guest = await quoteOrderRaw(rA, {
+        orderType: "PICKUP",
         orderItems: [
           {
             menuItemId: optioned.id,
@@ -1097,7 +1230,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
           },
         ],
       });
-      expect(guest.status, show(guest.data)).toBe(400);
+      expectOptionRefused(guest, "guest quote");
     });
   });
 });

@@ -8561,6 +8561,7 @@ export function customerOrdersRaw(
     nextCursor?: string | null;
     error?: string;
     message?: string;
+    errorCode?: string;
   }>
 > {
   return apiRequestRaw(
