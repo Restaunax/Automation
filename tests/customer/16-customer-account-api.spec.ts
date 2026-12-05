@@ -35,11 +35,23 @@
  *     an INITIALIZED placeholder) and once at B.
  *
  * OTP: off production every 555 phone gets the fixed code 123456 and no text.
- * QA caps code SENDS at 3 per (phone, restaurant, IP) per 5 minutes and 5 per
- * phone per hour (restaunax-backend src/config/rateLimiter.ts); the local
- * backend skips the limits. So every phone here gets at most 2 sends per
- * restaurant and 3 in all: P1 web + app at A, web at B; every other phone
- * 1 or 2 at A. Reuse a sign-in body instead of signing in again.
+ * QA's limits (restaunax-backend src/config/rateLimiter.ts):
+ *   - per phone: 3 SENDS per (phone, restaurant, IP) per 5 minutes, 5 per
+ *     phone per hour. Every phone here: at most 2 sends per restaurant, 3 in
+ *     all (P1 web + app at A, web at B; every other phone 1 or 2 at A).
+ *   - per IP: 60 per 5 minutes, ONE counter for sends AND verifies, so every
+ *     sign-in costs 2 (a wrong-code attempt too).
+ * The local backend skips both, so only this arithmetic proves it.
+ *
+ * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
+ *   16-customer-account-api   11 sign-ins = 22   (probe reused as TC-2168's joiner)
+ *   17-customer-account-wind   9 sign-ins = 18 on QA (+2 locally with
+ *                              CUSTOMER_TOKEN_SECRET)
+ *   together                  40 of 60: the target ceiling for these two, so
+ *                              E3 (lima) and the other OTP specs
+ *                              (13-member-points, lima 12-rewards-otp, POS
+ *                              combo-food / courier-contact) keep ~20 between
+ *                              them. Both files run with retries: 0.
  *
  * TC-2155 mints a website token the way the backend did before 2026-12
  * (rewardMemberId, no customerId). That needs the backend's customer-token
@@ -94,7 +106,7 @@ import { mintPhase4Tenant } from "../../utils/reservationPhase4Api";
 import { seedRewardMember } from "../../utils/rewardsApi";
 import { atLocal, localDateKey } from "../../utils/dealSchedule";
 import {
-  probeOneCustomerAccount,
+  probeOneCustomerAccountSignIn,
   requireRelease,
 } from "../../utils/releaseGate";
 import {
@@ -136,7 +148,9 @@ const legacyWebToken = (claims: Json): string =>
   legacyWebTokenWith(TOKEN_SECRET, claims);
 
 test.describe("One customer account — app and web sign-in (API) @customer-account", () => {
-  test.describe.configure({ mode: "serial" });
+  // No retry: a serial file's retry reruns beforeAll and its OTP sign-ins,
+  // which would overflow QA's per-IP OTP ceiling (see the header).
+  test.describe.configure({ mode: "serial", retries: 0 });
   test.skip(
     !ADMIN_EMAIL || !ADMIN_PASSWORD,
     "ADMIN_EMAIL / ADMIN_PASSWORD not set (the file mints its own tenants)"
@@ -144,6 +158,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   const runId = generateRunId();
   let released = false;
+  let probe = { released: false, phone: "", token: "" };
   let adminToken = "";
   // Restaurant A (rewards, menu, codes)
   let ownerA = "";
@@ -347,7 +362,9 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
     // Deploy gate: until the backend change is on this stack, every case
     // skips (RELEASED_ON_QA.oneCustomerAccount off) instead of failing.
-    released = await probeOneCustomerAccount(rA, generateSeedPhone());
+    // The probe's sign-in (a fresh non-member at A) is TC-2168's joiner.
+    probe = await probeOneCustomerAccountSignIn(rA, generateSeedPhone());
+    released = probe.released;
     if (!released) return;
 
     const combo = await createPromotionDeal(ownerA, rA, {
@@ -962,8 +979,11 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
   // ── F12 Rewards ────────────────────────────────────────────────────────────
   test.describe("F12 rewards and money", () => {
     test("TC-2168: a non-member joins: the next web sign-in is a member with the welcome points", async () => {
-      const phone = generateSeedPhone();
-      const before = signedIn(await webSignInRaw(phone, rA), "before join");
+      // The gate probe's sign-in: a fresh non-member (saves an OTP sign-in).
+      const phone = probe.phone;
+      const verify = await verifyRewardTokenRaw(probe.token, rA);
+      expect(verify.status, show(verify.data)).toBe(200);
+      const before = verify.data;
       expect(before.isMember).toBe(false);
       const join = await apiRequestRaw(
         "POST",

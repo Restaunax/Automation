@@ -47,11 +47,26 @@
  *     with the seed owner). On a local stack whose seed owner can't sign in, it
  *     is built for a fresh owner instead.
  *
- * OTP: off production every 555 phone gets 123456 and no text. QA caps code
- * SENDS at 3 per (phone, restaurant, IP) per 5 minutes and 5 per phone per
- * hour; the local backend skips the limits. Every phone here gets at most 2
- * sends in all (see `SENDS` below): sessions are seeded from one API sign-in
- * instead of signing in again.
+ * OTP: off production every 555 phone gets 123456 and no text. QA's limits
+ * (restaunax-backend src/config/rateLimiter.ts), skipped by a local backend,
+ * so only this arithmetic proves them:
+ *   - per phone: 3 SENDS per (phone, restaurant, IP) per 5 minutes, 5 per
+ *     phone per hour. No phone here gets more than 2 (table below).
+ *   - per IP: 60 per 5 minutes, ONE counter for sends AND verifies, so every
+ *     sign-in costs 2 (a wrong-code attempt too).
+ * Sessions are seeded from one API sign-in, and tokens are reused across
+ * cases, instead of signing in again. The file runs with retries: 0 (a serial
+ * retry reruns beforeAll and its sign-ins).
+ *
+ * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
+ *   16-customer-account-api   11 sign-ins = 22
+ *   17-customer-account-wind   9 sign-ins = 18 on QA (+2 locally with
+ *                              CUSTOMER_TOKEN_SECRET: pm's API sign-in)
+ *   together                  40 of 60: the target ceiling for these two, so
+ *                              E3 (lima) and the other OTP specs
+ *                              (13-member-points, lima 12-rewards-otp, POS
+ *                              combo-food / courier-contact) keep ~20 between
+ *                              them.
  *
  * TC-2181 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.
@@ -101,7 +116,7 @@ import { mintPhase4Tenant } from "../../utils/reservationPhase4Api";
 import { seedRewardMember } from "../../utils/rewardsApi";
 import { atLocal, localDateKey } from "../../utils/dealSchedule";
 import {
-  probeOneCustomerAccount,
+  probeOneCustomerAccountSignIn,
   requireRelease,
 } from "../../utils/releaseGate";
 import {
@@ -144,6 +159,19 @@ const WELCOME_POINTS = 50;
 const MEMBER_POINTS = 250;
 
 type Json = Record<string, unknown>;
+/** A restaurant's acceptingOrders setting, or null when it can't be read. */
+const acceptingOrdersOf = async (
+  token: string,
+  restaurantId: string
+): Promise<boolean | null> => {
+  const res = await apiRequestRaw<{
+    acceptingOrders?: boolean;
+    settings?: { acceptingOrders?: boolean };
+  }>("GET", `/api/restaurantId/${restaurantId}/settings`, undefined, token);
+  const v = res.data?.settings?.acceptingOrders ?? res.data?.acceptingOrders;
+  return res.ok && typeof v === "boolean" ? v : null;
+};
+
 /** A response body for a failure message: its head and its tail. */
 const show = (data: unknown): string => {
   const text = JSON.stringify(data) ?? "";
@@ -153,19 +181,19 @@ const show = (data: unknown): string => {
 };
 
 /**
- * Code sends per phone (QA: 3 per phone+restaurant+IP per 5 min, 5 per phone
- * per hour). No phone goes above 2.
- *   p1 web @A (session) + app @A (F8/F9 app door)             = 2
- *   pm web @A (member body, TC-2181) + UI @A (TC-2176)         = 2
- *   pn UI @A (TC-2177) + UI @B (TC-2178)                       = 2
- *   pw UI @A, wrong code (TC-2179)                             = 1
- *   pd web @A (TC-2194), pj web @A (TC-2196)                   = 1 each
- *   pf app @A + UI @A (TC-2198)                                = 2
- *   pc web @chain location A (TC-2199)                         = 1
- *   probe phone                                                = 1
+ * Sign-ins (send + verify) per phone on QA. No phone gets more than 2 sends.
+ *   probe   web @A (gate)            -> reused: TC-2196 joins with it      1
+ *   p1      web @A + app @A          -> every P1 case, TC-2199 chain too    2
+ *   pm      UI @A (TC-2176); API @A only with CUSTOMER_TOKEN_SECRET       1(+1)
+ *   pn      UI @A (TC-2177) + UI @B (TC-2178) -> reused: TC-2194 deletes 2
+ *   pw      UI @A, wrong code (TC-2179)                                   1
+ *   pf      app @A + UI @A (TC-2198)                                      2
+ *   total                                                                 9 = 18 hits
  */
 test.describe("One customer account on the website (template-wind) @customer-account", () => {
-  test.describe.configure({ mode: "serial" });
+  // No retry: it would rerun beforeAll's sign-ins into QA's per-IP OTP
+  // ceiling (header).
+  test.describe.configure({ mode: "serial", retries: 0 });
   test.skip(
     !ADMIN_EMAIL || !ADMIN_PASSWORD,
     "ADMIN_EMAIL / ADMIN_PASSWORD not set (the file mints its own tenants)"
@@ -173,6 +201,9 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   const runId = generateRunId();
   let released = false;
+  let probe = { released: false, phone: "", token: "" };
+  /** pn's website token, saved by TC-2177 and deleted by TC-2194. */
+  let pnToken = "";
   let releaseDetail = "";
   let adminToken = "";
   // Restaurant A
@@ -379,9 +410,11 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     // Deploy gate: the backend (a non-member's web sign-in answers isMember)
     // and this wind (it has /account). Until both are there, every case skips
     // (RELEASED_ON_QA.oneCustomerAccount off) instead of failing.
-    const backend = await probeOneCustomerAccount(rA, generateSeedPhone());
+    // The probe's sign-in (a fresh non-member at A) is TC-2196's joiner.
+    probe = await probeOneCustomerAccountSignIn(rA, generateSeedPhone());
+    const backend = probe.released;
     const windAccount = await fetch(windUrl("/account"))
-      .then((r) => r.status !== 404)
+      .then((r) => r.ok)
       .catch(() => false);
     released = backend && windAccount;
     releaseDetail = `backend ${backend ? "has" : "lacks"} it, wind ${
@@ -538,7 +571,10 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       "",
       `AUTO Member ${runId}`
     );
-    pmBody = signedIn(await webSignInRaw(pm, rA), "member web sign-in");
+    // pm's member body is only for TC-2181, which needs the secret: no
+    // sign-in spent on QA, where it skips.
+    if (TOKEN_SECRET)
+      pmBody = signedIn(await webSignInRaw(pm, rA), "member web sign-in");
 
     // ── P1's orders, oldest first ──────────────────────────────────────────
     const at = (token: string, body: Json, confirm = true) =>
@@ -652,7 +688,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       const modal = signInModal(page);
       // Signed out: the closable modal and the inline card.
       await expect(modal.heading()).toBeVisible({ timeout: 20_000 });
-      await page.getByTestId("auth-modal-close").click();
+      await page.getByRole("button", { name: "Close", exact: true }).click();
       await expect(modal.heading()).toBeHidden();
       await expect(accountPage(page).signInCard()).toBeVisible();
       await page.getByRole("button", { name: "Sign in", exact: true }).click();
@@ -675,6 +711,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       await expect(modal.heading()).toBeVisible({ timeout: 20_000 });
       await modal.submit(pn, CUSTOMER_TEST_OTP);
       await modal.expectSignedIn();
+      pnToken = (await windToken(page)) ?? "";
       await expect(accountPage(page).title()).toBeVisible();
       await expect(
         accountPage(page).orders().getByText("You haven't placed an order yet.")
@@ -703,6 +740,18 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       expect(verify.status, show(verify.data)).toBe(200);
       expect(verify.data.hasRewardProgram).toBe(false);
       expect(verify.data.isMember).toBe(false);
+      // What the customer sees: signed in, no member label, nothing to join.
+      await page.getByTestId("nav-account-menu").click();
+      await expect(page.getByText("Signed in", { exact: true })).toBeVisible();
+      await expect(page.getByText(/Rewards Member/)).toHaveCount(0);
+      await page.getByRole("button", { name: "View My Rewards" }).click();
+      await expect(
+        page.getByText("There's no rewards program to join here yet.")
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(page.getByText("Join our rewards")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Join rewards (free)" })
+      ).toHaveCount(0);
     });
 
     test("TC-2179: F1 a wrong code is refused: the modal stays on the code step and nothing is saved", async ({
@@ -711,10 +760,15 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       await open(page, siteA(), "/account");
       const modal = signInModal(page);
       await expect(modal.heading()).toBeVisible({ timeout: 20_000 });
+      const refused = page.waitForResponse((r) =>
+        r.url().endsWith("/login/verify-otp")
+      );
       await modal.submit(generateSeedPhone(), "000000");
-      await expect(page.locator(".text-red-600").first()).toBeVisible({
-        timeout: 15_000,
-      });
+      expect((await refused).status()).toBe(400);
+      // The modal's own alert (Next also renders an empty route announcer).
+      await expect(
+        page.getByRole("alert").filter({ hasText: "Invalid verification code" })
+      ).toBeVisible({ timeout: 15_000 });
       await expect(page.getByPlaceholder("123456")).toBeVisible();
       await expect(page.getByText("Successfully signed in")).toHaveCount(0);
       expect(await windToken(page)).toBeNull();
@@ -815,26 +869,26 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       });
       const row = (api.data.orders ?? []).find((o) => o.id === orders.combo)!;
       expect(row, "combo order in history").toBeTruthy();
+      // Every web order gets a permanent receipt number at creation.
+      expect(row.receiptNumber, "receiptNumber on the order").toBeTruthy();
 
       await open(page, siteA(), `/account/orders/${orders.combo}`, p1Web);
       const view = accountOrderPage(page);
       await expect(view.header()).toBeVisible({ timeout: 20_000 });
       await expect(view.header()).toContainText(`Order #${row.orderNumber}`);
-      if (row.receiptNumber != null && row.receiptNumber !== "")
-        await expect(view.header()).toContainText(
-          `Receipt #${row.receiptNumber}`
-        );
-      const items = page
-        .locator("div")
-        .filter({ has: page.getByRole("heading", { name: "Order Items" }) })
-        .last();
+      await expect(view.header()).toContainText(
+        `Receipt #${row.receiptNumber}`
+      );
+      // A receipt number is never labelled as the Order #.
+      await expect(view.header()).not.toContainText(
+        `Order #${row.receiptNumber}`
+      );
+      const items = page.getByTestId("account-order-items");
       await expect(items).toContainText(comboName);
       await expect(items).toContainText(item.burger.name);
       await expect(items).toContainText(item.soda.name);
-      const summary = page
-        .locator("div")
-        .filter({ has: page.getByRole("heading", { name: "Order Summary" }) })
-        .last();
+      const summary = page.getByTestId("account-order-summary");
+      await expect(summary).toContainText("Subtotal");
       await expect(summary).toContainText("Total");
       await expect(summary).toContainText(`$${PRICE.combo.toFixed(2)}`);
     });
@@ -907,15 +961,25 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.ended}`, p1Web);
+      const refusal = page.waitForResponse((r) =>
+        r.url().includes("/api/promotions/redeem-code")
+      );
       const view = await orderAgainFrom(page, orders.ended);
+      const redeem = await refusal;
+      expect(redeem.status()).toBeGreaterThanOrEqual(400);
+      expect(redeem.status()).toBeLessThan(500);
+      const reason = String(
+        ((await redeem.json()) as { message?: string }).message ?? ""
+      ).trim();
+      expect(reason, "the server's refusal sentence").toBeTruthy();
       const done = view.done();
       await expect(done).toBeVisible({ timeout: 20_000 });
       await expect(done).toContainText("Added to your cart.");
       await expect(done).toContainText(
         `Your code ${code.ended} from this order no longer applies`
       );
-      // The server's own reason sits under the headline.
-      await expect(done.locator("p.text-gray-600")).not.toBeEmpty();
+      // The server's own reason sits under the headline, word for word.
+      await expect(done.getByTestId("order-again-reason")).toHaveText(reason);
       await expect(page).toHaveURL(/\/account\/orders\//);
       const cart = await readWindCart(page);
       expect(cart?.coupon ?? null).toBeNull();
@@ -927,6 +991,17 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     test("TC-2188: F6 a one-time code is never reapplied and nothing is said about it", async ({
       page,
     }) => {
+      // Precondition: the order really carries the one-time code.
+      const api = await customerOrdersRaw(p1Web, {
+        restaurantId: rA,
+        limit: 50,
+      });
+      const row = (api.data.orders ?? []).find((o) => o.id === orders.oneTime);
+      expect(row?.couponCodeId, "one-time code on the order").toBe(
+        oneTimeCodeId
+      );
+      expect(row?.reorderCoupon).toBeNull();
+
       await open(page, siteA(), `/account/orders/${orders.oneTime}`, p1Web);
       await orderAgainFrom(page, orders.oneTime);
       await expect(page).toHaveURL(/\/checkout/, { timeout: 20_000 });
@@ -1106,7 +1181,17 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
       await page.goto(windUrl("/"));
       await pinWind(page, siteA());
+      // A's list really loaded (200, scoped to A) and is empty.
+      const atA = page.waitForResponse(
+        (r) =>
+          r.url().includes("/api/mobile/customer/reservations") &&
+          r.url().includes(`restaurantId=${rA}`)
+      );
       await page.goto(windUrl("/account"));
+      const resA = await atA;
+      expect(resA.status()).toBe(200);
+      const bodyA = (await resA.json()) as { data?: unknown[] };
+      expect(bodyA.data ?? []).toEqual([]);
       await expect(accountPage(page).orderRows().first()).toBeVisible({
         timeout: 20_000,
       });
@@ -1119,9 +1204,9 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     test("TC-2194: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
       page,
     }) => {
-      const pd = generateSeedPhone();
-      const token = signedIn(await webSignInRaw(pd, rA), "delete phone").token;
-      await open(page, siteA(), "/account", token);
+      // pn (TC-2177/2178) is done with: delete that account, no new sign-in.
+      test.skip(!pnToken, "TC-2177 did not leave a signed-in session");
+      await open(page, siteA(), "/account", pnToken);
       const section = accountPage(page).deleteSection();
       await expect(section).toBeVisible({ timeout: 20_000 });
       await section.getByRole("button", { name: "Delete my account" }).click();
@@ -1178,8 +1263,9 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     test("TC-2196: F12 a non-member joins from My Rewards on the loyalty page and sees the welcome points", async ({
       page,
     }) => {
-      const pj = generateSeedPhone();
-      const token = signedIn(await webSignInRaw(pj, rA), "join phone").token;
+      // The gate probe's sign-in: a fresh non-member at A.
+      const token = probe.token;
+      expect(token, "the probe's website token").toBeTruthy();
       await open(page, siteA(), "/loyalty", token);
       await page.getByTestId("nav-account-menu").click({ timeout: 20_000 });
       await expect(page.getByText("Signed in", { exact: true })).toBeVisible();
@@ -1199,12 +1285,10 @@ test.describe("One customer account on the website (template-wind) @customer-acc
         .getByPlaceholder("your@email.com")
         .fill(`windjoin-${runId}@restaunax-test.com`);
       await panel.getByRole("button", { name: "Join", exact: true }).click();
-      await expect(panel.getByText("Current Points")).toBeVisible({
-        timeout: 20_000,
-      });
-      await expect(
-        panel.getByText("Current Points").locator("xpath=../..")
-      ).toContainText(String(WELCOME_POINTS));
+      await expect(panel.getByTestId("rewards-current-points")).toHaveText(
+        String(WELCOME_POINTS),
+        { timeout: 20_000 }
+      );
       const verify = await verifyRewardTokenRaw(token, rA);
       expect(verify.data.isMember).toBe(true);
     });
@@ -1306,6 +1390,15 @@ test.describe("One customer account on the website (template-wind) @customer-acc
         );
         if (!previous && !freshOwner) chainUnpublish.push(loc.id);
       }
+      const wasAccepting = await acceptingOrdersOf(
+        owner!.accessToken,
+        locationB.id
+      );
+      if (wasAccepting === false && !freshOwner)
+        chainRestoreAccepting.push({
+          token: owner!.accessToken,
+          id: locationB.id,
+        });
       await updateRestaurantSettingsApi(owner!.accessToken, locationB.id, {
         acceptingOrders: true,
       });
@@ -1331,23 +1424,20 @@ test.describe("One customer account on the website (template-wind) @customer-acc
           ?.menuItems?.find((i) => i.name === itemName) ??
         (await createMenuItemFull(owner!.accessToken, groupId, itemName, 4));
 
-      const pc = generateSeedPhone();
-      const pcWeb = signedIn(
-        await webSignInRaw(pc, locationA.id),
-        "chain sign-in"
-      ).token;
+      // P1 (no new sign-in): a token is the customer's, not the restaurant's,
+      // and P1 has no other order in this chain.
       const orderAtB = await place(
-        pcWeb,
+        p1Web,
         locationB.id,
         owner!.accessToken,
-        orderBody(pc, [{ item: bagel }])
+        orderBody(p1, [{ item: bagel }])
       );
 
       await open(
         page,
         { chainId: chain!.groupId, locationId: locationA.id },
         "/account",
-        pcWeb
+        p1Web
       );
       const rows = accountPage(page).orderRows();
       await expect(rows).toHaveCount(1, { timeout: 20_000 });
@@ -1377,7 +1467,12 @@ test.describe("One customer account on the website (template-wind) @customer-acc
   // Chain-case leftovers (afterAll below the cases that fill them).
   const chainLeftovers: string[] = [];
   const chainUnpublish: string[] = [];
+  const chainRestoreAccepting: { token: string; id: string }[] = [];
   test.afterAll(async () => {
+    for (const r of chainRestoreAccepting)
+      await updateRestaurantSettingsApi(r.token, r.id, {
+        acceptingOrders: false,
+      }).catch(() => {});
     for (const rid of chainUnpublish)
       await setRestaurantPublishedApi(adminToken, rid, false).catch(() => {});
     if (!adminToken || keepTestData()) return;

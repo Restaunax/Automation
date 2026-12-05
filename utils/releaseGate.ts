@@ -1000,15 +1000,31 @@ export async function probeOneCustomerAccount(
   restaurantId: string,
   phone: string
 ): Promise<boolean> {
+  return (await probeOneCustomerAccountSignIn(restaurantId, phone)).released;
+}
+
+/**
+ * The same probe, keeping its sign-in: when released, `token` is a fresh
+ * non-member's website token at `restaurantId` (one send + one verify spent),
+ * so a spec can reuse it instead of signing another phone in.
+ */
+export async function probeOneCustomerAccountSignIn(
+  restaurantId: string,
+  phone: string
+): Promise<{ released: boolean; phone: string; token: string }> {
   const sent = await apiRequestRaw("POST", "/login/send-otp", {
     phone,
     restaurantId,
   });
-  if (!sent.ok) return false;
+  if (!sent.ok) return { released: false, phone, token: "" };
   const res = await apiRequestRaw<Record<string, unknown>>(
     "POST",
     "/login/verify-otp",
     { phone, otp: "123456", restaurantId }
   );
-  return res.status === 200 && typeof res.data?.isMember === "boolean";
+  const released =
+    res.status === 200 && typeof res.data?.isMember === "boolean";
+  const token =
+    released && typeof res.data?.token === "string" ? res.data.token : "";
+  return { released, phone, token };
 }
