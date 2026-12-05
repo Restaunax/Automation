@@ -126,10 +126,20 @@ test.describe("Journey 5 — the owner takes the week to payroll", () => {
     await expect(dialog).toHaveAccessibleName("Export for payroll");
     return dialog;
   };
+  // The pick is confirmed, not assumed. On 2026-12-05 the nightly clicked
+  // "Gusto" and the list stayed open on the old format, so the Download click
+  // behind it never landed and the test waited 15 s for a file. The list is
+  // opened only when it is closed, and the pick is retried until the field
+  // shows the format.
   const pickFormat = async (format: string) => {
-    const dialog = activeDialog(page());
-    await dialog.getByRole("combobox").first().click();
-    await page().getByRole("option", { name: format, exact: true }).click();
+    const combo = activeDialog(page()).getByRole("combobox").first();
+    const option = page().getByRole("option", { name: format, exact: true });
+    await expect(async () => {
+      if (!(await option.isVisible())) await combo.click({ timeout: 3_000 });
+      await option.click({ timeout: 3_000 });
+      await expect(combo).toContainText(format, { timeout: 2_000 });
+      await expect(option).toBeHidden({ timeout: 2_000 });
+    }).toPass({ timeout: 20_000 });
   };
   const download = async (): Promise<{ file: Download; text: string }> => {
     const dialog = activeDialog(page());
