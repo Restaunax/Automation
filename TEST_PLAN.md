@@ -865,6 +865,71 @@ emails" and "Emails to your customers".
   - The unsubscribe attribution (`sid`) and the "Used the offer" numbers.
   - The owner app (React Native) screens.
 
+## One customer account (RestauNax + satellites `feat/one-customer-account`, 2026-12)
+
+A customer has ONE account (one `Customer` per phone). The ordering app signs
+in at `/login/mobile/*` (`mobile_customer` token), the restaurant websites at
+`/login/*` (`reward_customer`, now for every customer, member or not), and
+every customer endpoint takes either token (restaunax
+`docs/features/CUSTOMER_ACCOUNT.md`). The F-ids are the feature rows of the
+plan's web/app parity matrix.
+
+- **Spec (serial, tag `@customer-account`, `npm run test:customer-account`):**
+  `customer/16-customer-account-api.spec.ts` (TC-2150 → TC-2175, API only,
+  no browser). It mints its own two tenants: restaurant A (a fresh owner's,
+  rewards program, combo deal, a shared code and a one-time printed code) and
+  restaurant B (`mintPhase4Tenant`: reservations, no rewards program, founder
+  of a throwaway chain). Helpers in `utils/apiHelper.ts`: `webSignInRaw`,
+  `verifyRewardTokenRaw`, `appSignInRaw`, `customerOrdersRaw`,
+  `customerProfileRaw`, `customerAddressesRaw`, `customerReservationsRaw`,
+  `deleteCustomerAccountRaw`, `storeCreditBalanceRaw`, `myGiftCardsRaw`,
+  `linkGiftCardRaw`, `placeCustomerOrderRaw`.
+- **Release gate:** `RELEASED_ON_QA.oneCustomerAccount` (+
+  `probeOneCustomerAccount`: a non-member's website sign-in answers 200 with
+  `isMember`). Off until the backend is on QA; the file skips there until
+  then. Green on a local stack 2026-12-05. Flip after a green QA run.
+- **Local run:** `npx playwright test -c playwright.local.config.ts --project=customer tests/customer/16-customer-account-api.spec.ts`
+  with the backend on :9000 (the `customer` project in the local config is
+  for API-only customer specs).
+- **TC-2155 needs `CUSTOMER_TOKEN_SECRET`** (the backend's customer-token
+  secret) to mint a website token in the pre-2026-12 shape (rewardMemberId,
+  no customerId). CI holds no backend secret, so it skips there; the backend's
+  own unit tests cover the same resolver.
+- **Not automated here:** "sign-in after delete is a fresh account" (F11): the
+  deletion worker runs weekly, so the API test stops at the filed request. An
+  automatic promotion's `reorderCoupon: null` (an AUTOMATIC coupon on the
+  tenant would price every other order): unit-covered in the backend's
+  `reorderCoupon.test.ts`. The website/app screens of F2–F13 are E2–E4.
+
+| TC      | F   | Case                                                                                                                    | Layer |
+| ------- | --- | ----------------------------------------------------------------------------------------------------------------------- | ----- |
+| TC-2150 | F1  | Non-member web sign-in: token, `customer.customerId`, `isMember` false, program on the envelope only, `member` null     | API   |
+| TC-2151 | F1  | Member web sign-in: `isMember`, `member` (its customer, points), `program`, earn/redeem permissions                     | API   |
+| TC-2152 | F1  | Restaurant with no rewards program: signed in, `hasRewardProgram` false, `rewardProgram` null                           | API   |
+| TC-2153 | F1  | Wrong code: 400, no token                                                                                               | API   |
+| TC-2154 | F2  | `verify-reward-token` with the saved web token: same customer                                                           | API   |
+| TC-2155 | F2  | Pre-deploy web token (rewardMemberId only): verify, history and profile still resolve                                   | API   |
+| TC-2156 | F2  | No token / tampered token: 401                                                                                          | API   |
+| TC-2157 | F3  | History `?restaurantId=`: only that restaurant, newest first, no INITIALIZED, deleted-item and combo orders listed      | API   |
+| TC-2158 | F3  | History `?chainId=`: only the chain's restaurants; unscoped (app) lists everything                                      | API   |
+| TC-2159 | F3  | `limit` + `nextCursor` page through the same rows as one list; last page `nextCursor` null                              | API   |
+| TC-2160 | F3  | Malformed cursor and limit 0 / 51 / abc / 2.5: 400                                                                      | API   |
+| TC-2161 | F6  | Shared code order: `reorderCoupon {code}` in history and on order detail (owner's tokens only)                          | API   |
+| TC-2162 | F6  | One-time code order (`couponCodeId`): `reorderCoupon` null                                                              | API   |
+| TC-2163 | F6  | No code (plain, combo, deleted item): `reorderCoupon` null                                                              | API   |
+| TC-2164 | F8  | Name/email saved with the web token show on the app door, and back                                                      | API   |
+| TC-2165 | F9  | Addresses: add/edit (web), default/delete (app); one list on both doors; 401 signed out                                 | API   |
+| TC-2166 | F10 | Reservation at B listed for both tokens by `restaurantId` and `chainId`, with `manageUrl`; none at A                    | API   |
+| TC-2167 | F11 | Delete account with the web and the app token: 200 + confirmation code; 401 signed out                                  | API   |
+| TC-2168 | F12 | Non-member joins (enroll); next web sign-in: member, same customer, welcome points                                      | API   |
+| TC-2169 | F12 | Points: a non-member's quote gets `points_exceed_balance` and no discount (member gets it); redeem route 401 for tokens | API   |
+| TC-2170 | F12 | Store credit: both tokens 200; no token 401; `?customerId=` no longer stands in for a token                             | API   |
+| TC-2171 | F13 | Web-signed-in non-member links a gift card; `my-cards` lists it for both tokens; 401 signed out                         | API   |
+| TC-2172 | F14 | Same phone: app first then web → one `customerId` (and web first then app)                                              | API   |
+| TC-2173 | F14 | App-placed order in the web history; web-placed orders in the app history                                               | API   |
+| TC-2174 | F15 | Deleted option: `/quote` (both tokens) and submit 400 `modifier_unavailable` sentence naming the item                   | API   |
+| TC-2175 | F15 | 86'd option: 400 the same way (guest quote too); the live option prices                                                 | API   |
+
 ## Helpers
 
 `utils/`:

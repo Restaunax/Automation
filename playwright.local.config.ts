@@ -66,5 +66,13 @@ export default defineConfig({
       testDir: "./tests/pos",
       use: { ...devices["Desktop Chrome"], baseURL: FRONTEND_URL },
     },
+    {
+      // API-only customer specs that mint their own tenants (e.g.
+      // 16-customer-account-api). Browser storefront specs need a local
+      // template dev server instead (RUNNING_TESTS.md).
+      name: "customer",
+      testDir: "./tests/customer",
+      use: { ...devices["Desktop Chrome"], baseURL: FRONTEND_URL },
+    },
   ],
 });

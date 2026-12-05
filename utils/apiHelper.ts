@@ -8407,3 +8407,335 @@ export async function getReceiptPdfOwnerRaw(
         : null,
   };
 }
+
+// ── One customer account: web + app sign-in doors (RestauNax CUSTOMER_ACCOUNT.md) ──
+//
+// A customer has ONE account (one Customer per phone). The ordering app signs
+// in at /login/mobile/* (token type `mobile_customer`), the restaurant websites
+// at /login/* (`reward_customer`, member or not). Every customer endpoint below
+// accepts either token. OTP: off production every 555 number is a test phone
+// with the fixed code 123456 (generateSeedPhone gives one).
+
+export const CUSTOMER_TEST_OTP = "123456";
+
+/** The web sign-in answer (`/login/verify-otp`), members and non-members alike. */
+export interface WebSignInBody {
+  authenticated?: boolean;
+  token?: string;
+  hasRewardProgram?: boolean;
+  isMember?: boolean;
+  rewardProgram?: { id: string; name?: string } | null;
+  customer?: {
+    customerId: string;
+    phone: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string | null;
+    member: {
+      id: string;
+      customerId: string;
+      currentPointBalance: number;
+      [k: string]: unknown;
+    } | null;
+    program: { id: string; [k: string]: unknown } | null;
+    restaurantPermissions?: {
+      canEarnPoints: boolean;
+      canRedeemPoints: boolean;
+    };
+  };
+  error?: string;
+  message?: string;
+}
+
+/**
+ * The website door: POST /login/send-otp then /login/verify-otp. Scope is the
+ * restaurant (or, with `opts.chainId`, a chain landing page). Returns the
+ * verify answer raw; `opts.otp` sends a different code (a wrong code is
+ * refused). Throws only when send-otp itself fails.
+ */
+export async function webSignInRaw(
+  phone: string,
+  restaurantId: string | null,
+  opts: { otp?: string; chainId?: string } = {}
+): Promise<RawResponse<WebSignInBody>> {
+  const scope = opts.chainId ? { chainId: opts.chainId } : { restaurantId };
+  const sent = await apiRequestRaw("POST", "/login/send-otp", {
+    phone,
+    ...scope,
+  });
+  if (!sent.ok)
+    throw new Error(
+      `POST /login/send-otp → ${sent.status}: ${JSON.stringify(sent.data)}`
+    );
+  return apiRequestRaw<WebSignInBody>("POST", "/login/verify-otp", {
+    phone,
+    otp: opts.otp ?? CUSTOMER_TEST_OTP,
+    ...scope,
+  });
+}
+
+/** POST /login/verify-reward-token — a website re-reading its saved session. */
+export function verifyRewardTokenRaw(
+  token: string,
+  restaurantId: string
+): Promise<RawResponse<WebSignInBody>> {
+  return apiRequestRaw<WebSignInBody>("POST", "/login/verify-reward-token", {
+    token,
+    restaurantId,
+  });
+}
+
+/** The app sign-in answer (`/login/mobile/verify-otp`). */
+export interface AppSignInBody {
+  success?: boolean;
+  authenticated?: boolean;
+  token?: string;
+  customer?: {
+    id: string;
+    phone: string;
+    firstName: string | null;
+    lastName: string | null;
+    email: string | null;
+    isNewCustomer?: boolean;
+    rewards?: { memberId: string; currentPointBalance: number } | undefined;
+  };
+  error?: string;
+  message?: string;
+}
+
+/** The app door: POST /login/mobile/send-otp then /login/mobile/verify-otp. */
+export async function appSignInRaw(
+  phone: string,
+  restaurantId: string,
+  opts: { otp?: string } = {}
+): Promise<RawResponse<AppSignInBody>> {
+  const sent = await apiRequestRaw("POST", "/login/mobile/send-otp", {
+    phone,
+    restaurantId,
+  });
+  if (!sent.ok)
+    throw new Error(
+      `POST /login/mobile/send-otp → ${sent.status}: ${JSON.stringify(sent.data)}`
+    );
+  return apiRequestRaw<AppSignInBody>("POST", "/login/mobile/verify-otp", {
+    phone,
+    otp: opts.otp ?? CUSTOMER_TEST_OTP,
+    restaurantId,
+  });
+}
+
+/** One row of the customer's order history. */
+export interface CustomerHistoryOrder {
+  id: string;
+  restaurantId: string;
+  status: string;
+  createdAt: string;
+  orderNumber?: number | null;
+  receiptNumber?: number | string | null;
+  couponId?: string | null;
+  couponCodeId?: string | null;
+  reorderCoupon: { code: string } | null;
+  foodItemCount?: number;
+  orderItems?: { menuItemId: string; quantity: number }[];
+  orderDeals?: { dealId: string | null; orderDealItems?: unknown[] }[];
+}
+
+/**
+ * GET /api/mobile/customer/orders — the customer's history, newest first.
+ * `scope` takes restaurantId or chainId (websites always scope; the app sends
+ * neither), `limit` 1..50 and the opaque `cursor` from the last `nextCursor`.
+ * Raw strings pass through untouched so refusals can be asserted.
+ */
+export function customerOrdersRaw(
+  token: string | undefined,
+  scope: {
+    restaurantId?: string;
+    chainId?: string;
+    limit?: number | string;
+    cursor?: string;
+  } = {}
+): Promise<
+  RawResponse<{
+    success?: boolean;
+    orders?: CustomerHistoryOrder[];
+    nextCursor?: string | null;
+    error?: string;
+    message?: string;
+  }>
+> {
+  return apiRequestRaw(
+    "GET",
+    `/api/mobile/customer/orders${toQuery(scope)}`,
+    undefined,
+    token
+  );
+}
+
+/** PUT /login/mobile/profile — name / email (either token kind). */
+export function customerProfileRaw(
+  token: string | undefined,
+  body: {
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+    restaurantId?: string;
+  }
+): Promise<
+  RawResponse<{
+    success?: boolean;
+    customer?: {
+      id: string;
+      firstName: string | null;
+      lastName: string | null;
+      email: string | null;
+      phone: string | null;
+    };
+    error?: string;
+    message?: string;
+  }>
+> {
+  return apiRequestRaw("PUT", "/login/mobile/profile", body, token);
+}
+
+export interface CustomerAddress {
+  id: string;
+  label?: string | null;
+  street: string;
+  city: string;
+  state: string;
+  zipCode: string;
+  isDefault: boolean;
+}
+
+/**
+ * /api/mobile/customer/addresses — the saved address book, scoped to the
+ * restaurant (or its chain) named by `restaurantId`. Default op is the list;
+ * `method` + `addressId` reach create (POST), edit (PUT), delete (DELETE) and
+ * `setDefault` (POST …/:id/default).
+ */
+export function customerAddressesRaw(
+  token: string | undefined,
+  op: {
+    restaurantId?: string;
+    method?: "GET" | "POST" | "PUT" | "DELETE";
+    addressId?: string;
+    setDefault?: boolean;
+    body?: Record<string, unknown>;
+  } = {}
+): Promise<
+  RawResponse<{
+    success?: boolean;
+    addresses?: CustomerAddress[];
+    address?: CustomerAddress;
+    error?: string;
+    message?: string;
+  }>
+> {
+  const method = op.setDefault ? "POST" : (op.method ?? "GET");
+  const path =
+    "/api/mobile/customer/addresses" +
+    (op.addressId ? `/${op.addressId}` : "") +
+    (op.setDefault ? "/default" : "") +
+    toQuery({ restaurantId: op.restaurantId });
+  const body =
+    method === "GET" || method === "DELETE"
+      ? undefined
+      : { ...(op.body ?? {}), restaurantId: op.restaurantId };
+  return apiRequestRaw(method, path, body, token);
+}
+
+/** GET /api/mobile/customer/reservations — `?restaurantId=` or `?chainId=` scopes it. */
+export function customerReservationsRaw(
+  token: string | undefined,
+  scope: { restaurantId?: string; chainId?: string } = {}
+): Promise<
+  RawResponse<{
+    success?: boolean;
+    data?: { id: string; manageUrl: string; status: string }[];
+    error?: string;
+  }>
+> {
+  return apiRequestRaw(
+    "GET",
+    `/api/mobile/customer/reservations${toQuery(scope)}`,
+    undefined,
+    token
+  );
+}
+
+/** DELETE /api/mobile/customer/account — files the deletion request (worker runs later). */
+export function deleteCustomerAccountRaw(token: string | undefined): Promise<
+  RawResponse<{
+    success?: boolean;
+    confirmationCode?: string;
+    message?: string;
+    error?: string;
+  }>
+> {
+  return apiRequestRaw(
+    "DELETE",
+    "/api/mobile/customer/account",
+    undefined,
+    token
+  );
+}
+
+/** GET /api/store-credit/balance?restaurantId= — the token's customer only. */
+export function storeCreditBalanceRaw(
+  token: string | undefined,
+  query: { restaurantId: string; customerId?: string }
+): Promise<
+  RawResponse<{ success?: boolean; balance?: number; error?: string }>
+> {
+  return apiRequestRaw(
+    "GET",
+    `/api/store-credit/balance${toQuery(query)}`,
+    undefined,
+    token
+  );
+}
+
+/** GET /api/gift-cards/my-cards — the signed-in customer's cards. */
+export function myGiftCardsRaw(token: string | undefined): Promise<
+  RawResponse<{
+    success?: boolean;
+    data?: { id: string; code?: string | null; currentBalance: number }[];
+    error?: string;
+  }>
+> {
+  return apiRequestRaw("GET", "/api/gift-cards/my-cards", undefined, token);
+}
+
+/** POST /api/gift-cards/link {code} — attach a card the customer holds. */
+export function linkGiftCardRaw(
+  token: string | undefined,
+  code: string
+): Promise<RawResponse<{ success?: boolean; error?: string }>> {
+  return apiRequestRaw("POST", "/api/gift-cards/link", { code }, token);
+}
+
+/**
+ * POST /api/order/new/restaurantId/:id as a SIGNED-IN customer (the token
+ * decides whose history the order lands in). Raw: refusals are assertions.
+ * A success leaves an INITIALIZED placeholder — bump it with updateOrderStatus.
+ */
+export function placeCustomerOrderRaw(
+  token: string | undefined,
+  restaurantId: string,
+  body: Record<string, unknown>
+): Promise<
+  RawResponse<
+    {
+      order?: { id: string; status?: string };
+      id?: string;
+      status?: string;
+    } & ApiErrorBody
+  >
+> {
+  return apiRequestRaw(
+    "POST",
+    `/api/order/new/restaurantId/${restaurantId}`,
+    body,
+    token
+  );
+}
