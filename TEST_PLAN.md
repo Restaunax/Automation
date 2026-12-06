@@ -662,7 +662,7 @@ the team and affiliates (`docs/features/HQ_NOTICES.md` in the restaunax repo).
 | TC-1987 | Test send: only the sender, `[TEST]` subject, no unsubscribe link/header, notice stays DRAFT with 0 recipient rows, owner gets nothing                                  | API + Mailpit           |
 | TC-1988 | Schedule ~2 min ahead (tenant local time) then cancel: CANCELLED, second cancel 409, nothing arrives past the minute, 0 recipients                                      | API + Mailpit           |
 | TC-1989 | Restaurant list → Send a notice: composer with Choose restaurants, the restaurant chosen, Only live off, count = API; unpublished restaurant has no Send a notice       | Browser + API           |
-| TC-1990 | Builder money offer for everyone with a cap and a last day: card appears in the owner's Promo cards list ACTIVE with those values; public scan accepts it               | API                     |
+| TC-1990 | Builder money offer for everyone with a last day: listed ACTIVE, limit = quantity ordered (gated `promoCardLimitIsQuantity`, else the limit sent); scan accepted        | API                     |
 | TC-1991 | Offer with no audience or last day → first order only, no end date; a last day that is not a real date is refused 400 with resolved text                                | API                     |
 | TC-1992 | Another restaurant's owner: own list lacks the card, the first restaurant's list and Turn off answer 404, card stays ACTIVE                                             | API                     |
 | TC-1993 | Turn off: OFF, repeat is harmless, public scan no longer accepts the code; removed HQ Promo Cards endpoints answer 404 (gated on `promoCardsShopOnly`)                  | API                     |

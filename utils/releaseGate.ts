@@ -278,11 +278,18 @@ export const RELEASED_ON_QA = {
    *  (`/restaurant/:id/promo-card/cards`) and Turn off, and the HQ Promo
    *  Cards endpoints are gone. Flip once it is on QA and green there. */
   promoCardsShopOnly: true,
+  /** RestauNax feat/promo-card-limit-follows-quantity: the builder has no
+   *  limit box; as many customers can claim a card as cards are ordered, and
+   *  a `maxRedemptions` sent by an older page is ignored. Until it is on QA
+   *  the card keeps the limit the request sent. Flip once green there. */
+  promoCardLimitIsQuantity: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  promoCardLimitIsQuantity:
+    "A promo card's limit follows the quantity ordered (RestauNax feat/promo-card-limit-follows-quantity) is not on this environment yet",
   promoCardsShopOnly:
     "Promo cards in the supply shop only (RestauNax feat/promo-cards-supply-shop-only) are not on this environment yet — /restaurant/:id/promo-card/cards does not answer",
   training:
