@@ -20,7 +20,8 @@
  * `--grep @affiliate-lifecycle`,
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
  * `--grep @owner-gift-cards`, `--grep @send-receipt`,
- * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`.
+ * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
+ * `--grep @customer-account`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -273,6 +274,13 @@ export const RELEASED_ON_QA = {
    *  "Receipt #", the pickup address and the card. On QA since 2026-11-30
    *  (RestauNax #1213, wind #168, lima #146; TC-26 and TC-L40 green there). */
   orderConfirmationDetails: true,
+  /** RestauNax feat/one-customer-account (backend): one customer account
+   *  through the app and the websites — web sign-in for every customer
+   *  (isMember / hasRewardProgram), scoped + paged history with
+   *  reorderCoupon, either token on every customer endpoint, and the
+   *  modifier_unavailable pricing refusal. Flip after
+   *  customer/16-customer-account-api.spec.ts is green on QA. */
+  oneCustomerAccount: false,
   /** RestauNax feat/promo-cards-supply-shop-only: promo cards are made only
    *  in the supply shop, the owner's Promo cards list
    *  (`/restaurant/:id/promo-card/cards`) and Turn off, and the HQ Promo
@@ -375,6 +383,8 @@ const REASON: Record<ReleasePart, string> = {
     "The kiosk receipt email (RestauNax feat/confirmation-and-receipts) is not on this environment yet: the kiosk's email has no Download PDF link",
   orderConfirmationDetails:
     "The order confirmation details (fix/order-confirmation-details on template-wind/template-lima + RestauNax feat/confirmation-and-receipts) are not on this environment yet: the confirmation page shows no Receipt #",
+  oneCustomerAccount:
+    "One customer account (RestauNax feat/one-customer-account) is not on this environment yet: a non-member's website sign-in is refused or carries no isMember",
   howToLinks:
     "The portal's Watch how links (RestauNax fix/reservations-howto-pass) are not on this dashboard yet — locales/en/common.json has no help.watchHow",
 };
@@ -992,6 +1002,45 @@ export async function probeHowToLinks(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Is one customer account deployed on the backend? A website sign-in for a
+ * phone that is no rewards member answers 200 with `isMember` only with the
+ * change (before it: 403 for a non-member). Sends one code to a fresh 555
+ * test phone (no text off production).
+ */
+export async function probeOneCustomerAccount(
+  restaurantId: string,
+  phone: string
+): Promise<boolean> {
+  return (await probeOneCustomerAccountSignIn(restaurantId, phone)).released;
+}
+
+/**
+ * The same probe, keeping its sign-in: when released, `token` is a fresh
+ * non-member's website token at `restaurantId` (one send + one verify spent),
+ * so a spec can reuse it instead of signing another phone in.
+ */
+export async function probeOneCustomerAccountSignIn(
+  restaurantId: string,
+  phone: string
+): Promise<{ released: boolean; phone: string; token: string }> {
+  const sent = await apiRequestRaw("POST", "/login/send-otp", {
+    phone,
+    restaurantId,
+  });
+  if (!sent.ok) return { released: false, phone, token: "" };
+  const res = await apiRequestRaw<Record<string, unknown>>(
+    "POST",
+    "/login/verify-otp",
+    { phone, otp: "123456", restaurantId }
+  );
+  const released =
+    res.status === 200 && typeof res.data?.isMember === "boolean";
+  const token =
+    released && typeof res.data?.token === "string" ? res.data.token : "";
+  return { released, phone, token };
 }
 
 /**

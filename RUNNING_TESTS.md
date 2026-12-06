@@ -153,6 +153,35 @@ TEMPLATE_WIND_URL=http://localhost:3411 LIMA_ORDERING_URL=http://localhost:5411 
 
 Set `E2E_SHOT_DIR` to keep screenshots.
 
+**Website account** (`tests/customer/17-customer-account-wind.spec.ts`) pins
+wind per page through its own `/api/config`, so the dev server needs NO
+restaurant id, only the API URL (in wind's git-ignored `.env.local`):
+
+```bash
+# template-wind:  NEXT_PUBLIC_API_URL=http://localhost:9000 npx next dev -p 3411
+npx playwright test -c playwright.local.config.ts --project=customer \
+  tests/customer/17-customer-account-wind.spec.ts
+```
+
+The local config always points `TEMPLATE_WIND_URL` at a local wind (default
+`http://localhost:3411`).
+
+**Ordering-site account** (`tests/customer-lima/16-customer-account-lima.spec.ts`)
+mints an ordering slug per restaurant and addresses lima by path slug, which
+only lima's own server does (a bare `vite` dev server has no slug routing). So
+build lima and run its server, with the API URL in lima's git-ignored
+`.env.local` (`VITE_REACT_APP_BACKEND_URL=http://localhost:9000`, plus the
+public Stripe `pk_test_…`):
+
+```bash
+# template-lima:  npm run build && PORT=3412 BACKEND_URL=http://localhost:9000 ORDERING_HOST=localhost node server.js
+npx playwright test -c playwright.local.config.ts --project=customer-lima \
+  tests/customer-lima/16-customer-account-lima.spec.ts
+```
+
+The local config always points `LIMA_ORDERING_URL` at a local lima (default
+`http://localhost:3412`).
+
 ## 4. See the report
 
 Two human-readable reports are generated on **every** run:
