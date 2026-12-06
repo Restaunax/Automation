@@ -42,6 +42,7 @@ import {
 } from "../../../utils/printBuildersApi";
 import {
   probePromoCardsShopOnly,
+  RELEASED_ON_QA,
   requireRelease,
 } from "../../../utils/releaseGate";
 import { generateRunId } from "../../../utils/testData";
@@ -52,6 +53,9 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const PROMO_SLUG = "promo-card";
 const AMOUNT = 7;
 const CAP = 40;
+const QUANTITY = 250;
+/** Once the limit follows the quantity, the limit a request sends is ignored. */
+const LIMIT_IS_QUANTITY = RELEASED_ON_QA.promoCardLimitIsQuantity;
 /** Far enough out that the card never ends during a run. */
 const END_DATE = "2031-06-30";
 
@@ -174,7 +178,7 @@ test.describe("Owner — Promo cards list API @promo-cards", () => {
     );
     const added = await addPromoCardToCartRaw(door, restaurantId, {
       variantId: variantId!,
-      quantity: 250,
+      quantity: QUANTITY,
       design: "clean",
       codes: "ORDER",
       offer: {
@@ -193,7 +197,8 @@ test.describe("Owner — Promo cards list API @promo-cards", () => {
     card = listed.data.data.cards[0]!;
     expect(card.state).toBe("ACTIVE");
     expect(card.amount).toBe(AMOUNT);
-    expect(card.maxRedemptions).toBe(CAP);
+    // One claim per printed card; before that release, the limit sent.
+    expect(card.maxRedemptions).toBe(LIMIT_IS_QUANTITY ? QUANTITY : CAP);
     expect(card.newCustomersOnly).toBe(false);
     expect(card.claimedCount).toBe(0);
     expect(card.chainWide).toBe(false);
@@ -228,7 +233,7 @@ test.describe("Owner — Promo cards list API @promo-cards", () => {
 
     const refused = await addPromoCardToCartRaw(door, restaurantId, {
       variantId,
-      quantity: 250,
+      quantity: QUANTITY,
       offer: {
         kind: "PROMO_CARD",
         amount: 5,
@@ -242,7 +247,7 @@ test.describe("Owner — Promo cards list API @promo-cards", () => {
 
     const legacy = await addPromoCardToCartRaw(door, restaurantId, {
       variantId,
-      quantity: 250,
+      quantity: QUANTITY,
       offer: { kind: "PROMO_CARD", amount: 5, maxRedemptions: null },
     });
     expect(legacy.status, JSON.stringify(legacy.data)).toBe(200);
@@ -253,7 +258,7 @@ test.describe("Owner — Promo cards list API @promo-cards", () => {
     expect(made.amount).toBe(5);
     expect(made.newCustomersOnly).toBe(true);
     expect(made.endsAt).toBeNull();
-    expect(made.maxRedemptions).toBeNull();
+    expect(made.maxRedemptions).toBe(LIMIT_IS_QUANTITY ? QUANTITY : null);
     expect(made.state).toBe("ACTIVE");
   });
 
