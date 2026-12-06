@@ -273,11 +273,18 @@ export const RELEASED_ON_QA = {
    *  "Receipt #", the pickup address and the card. On QA since 2026-11-30
    *  (RestauNax #1213, wind #168, lima #146; TC-26 and TC-L40 green there). */
   orderConfirmationDetails: true,
+  /** RestauNax feat/promo-cards-supply-shop-only: promo cards are made only
+   *  in the supply shop, the owner's Promo cards list
+   *  (`/restaurant/:id/promo-card/cards`) and Turn off, and the HQ Promo
+   *  Cards endpoints are gone. Flip once it is on QA and green there. */
+  promoCardsShopOnly: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  promoCardsShopOnly:
+    "Promo cards in the supply shop only (RestauNax feat/promo-cards-supply-shop-only) are not on this environment yet — /restaurant/:id/promo-card/cards does not answer",
   training:
     "Training Academy (RestauNax feat/training-academy) is not on this environment yet — /api/training answers 404",
   bugBatch: "RestauNax PR #1036 (app bug batch) is not on this environment yet",
@@ -978,4 +985,22 @@ export async function probeHowToLinks(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Is the owner's promo card list deployed? `GET /restaurant/:id/promo-card/
+ * cards` is a new route (404 before the change); the owner gets `{ cards }`.
+ * Read-only.
+ */
+export async function probePromoCardsShopOnly(
+  accessToken: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ data?: { cards?: unknown } }>(
+    "GET",
+    `/restaurant/${restaurantId}/promo-card/cards`,
+    undefined,
+    accessToken
+  );
+  return res.status === 200 && Array.isArray(res.data?.data?.cards);
 }
