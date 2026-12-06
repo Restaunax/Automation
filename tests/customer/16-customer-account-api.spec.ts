@@ -81,6 +81,7 @@ import {
   createMenuItemFull,
   createRewardProgramRaw,
   createSecondOwner,
+  deleteFeatureOverrideAdminRaw,
   customerAddressesRaw,
   customerOrdersRaw,
   customerProfileRaw,
@@ -90,6 +91,7 @@ import {
   deleteTestMenuItem,
   deleteTestRestaurant,
   getMenuItemApi,
+  getSupplyCatalogOwnerRaw,
   getOrderByIdRaw,
   keepTestData,
   legacyWebToken as legacyWebTokenWith,
@@ -98,6 +100,7 @@ import {
   placeCustomerOrderRaw,
   quoteOrderRaw,
   seedFundedGiftCard,
+  setFeatureOverrideAdminRaw,
   setOpenAllDayHours,
   setRestaurantPublishedApi,
   storeCreditBalanceRaw,
@@ -109,7 +112,16 @@ import {
   type CustomerHistoryOrder,
   type WebSignInBody,
 } from "../../utils/apiHelper";
+import {
+  addPromoCardToCartRaw,
+  listPromoCardsRaw,
+  turnOffPromoCardRaw,
+} from "../../utils/printBuildersApi";
 import { createCouponPromotion } from "../../utils/promotionsApi";
+import {
+  deleteSupplyCartItemRaw,
+  getSupplyCartRaw,
+} from "../../utils/supplyShopCartApi";
 import { createPromotionDeal, slotId } from "../../utils/promotionFixtures";
 import { mintPhase4Tenant } from "../../utils/reservationPhase4Api";
 import { seedRewardMember } from "../../utils/rewardsApi";
@@ -134,6 +146,100 @@ const COMBO_PRICE = 11;
 const WELCOME_POINTS = 50;
 const MEMBER_POINTS = 250;
 const STORE_CREDIT = 7;
+
+/**
+ * A STORE_CREDIT promo card at `restaurantId`, made the only way cards are
+ * made: the supply shop's promo card builder (Add to cart creates the code;
+ * nothing is checked out or charged). Grants SUPPLY_SHOP for the run only if
+ * the restaurant lacks it. `cleanup` turns the card off, removes its cart
+ * line and drops a grant this made.
+ */
+async function mintSeedPromoCard(
+  adminToken: string,
+  restaurantId: string
+): Promise<{ code: string; cleanup: () => Promise<void> }> {
+  const owner = (
+    await apiLogin(
+      process.env.OWNER_EMAIL ?? "",
+      process.env.OWNER_PASSWORD ?? ""
+    )
+  ).accessToken;
+  let granted = false;
+  let catalog = await getSupplyCatalogOwnerRaw(owner, restaurantId);
+  if (catalog.status !== 200) {
+    const grant = await setFeatureOverrideAdminRaw(
+      adminToken,
+      restaurantId,
+      "SUPPLY_SHOP",
+      true,
+      "Automation: one customer account store-credit case (removed after)"
+    );
+    expect(grant.ok, show(grant.data)).toBe(true);
+    granted = true;
+    catalog = await getSupplyCatalogOwnerRaw(owner, restaurantId);
+  }
+  expect(catalog.status, show(catalog.data)).toBe(200);
+  const promo = (
+    catalog.data.data as unknown as {
+      slug: string;
+      availability?: "ORDER" | "QUOTE";
+      variants: { id: string }[];
+    }[]
+  ).find((p) => p.slug === "promo-card");
+  const variantId = promo?.variants[0]?.id ?? "";
+  expect(variantId, "the promo card is in the supply catalog").toBeTruthy();
+
+  const linesBefore = new Set(
+    ((await getSupplyCartRaw(owner, restaurantId)).data?.data?.lines ?? []).map(
+      (l) => l.id
+    )
+  );
+  const cardsBefore = new Set(
+    (
+      (await listPromoCardsRaw(owner, restaurantId)).data?.data?.cards ?? []
+    ).map((c) => c.id)
+  );
+  // Launched → the owner's own door; not launched yet → HQ's.
+  const door = promo!.availability === "ORDER" ? owner : adminToken;
+  const added = await addPromoCardToCartRaw(door, restaurantId, {
+    variantId,
+    quantity: 250,
+    design: "clean",
+    codes: "ORDER",
+    offer: {
+      kind: "PROMO_CARD",
+      amount: STORE_CREDIT,
+      maxRedemptions: 1,
+      newCustomersOnly: false,
+      endDate: null,
+    },
+  });
+  expect(added.status, show(added.data)).toBe(200);
+  const listed = await listPromoCardsRaw(owner, restaurantId);
+  const made = (listed.data?.data?.cards ?? []).find(
+    (c) => !cardsBefore.has(c.id)
+  );
+  expect(made, show(listed.data)).toBeTruthy();
+
+  const cleanup = async (): Promise<void> => {
+    await turnOffPromoCardRaw(owner, restaurantId, made!.id).catch(() => {});
+    const lines =
+      (await getSupplyCartRaw(owner, restaurantId).catch(() => null))?.data
+        ?.data?.lines ?? [];
+    for (const line of lines)
+      if (!linesBefore.has(line.id))
+        await deleteSupplyCartItemRaw(owner, restaurantId, line.id).catch(
+          () => {}
+        );
+    if (granted)
+      await deleteFeatureOverrideAdminRaw(
+        adminToken,
+        restaurantId,
+        "SUPPLY_SHOP"
+      ).catch(() => {});
+  };
+  return { code: made!.code, cleanup };
+}
 
 // The backend's sentence (restaunax-backend src/locales/en/api.json).
 // The machine-readable refusal (RestauNax task A7: details.code on every
@@ -1064,12 +1170,13 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
         expect(res.data.balance).toBe(0);
       }
       const pmId = pmWebBody.customer!.customerId;
-      // Seeded credit, the legitimate way: an HQ promo card claimed with the
-      // member's phone (promo OTP, the fixed code off production). A promo
+      // Seeded credit, the legitimate way: a promo card (made in the supply
+      // shop, the only place cards are made) claimed with the member's phone
+      // (promo OTP, the fixed code off production). A promo
       // card needs a restaurant with a website, and a throwaway restaurant
       // can only get one through the Domains tab, which registers the host
       // with Cloudflare and Stripe. So the card goes on the seed restaurant
-      // (it has a website): single use, so the claim spends it.
+      // (it has a website); the card is turned off and its cart line removed after.
       const creditAt = process.env.SEED_RESTAURANT_ID ?? "";
       if (!creditAt) {
         test.info().annotations.push({
@@ -1078,45 +1185,43 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
             "SEED_RESTAURANT_ID not set: no restaurant with a website to seed store credit at",
         });
       } else {
-        const card = await apiRequestRaw<{ data?: { code?: string } }>(
-          "POST",
-          "/api/promo",
-          { restaurantId: creditAt, amount: STORE_CREDIT, isMultiUse: false },
-          adminToken
-        );
-        expect(card.status, show(card.data)).toBe(201);
-        const promoCode = card.data.data?.code ?? "";
+        const card = await mintSeedPromoCard(adminToken, creditAt);
+        const promoCode = card.code;
         expect(promoCode).toBeTruthy();
-        const send = await apiRequestRaw("POST", "/api/promo/otp/send", {
-          phone: pm,
-          firstName: "AUTO",
-          lastName: `Member${runId}`,
-          email: `oneacct-credit-${runId}@restaunax-test.com`,
-          promoCode,
-          restaurantId: creditAt,
-        });
-        expect(send.status, show(send.data)).toBe(200);
-        const claim = await apiRequestRaw("POST", "/api/promo/otp/verify", {
-          phone: pm,
-          otp: CUSTOMER_TEST_OTP,
-          promoCode,
-          restaurantId: creditAt,
-        });
-        expect(claim.status, show(claim.data)).toBe(200);
-
-        const own = await storeCreditBalanceRaw(pmWeb, {
-          restaurantId: creditAt,
-        });
-        expect(own.status, show(own.data)).toBe(200);
-        expect(own.data.balance).toBe(STORE_CREDIT);
-        // P1's tokens naming the member still read P1's own balance (0).
-        for (const token of [p1Web, p1App]) {
-          const named = await storeCreditBalanceRaw(token, {
+        try {
+          const send = await apiRequestRaw("POST", "/api/promo/otp/send", {
+            phone: pm,
+            firstName: "AUTO",
+            lastName: `Member${runId}`,
+            email: `oneacct-credit-${runId}@restaunax-test.com`,
+            promoCode,
             restaurantId: creditAt,
-            customerId: pmId,
           });
-          expect(named.status, show(named.data)).toBe(200);
-          expect(named.data.balance).toBe(0);
+          expect(send.status, show(send.data)).toBe(200);
+          const claim = await apiRequestRaw("POST", "/api/promo/otp/verify", {
+            phone: pm,
+            otp: CUSTOMER_TEST_OTP,
+            promoCode,
+            restaurantId: creditAt,
+          });
+          expect(claim.status, show(claim.data)).toBe(200);
+
+          const own = await storeCreditBalanceRaw(pmWeb, {
+            restaurantId: creditAt,
+          });
+          expect(own.status, show(own.data)).toBe(200);
+          expect(own.data.balance).toBe(STORE_CREDIT);
+          // P1's tokens naming the member still read P1's own balance (0).
+          for (const token of [p1Web, p1App]) {
+            const named = await storeCreditBalanceRaw(token, {
+              restaurantId: creditAt,
+              customerId: pmId,
+            });
+            expect(named.status, show(named.data)).toBe(200);
+            expect(named.data.balance).toBe(0);
+          }
+        } finally {
+          await card.cleanup();
         }
       }
       const none = await storeCreditBalanceRaw(undefined, { restaurantId: rA });

@@ -278,9 +278,11 @@ export const RELEASED_ON_QA = {
    *  through the app and the websites — web sign-in for every customer
    *  (isMember / hasRewardProgram), scoped + paged history with
    *  reorderCoupon, either token on every customer endpoint, and the
-   *  modifier_unavailable pricing refusal. Flip after
-   *  customer/16-customer-account-api.spec.ts is green on QA. */
-  oneCustomerAccount: false,
+   *  modifier_unavailable pricing refusal. On QA since 2026-12-06
+   *  (RestauNax #1242, app #83, wind #170, lima #148; customer/16 API 25/26,
+   *  customer/17 wind 23/24, customer-lima/16 + 12-rewards-otp 28/29 green
+   *  there, the skips need CUSTOMER_TOKEN_SECRET). */
+  oneCustomerAccount: true,
   /** RestauNax feat/promo-cards-supply-shop-only: promo cards are made only
    *  in the supply shop, the owner's Promo cards list
    *  (`/restaurant/:id/promo-card/cards`) and Turn off, and the HQ Promo

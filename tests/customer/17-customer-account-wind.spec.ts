@@ -1212,7 +1212,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     test("TC-2294: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
       page,
     }) => {
-      // pn (TC-2277/2178) is done with: delete that account, no new sign-in.
+      // pn (TC-2277/2278) is done with: delete that account, no new sign-in.
       test.skip(!pnToken, "TC-2277 did not leave a signed-in session");
       await open(page, siteA(), "/account", pnToken);
       const section = accountPage(page).deleteSection();

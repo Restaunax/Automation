@@ -1560,7 +1560,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
     test("TC-2323: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
       page,
     }) => {
-      // pn (TC-2301/2204/2222) is done with: delete that account, no new
+      // pn (TC-2301/2304/2322) is done with: delete that account, no new
       // sign-in.
       test.skip(!pnToken, "TC-2301 did not leave a signed-in session");
       await open(page, slugA, "/account", { rid: rA, token: pnToken });
