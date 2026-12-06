@@ -386,9 +386,9 @@ in 1.21 is not counted).
 | Menu TV                           |          0 |            0 |        0 |      3 |
 | Voice                             |          0 |            0 |        0 |      2 |
 | HQ / admin                        |          6 |            0 |        2 |      3 |
-| Customer ordering web             |          8 |            0 |        0 |      2 |
+| Customer ordering web             |          9 |            0 |        0 |      2 |
 | Table QR                          |          2 |            0 |        0 |      1 |
-| **Total (195 features)**          |     **67** |        **9** |   **64** | **55** |
+| **Total (196 features)**          |     **68** |        **9** |   **64** | **55** |
 
 Note: the "HQ / admin → none" count of 3 treats the long row of 20 HQ panels as
 one feature; panel by panel, about 20 HQ screens have no spec.
