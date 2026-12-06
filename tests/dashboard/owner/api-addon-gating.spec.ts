@@ -795,10 +795,13 @@ test.describe("Paid add-ons outside the back office gate their routes (API)", ()
   });
 
   test("TC-1180: Menu TVs without the add-on — claim, the TV list and layouts are refused; pairing a TV stays free", async () => {
-    const initiate = await owner("POST", "/api/menu-tv/pair/initiate", {
-      restaurantId,
-      name: `Auto TV ${runId}`,
-    });
+    // The TV starts pairing by itself: signed out, with no restaurant yet
+    // (RestauNax #1234). The owner's claim is what names the restaurant.
+    const initiate = await apiRequestRaw<Envelope>(
+      "POST",
+      "/api/menu-tv/pair/initiate",
+      { name: `Auto TV ${runId}` }
+    );
     expect(initiate.status, JSON.stringify(initiate.data)).toBe(201);
     tvToken = String(initiate.data.data?.token ?? "");
     tvId = String(initiate.data.data?.deviceId ?? "");
@@ -806,9 +809,19 @@ test.describe("Paid add-ons outside the back office gate their routes (API)", ()
 
     expectNotEntitled(
       "claim",
-      await owner("POST", "/api/menu-tv/pair/claim", { code, name: "Bar TV" }),
+      await owner("POST", "/api/menu-tv/pair/claim", {
+        code,
+        restaurantId,
+        name: "Bar TV",
+      }),
       "MENU_TVS"
     );
+    // A claim that names no restaurant binds the TV to nothing.
+    const nowhere = await owner("POST", "/api/menu-tv/pair/claim", {
+      code,
+      name: "Bar TV",
+    });
+    expect(nowhere.status, JSON.stringify(nowhere.data)).toBe(400);
     expectNotEntitled(
       "list",
       await owner("GET", `/api/menu-tv/restaurants/${restaurantId}/devices`),
@@ -831,6 +844,7 @@ test.describe("Paid add-ons outside the back office gate their routes (API)", ()
     const code = String(pending.data.data?.pairingCode ?? "");
     const claim = await owner("POST", "/api/menu-tv/pair/claim", {
       code,
+      restaurantId,
       name: "Bar TV",
     });
     expect(claim.status, JSON.stringify(claim.data)).toBe(200);
