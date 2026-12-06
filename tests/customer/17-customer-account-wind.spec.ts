@@ -67,9 +67,14 @@
  *   customer-lima/12-rewards-otp            1 sign-in  =  2
  *   together                               27 sign-ins = 54 of 60 (each
  *                                          measured from the backend's
- *                                          http_request log, 2026-12-05);
- *                                          POS combo-food / courier-contact
- *                                          (1 app sign-in each) take 4 more.
+ *                                          http_request log, 2026-12-05)
+ *   That 54 is the theoretical worst: all four files inside one 5-minute
+ *   window. CI runs 2 workers in project order (customer -> customer-lima ->
+ *   table-qr -> pos), so realistically E1 + E2 overlap (40) and TC-L50 may
+ *   join them (about 42); the lima account file starts ~10 files later. POS
+ *   combo-food / courier-contact (1 app sign-in each, 4 hits) run after
+ *   table-qr, so the old "58" can't be assembled. A new OTP spec must still
+ *   fit what is left of the 54.
  *
  * TC-2181 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.

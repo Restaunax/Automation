@@ -38,6 +38,8 @@ const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 
 test.describe("Lima — reward member login", () => {
+  // No retry: a retry signs in again (+2 per-IP hits the budget doesn't hold).
+  test.describe.configure({ retries: 0 });
   const restaurantSlug = readRestaurantSlug();
 
   test.skip(!restaurantSlug, "Ordering slug not seeded");

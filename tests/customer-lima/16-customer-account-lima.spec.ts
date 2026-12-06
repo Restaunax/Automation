@@ -6,8 +6,9 @@
  * task E3). Feature rows (the F-ids of the plan's web/app parity matrix):
  *
  *   F1  TC-2200..2203  sign in: a member from /account (closable prompt +
- *                      inline card), a non-member from the nav, a restaurant
- *                      with no rewards program, a wrong code
+ *                      inline card), a non-member from the gift-card page's
+ *                      dialog (straight to the code, no enroll step), a
+ *                      restaurant with no rewards program, a wrong code
  *   F2  TC-2204..2205  the UI session survives a reload, then Sign out; a
  *                      pre-deploy token (member id only) still works
  *   F3  TC-2206        history: this restaurant's orders only, newest first,
@@ -66,9 +67,14 @@
  *   customer-lima/12-rewards-otp            1 sign-in  =  2 (TC-L50)
  *   together                               27 sign-ins = 54 of 60 (each
  *                                          measured from the backend's
- *                                          http_request log, 2026-12-05);
- *                                          POS combo-food / courier-contact
- *                                          (1 app sign-in each) take 4 more.
+ *                                          http_request log, 2026-12-05)
+ *   That 54 is the theoretical worst: all four files inside one 5-minute
+ *   window. CI runs 2 workers in project order (customer -> customer-lima ->
+ *   table-qr -> pos), so realistically E1 + E2 overlap (40) and TC-L50 may
+ *   join them (about 42); the lima account file starts ~10 files later. POS
+ *   combo-food / courier-contact (1 app sign-in each, 4 hits) run after
+ *   table-qr, so the old "58" can't be assembled. A new OTP spec must still
+ *   fit what is left of the 54.
  *
  * TC-2205 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.
@@ -196,7 +202,7 @@ async function limaHasAccount(slug: string): Promise<boolean> {
  * Sign-ins (send + verify) per phone on QA. No phone gets more than 2 sends.
  *   p1   web @A (the gate probe)    -> every P1 case                         1
  *   pm   UI @A, /account (TC-2200)  -> its member id feeds TC-2205           1
- *   pn   UI @A, nav (TC-2201)       -> TC-2204 same tab, TC-2222 joins,
+ *   pn   UI @A, gift card (TC-2201) -> TC-2204 same tab, TC-2222 joins,
  *                                      TC-2223 deletes                      1
  *   pw   UI @A, wrong code (TC-2203)                                       1
  *   pf   app @B + UI @B (TC-2202)   -> TC-2218, TC-2219, TC-2226           2
@@ -384,9 +390,10 @@ test.describe("One customer account on the ordering site (template-lima) @custom
     page: Page,
     slug: string,
     path: string,
-    session?: { rid: string; token: string }
+    session?: { rid: string; token: string; user?: unknown }
   ): Promise<void> => {
-    if (session) await seedLimaSession(page, session.rid, session.token);
+    if (session)
+      await seedLimaSession(page, session.rid, session.token, session.user);
     await page.goto(limaUrl(slug, path), { waitUntil: "domcontentloaded" });
   };
 
@@ -791,28 +798,82 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       ).toBeVisible();
     });
 
-    test("TC-2201: F1 a non-member signs in from the nav (no refusal): signed in with no points, Join rewards offered, the Account link opens the account", async ({
+    test("TC-2201: F1 a non-member signs in from the gift-card page (straight to the code, no enroll step): no points, Join rewards offered, the Account link opens the account", async ({
       browser,
     }) => {
+      // The gift-card page's "Sign In" opens GiftCardAuthDialog, the only
+      // dialog that still holds an enroll step ("Create Account" / "Sign Up &
+      // Continue", shown when a send is refused as "not a member"). pn is a
+      // non-member, so an enroll step that comes back for everyone shows
+      // here (checked by mutation, fix round 1). Limit: this page passes the
+      // dialog no rewardProgramId, and today's enroll switch needs one, so a
+      // switch gated on the program id is only reachable from /claim (receipt
+      // claim), which this file doesn't drive. The nav's own Login → Go path
+      // is TC-L50 (12-rewards-otp).
       pnContext = await browser.newContext();
       pnPage = await pnContext.newPage();
       const page = pnPage;
       const lima = createLimaStorefrontPage(page);
-      await open(page, slugA, "/menu");
-      await page.getByRole("button", { name: "Login", exact: true }).click();
-      await page.getByPlaceholder("Phone number").fill(pn);
-      await page.getByRole("button", { name: "Go", exact: true }).click();
-      const verified = await signInThroughDialog(page, pn);
-      expect(verified.status()).toBe(200);
-      const body = (await verified.json()) as {
+      await open(page, slugA, "/gift-cards");
+      await expect(
+        page.getByRole("heading", { name: "Choose an amount" })
+      ).toBeVisible({ timeout: 20_000 });
+      // "For myself" is the default; signed out it offers Sign In.
+      await expect(
+        page.getByText("Sign in to add this card to your account.")
+      ).toBeVisible();
+      await page.getByRole("button", { name: "Sign In", exact: true }).click();
+      // Its subtitle changes per step, so hold the one open dialog itself.
+      const dialog = page.getByRole("dialog");
+      await expect(dialog).toHaveCount(1, { timeout: 15_000 });
+      await expect(dialog).toContainText(
+        "Enter your phone number to sign in or create an account"
+      );
+      await dialog.getByLabel("Phone Number").fill(pn);
+      const sent = page.waitForResponse((r) =>
+        r.url().endsWith("/login/send-otp")
+      );
+      await dialog
+        .getByRole("button", { name: "Send Verification Code" })
+        .click();
+      expect((await sent).status()).toBe(200);
+      // Straight to the code step: no enroll form, ever.
+      await expect(dialog.getByPlaceholder("000000")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(dialog).toContainText(/Code sent to/);
+      await expect(page.getByText("Create Account")).toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: /Sign Up & Continue/i })
+      ).toHaveCount(0);
+      await expect(dialog.getByLabel("First Name")).toHaveCount(0);
+
+      const verified = page.waitForResponse((r) =>
+        r.url().endsWith("/login/verify-otp")
+      );
+      await dialog.getByPlaceholder("000000").fill(CUSTOMER_TEST_OTP);
+      await dialog.getByRole("button", { name: "Verify Code" }).click();
+      const answer = await verified;
+      expect(answer.status()).toBe(200);
+      const body = (await answer.json()) as {
         isMember?: boolean;
         customer?: { member?: unknown };
       };
       expect(body.isMember).toBe(false);
       expect(body.customer?.member ?? null).toBeNull();
-      await expect(limaSignInDialog(page).dialog()).toBeHidden({
-        timeout: 20_000,
-      });
+      // Signed in: the dialog's Welcome step. Its 1.5 s auto-close never
+      // fires (lima GiftCardAuthDialog: the timer's effect is cleaned up by
+      // its own setStep("success"); on main since 2026-03), so the customer
+      // taps Done. If that auto-close is ever fixed, the dialog may be gone
+      // before the click; both end with it closed.
+      await expect(dialog).toContainText("Welcome!", { timeout: 15_000 });
+      const done = dialog.getByRole("button", { name: "Done" });
+      if (await done.isVisible()) await done.click();
+      await expect(dialog).toBeHidden({ timeout: 20_000 });
+      // Back on the gift-card page, signed in: the prompt is gone.
+      await expect(
+        page.getByText("Sign in to add this card to your account.")
+      ).toHaveCount(0);
       pnToken = (await limaToken(page, rA)) ?? "";
       expect(pnToken).toBeTruthy();
 
@@ -921,7 +982,36 @@ test.describe("One customer account on the ordering site (template-lima) @custom
         rewardMemberId: pmMemberId,
         rewardProgramId: programId,
       });
-      await open(page, slugA, "/account", { rid: rA, token: old });
+      // What an older lima build saved beside that token: the reward member
+      // and its program, with no isMember and no customerId (lima's pre-
+      // account shape). The balance is stale on purpose: the account must
+      // show the server's 250, read back through verify-reward-token.
+      const oldUser = {
+        member: {
+          id: pmMemberId,
+          phone: pm,
+          rewardProgramId: programId,
+          currentPointBalance: 7,
+          totalPointsEarned: 7,
+          totalPointsRedeemed: 0,
+          isActive: true,
+        },
+        program: {
+          id: programId,
+          name: programName,
+          isActive: true,
+          pointsPerDollar: 1,
+          pointsPerRedemption: 100,
+          redemptionValue: 5,
+          minimumRedemption: 100,
+          welcomeBonusPoints: 50,
+        },
+      };
+      await open(page, slugA, "/account", {
+        rid: rA,
+        token: old,
+        user: oldUser,
+      });
       const view = limaAccountPage(page);
       await expect(view.title()).toBeVisible({ timeout: 20_000 });
       await expect(view.orders()).toContainText(
@@ -947,6 +1037,14 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       expect(expected).toHaveLength(12);
       expect(expected).not.toContain(orders.atB);
       expect(expected).not.toContain(orders.initialized);
+      // Newest first on its own terms, not only "the UI matches the API":
+      // shared was placed last, and createdAt never rises down the list.
+      expect(expected[0]).toBe(orders.shared);
+      const times = (api.data.orders ?? []).map((o) =>
+        Date.parse(String((o as { createdAt?: string }).createdAt))
+      );
+      expect(times.every((t) => Number.isFinite(t))).toBe(true);
+      expect(times).toEqual([...times].sort((x, y) => y - x));
 
       await open(page, slugA, "/account", asP1());
       const view = limaAccountPage(page);
@@ -1052,6 +1150,11 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.cap}`, asP1());
+      // KNOWN BUG (lima capDeals, orderAgain.ts): each copy of a deal is its
+      // own entry, so the over-cap copy is reported as "None of the 1 you
+      // ordered" although 2 were ordered. This pins TODAY's wording; when
+      // capDeals groups copies by deal (final wave) the expected text must
+      // become "We added 1 of the 2 you ordered." (the cart check stays).
       const view = await orderAgainFrom(page, orders.cap);
       const done = view.done();
       await expect(done).toBeVisible({ timeout: 20_000 });
@@ -1516,20 +1619,24 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       await dialog.getByLabel("Gift card code").fill(card.code);
       await dialog.getByRole("button", { name: "Link", exact: true }).click();
       await expect(dialog).toBeHidden({ timeout: 20_000 });
-      const section = page
-        .locator("div")
-        .filter({ has: yours })
-        .filter({ hasText: "$25.00" })
-        .last();
-      await expect(section).toContainText(card.code.slice(-4), {
-        timeout: 20_000,
-      });
-      await expect(section).toContainText("$25.00");
+      // The card's own row (an <li> under Your cards), found by its last 4.
+      const row = page
+        .getByRole("listitem")
+        .filter({ hasText: card.code.slice(-4) });
+      await expect(row).toHaveCount(1, { timeout: 20_000 });
+      await expect(row).toContainText("$25.00");
+      await expect(row).toContainText("Active");
     });
 
     test("TC-2225: F13 a gift-card purchase by a signed-in non-member skips the enroll step", async ({
       page,
     }) => {
+      // The premise: P1 is still not a member of A's program.
+      const premise = await verifyRewardTokenRaw(p1Web, rA);
+      expect(premise.status, show(premise.data)).toBe(200);
+      expect(premise.data.isMember).toBe(false);
+      // A signed-in buyer never sees GiftCardAuthDialog (the enroll step's
+      // only home); that dialog's no-enroll case is TC-2201's sign-in.
       await open(page, slugA, "/gift-cards", asP1());
       await expect(
         page.getByRole("heading", { name: "Choose an amount" })

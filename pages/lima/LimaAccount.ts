@@ -25,26 +25,30 @@ const key = (restaurantId: string, name: string): string =>
 /**
  * Start this tab signed in at `restaurantId` with a saved website token, the
  * way lima stores one. Written once per tab, so a sign-out or reload in the
- * test is not undone.
+ * test is not undone. `user` is the saved customer blob (default `{}`; lima
+ * replaces it with the verify answer on load, so most cases need nothing
+ * more); pass a real blob to exercise lima's restore of an older shape.
  */
 export async function seedLimaSession(
   page: Page,
   restaurantId: string,
-  token: string
+  token: string,
+  user: unknown = {}
 ): Promise<void> {
   await page.addInitScript(
-    ({ origin, tokenKey, userKey, value }) => {
+    ({ origin, tokenKey, userKey, value, userJson }) => {
       if (window.location.origin !== origin) return;
       if (sessionStorage.getItem("__e2eLimaSeeded")) return;
       sessionStorage.setItem("__e2eLimaSeeded", "1");
       localStorage.setItem(tokenKey, value);
-      localStorage.setItem(userKey, "{}");
+      localStorage.setItem(userKey, userJson);
     },
     {
       origin: LIMA_ORIGIN,
       tokenKey: key(restaurantId, "auth_token"),
       userKey: key(restaurantId, "auth_user"),
       value: token,
+      userJson: JSON.stringify(user),
     }
   );
 }
