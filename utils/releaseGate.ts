@@ -282,7 +282,7 @@ export const RELEASED_ON_QA = {
    *  limit box; as many customers can claim a card as cards are ordered, and
    *  a `maxRedemptions` sent by an older page is ignored. Until it is on QA
    *  the card keeps the limit the request sent. Flip once green there. */
-  promoCardLimitIsQuantity: false,
+  promoCardLimitIsQuantity: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
