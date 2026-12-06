@@ -23,6 +23,7 @@ to the central backend over REST.
 - **restaunax-tv-display** — in-store menu TV (Vite web app; the player is a Linux + Chromium kiosk). The old Android/Fire TV WebView shell, `restaunax-tv-shell`, is **archived** (2026-08-06, superseded) — reference only.
 - **Automation** ← _this repo_ — Playwright E2E suite for the whole platform (targets QA; the roles/routes reference lives in its CLAUDE.md).
 - **Mobile release path** (OTA vs store build, feature gates, app check-in): each mobile app's `docs/RELEASING.md`; the backend and dashboard side is documented in the main `restaunax` repo.
+
 <!-- ecosystem:end -->
 
 ## Platform Overview
@@ -466,6 +467,23 @@ nightly's duration against the limit on the "Run Playwright tests" step.
 (backend migration `remove_qa_test_results`) and the script no longer POSTs to
 it. Trend history comes from the Allure Pages report.
 
+<!-- push-gate:begin -->
+
+## Before you push (people and AI agents)
+
+- Run `npm run verify` before every `git push` and `gh pr create`, and fix what it reports. The pre-push hook runs it anyway; running it first just saves a failed push. It runs the same checks CI runs, scoped to what this branch changed.
+- Run `npm run verify:full` (everything CI runs) for changes to payments, auth, migrations, or wide refactors. `VERIFY_FULL=1 git push` does the same through the hook.
+- In a fresh clone or worktree, run `npm ci` first: the install is what turns the hooks on for that clone. In a worktree without `node_modules` the hooks stop the commit or push.
+- The pre-push check fails while files are uncommitted (a push carries only commits, and verify checks the files on disk). Commit, or `git stash push -u` first.
+- Never use `git push --no-verify` or `HELP_OK=1` unless the human said so for that push. CI still runs everything, but a red PR is what this gate exists to prevent.
+- It can take several minutes: give the command a 10-minute timeout, or run it in the background.
+- Docker must be running when a push changes `package.json` or `package-lock.json`: the lockfile is checked with a Linux `npm ci`, the way CI installs.
+- Adding or changing a CI step means changing `scripts/verify.sh` in the same PR, so the local check and CI stay the same. `scripts/verify/lib.sh` is synced from the ecosystem tools; don't edit it in one repo.
+
+<!-- push-gate:end -->
+
+<!-- graphify:begin -->
+
 ## graphify
 
 This project has a graphify knowledge graph at graphify-out/ (AST-built).
@@ -474,4 +492,5 @@ This project has a graphify knowledge graph at graphify-out/ (AST-built).
 - If graphify-out/wiki/index.md exists, navigate it instead of reading raw files.
 - For cross-module "how does X relate to Y" questions, prefer `graphify query "<question>"`, `graphify path "<A>" "<B>"`, or `graphify explain "<concept>"` over grep — these traverse the graph's EXTRACTED + INFERRED edges instead of scanning files.
 - After modifying code files in this session, run `graphify update .` to keep the graph current (AST-only, no API cost).
+
 <!-- graphify:end -->
