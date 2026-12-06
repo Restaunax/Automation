@@ -160,11 +160,15 @@ test.describe("Lima — tenant isolation on a shared origin", () => {
     const limaB = createLimaStorefrontPage(pageB);
     const authorized = limaB.trackAuthorizedRequests();
 
-    await limaB.gotoRoot(chainSlug);
-    // Wait for the tenant's own bootstrap calls to actually finish rather than
+    // Wait for the tenant's own bootstrap call to be answered rather than
     // guessing at a duration — the assertion below is only meaningful once
-    // requests have been made.
-    await pageB.waitForLoadState("networkidle");
+    // requests have been made. Not "networkidle": the storefront's analytics
+    // posts can stay open, and then the page never goes idle.
+    const bootstrapped = pageB.waitForResponse((res) =>
+      /\/api\/public\/chains\/[^/]+\/locations/.test(res.url())
+    );
+    await limaB.gotoRoot(chainSlug);
+    await bootstrapped;
 
     const leaked = authorized.filter((entry) =>
       entry.includes("tenant-a-token-should-never-travel")

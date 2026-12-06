@@ -214,9 +214,16 @@ test.describe("Owner — portal navigation: Back and unsaved changes (UI)", () =
     await subtab("Fees & tips").click();
     await expectParam("settingsTab", "fees");
     await expect(gratuityToggle()).toBeVisible({ timeout: 25_000 });
-    await gratuityToggle().click();
+    // The screen redraws once its saved fees arrive, and a click made just
+    // before that is lost. So: switch it on until the notice says it is on.
     const note = page().locator("#auto-gratuity-notice");
-    await expect(note).toContainText("gratuity is added");
+    await expect(async () => {
+      if (!(await gratuityToggle().isChecked()))
+        await gratuityToggle().click({ timeout: 3_000 });
+      await expect(note).toContainText("gratuity is added", {
+        timeout: 3_000,
+      });
+    }).toPass({ timeout: 20_000 });
 
     // Back asks, and staying keeps the screen and the edit.
     await page().goBack();
