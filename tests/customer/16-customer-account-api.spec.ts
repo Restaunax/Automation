@@ -8,21 +8,21 @@
  * Both find-or-create ONE Customer per phone, and every customer endpoint
  * takes either token. Feature rows (the F-ids of the plan's matrix):
  *
- *   F1  TC-2150..2153  web sign-in: non-member, member, no program, wrong code
- *   F2  TC-2154..2156  saved session; a pre-deploy (member-id only) token; signed out
- *   F3  TC-2157..2160  history: scoped to a restaurant / chain, newest first,
+ *   F1  TC-2250..2253  web sign-in: non-member, member, no program, wrong code
+ *   F2  TC-2254..2256  saved session; a pre-deploy (member-id only) token; signed out
+ *   F3  TC-2257..2260  history: scoped to a restaurant / chain, newest first,
  *                      paged by cursor, bad cursor / limit refused, no INITIALIZED
- *   F6  TC-2161..2163  reorderCoupon: shared code yes, one-time code no, none no
- *   F8  TC-2164        profile edit on one door shows on the other
- *   F9  TC-2165        saved addresses: add / edit / default / delete, same list
- *   F10 TC-2166        reservations: restaurant and chain scope, manage link
- *   F11 TC-2167        delete account from either door (the request is filed)
- *   F12 TC-2168..2170  join rewards; points spend refused for a customer
+ *   F6  TC-2261..2263  reorderCoupon: shared code yes, one-time code no, none no
+ *   F8  TC-2264        profile edit on one door shows on the other
+ *   F9  TC-2265        saved addresses: add / edit / default / delete, same list
+ *   F10 TC-2266        reservations: restaurant and chain scope, manage link
+ *   F11 TC-2267        delete account from either door (the request is filed)
+ *   F12 TC-2268..2270  join rewards; points spend refused for a customer
  *                      token; store credit only from the token
- *   F13 TC-2171        gift cards: "my cards" for a web-signed-in non-member
- *   F14 TC-2172..2173  same phone = same customer; an order through one door
+ *   F13 TC-2271        gift cards: "my cards" for a web-signed-in non-member
+ *   F14 TC-2272..2273  same phone = same customer; an order through one door
  *                      is in the other's history
- *   F15 TC-2174..2175  a deleted or 86'd option is refused (modifier_unavailable)
+ *   F15 TC-2274..2275  a deleted or 86'd option is refused (modifier_unavailable)
  *
  * Fixture (one run, built in beforeAll, torn down in afterAll):
  *   - Restaurant A: a fresh owner's restaurant, tax 0, open all day, with a
@@ -45,7 +45,7 @@
  *
  * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
  *   customer/16-customer-account-api       11 sign-ins = 22 (probe reused
- *                                          as TC-2168's joiner)
+ *                                          as TC-2268's joiner)
  *   customer/17-customer-account-wind       9 sign-ins = 18 on QA (+2
  *                                          locally with CUSTOMER_TOKEN_SECRET)
  *   customer-lima/16-customer-account-lima  6 sign-ins = 12
@@ -62,7 +62,7 @@
  *   fit what is left of the 54.
  *   The three account files run with retries: 0.
  *
- * TC-2155 mints a website token the way the backend did before 2026-12
+ * TC-2255 mints a website token the way the backend did before 2026-12
  * (rewardMemberId, no customerId). That needs the backend's customer-token
  * secret in CUSTOMER_TOKEN_SECRET; without it the case skips (CI holds no
  * backend secrets). Never print it.
@@ -371,7 +371,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
     // Deploy gate: until the backend change is on this stack, every case
     // skips (RELEASED_ON_QA.oneCustomerAccount off) instead of failing.
-    // The probe's sign-in (a fresh non-member at A) is TC-2168's joiner.
+    // The probe's sign-in (a fresh non-member at A) is TC-2268's joiner.
     probe = await probeOneCustomerAccountSignIn(rA, generateSeedPhone());
     released = probe.released;
     if (!released) return;
@@ -585,7 +585,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F1 Sign in ─────────────────────────────────────────────────────────────
   test.describe("F1 web sign-in for every customer", () => {
-    test("TC-2150: a non-member signs in on the website: token, customerId, the program on the envelope only", async () => {
+    test("TC-2250: a non-member signs in on the website: token, customerId, the program on the envelope only", async () => {
       // P1's sign-in from beforeAll (web first): a second send to the same
       // (phone, restaurant) would eat into QA's 3-per-5-minutes cap.
       const res = p1WebBody;
@@ -604,7 +604,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       });
     });
 
-    test("TC-2151: a member signs in on the website: isMember, member and program, the member's customer", async () => {
+    test("TC-2251: a member signs in on the website: isMember, member and program, the member's customer", async () => {
       const c = pmWebBody.customer!;
       expect(pmWebBody.hasRewardProgram).toBe(true);
       expect(pmWebBody.isMember).toBe(true);
@@ -618,7 +618,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       });
     });
 
-    test("TC-2152: a restaurant with no rewards program: signed in, hasRewardProgram false, rewardProgram null", async () => {
+    test("TC-2252: a restaurant with no rewards program: signed in, hasRewardProgram false, rewardProgram null", async () => {
       const res = signedIn(await webSignInRaw(p1, rB), "no program");
       expect(res.hasRewardProgram).toBe(false);
       expect(res.isMember).toBe(false);
@@ -627,7 +627,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(res.customer?.member).toBeNull();
     });
 
-    test("TC-2153: a wrong code is refused with no token", async () => {
+    test("TC-2253: a wrong code is refused with no token", async () => {
       const res = await webSignInRaw(generateSeedPhone(), rA, {
         otp: "000000",
       });
@@ -639,7 +639,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F2 Session ─────────────────────────────────────────────────────────────
   test.describe("F2 the website session", () => {
-    test("TC-2154: a saved website token signs back in (verify-reward-token) as the same customer", async () => {
+    test("TC-2254: a saved website token signs back in (verify-reward-token) as the same customer", async () => {
       const res = await verifyRewardTokenRaw(p1Web, rA);
       expect(res.status, show(res.data)).toBe(200);
       expect(res.data.customer?.customerId).toBe(p1Id);
@@ -648,7 +648,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(res.data.customer?.member).toBeNull();
     });
 
-    test("TC-2155: a pre-deploy website token (rewardMemberId only, no customerId) still resolves", async () => {
+    test("TC-2255: a pre-deploy website token (rewardMemberId only, no customerId) still resolves", async () => {
       test.skip(
         !TOKEN_SECRET,
         "CUSTOMER_TOKEN_SECRET not set: the old token shape can only be minted with the backend's secret"
@@ -672,7 +672,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(profile.data.customer?.id).toBe(c.customerId);
     });
 
-    test("TC-2156: signed out (no token) and a tampered token are refused with 401", async () => {
+    test("TC-2256: signed out (no token) and a tampered token are refused with 401", async () => {
       const none = await customerOrdersRaw(undefined, { restaurantId: rA });
       expect(none.status).toBe(401);
       const tampered = await customerOrdersRaw(`${p1Web.slice(0, -2)}xx`, {
@@ -686,7 +686,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F3 Order history ───────────────────────────────────────────────────────
   test.describe("F3 order history", () => {
-    test("TC-2157: scoped to restaurant A: only A's orders, newest first; B's order and the INITIALIZED placeholder are absent", async () => {
+    test("TC-2257: scoped to restaurant A: only A's orders, newest first; B's order and the INITIALIZED placeholder are absent", async () => {
       const { orders: rows, nextCursor } = await history(p1Web, {
         restaurantId: rA,
       });
@@ -727,7 +727,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(comboRow.foodItemCount).toBe(2);
     });
 
-    test("TC-2158: scoped to a chain: only the chain's restaurants (B), not A; unscoped (the app) lists both", async () => {
+    test("TC-2258: scoped to a chain: only the chain's restaurants (B), not A; unscoped (the app) lists both", async () => {
       const chain = await history(p1Web, { chainId });
       expect(chain.orders.map((o) => o.id)).toEqual([orders.atB]);
       const all = await history(p1App);
@@ -738,7 +738,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(all.nextCursor).toBeNull();
     });
 
-    test("TC-2159: Load more: limit=2 pages through every A order by nextCursor, last page null, same rows as one list", async () => {
+    test("TC-2259: Load more: limit=2 pages through every A order by nextCursor, last page null, same rows as one list", async () => {
       const full = (await history(p1Web, { restaurantId: rA })).orders.map(
         (o) => o.id
       );
@@ -763,7 +763,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(exact.nextCursor).toBeNull();
     });
 
-    test("TC-2160: a malformed cursor and an out-of-range limit are refused with 400", async () => {
+    test("TC-2260: a malformed cursor and an out-of-range limit are refused with 400", async () => {
       for (const cursor of ["not-a-date", "2026-12-05T00:00:00.000Z|"]) {
         const res = await customerOrdersRaw(p1Web, {
           restaurantId: rA,
@@ -782,7 +782,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F6 Order Again promo (server half) ─────────────────────────────────────
   test.describe("F6 reorderCoupon", () => {
-    test("TC-2161: an order paid with a shared code carries reorderCoupon {code} in history and on its detail", async () => {
+    test("TC-2261: an order paid with a shared code carries reorderCoupon {code} in history and on its detail", async () => {
       const row = (await history(p1Web, { restaurantId: rA })).orders.find(
         (o) => o.id === orders.shared
       )!;
@@ -807,7 +807,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(mine.phone ?? mine.customerPhone, show(mine)).toBe(p1);
     });
 
-    test("TC-2162: an order paid with a one-time code: reorderCoupon is null (the code is spent)", async () => {
+    test("TC-2262: an order paid with a one-time code: reorderCoupon is null (the code is spent)", async () => {
       const row = (await history(p1Web, { restaurantId: rA })).orders.find(
         (o) => o.id === orders.oneTime
       )!;
@@ -820,7 +820,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect((detail.data as Json).reorderCoupon).toBeNull();
     });
 
-    test("TC-2163: orders with no code (plain, combo) carry reorderCoupon null", async () => {
+    test("TC-2263: orders with no code (plain, combo) carry reorderCoupon null", async () => {
       const rows = (await history(p1Web, { restaurantId: rA })).orders;
       for (const id of [orders.plain, orders.combo, orders.gone]) {
         const row = rows.find((o) => o.id === id)!;
@@ -831,7 +831,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F8 Profile ─────────────────────────────────────────────────────────────
   test.describe("F8 profile", () => {
-    test("TC-2164: F8 a name and email saved on the website show on the app door (and back)", async () => {
+    test("TC-2264: F8 a name and email saved on the website show on the app door (and back)", async () => {
       const email = `oneacct-${runId}@restaunax-test.com`;
       const web = await customerProfileRaw(p1Web, {
         firstName: "Webby",
@@ -860,7 +860,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F9 Addresses ───────────────────────────────────────────────────────────
   test.describe("F9 saved addresses", () => {
-    test("TC-2165: F9 saved addresses: add and edit on the web, default and delete on the app; one list on both doors", async () => {
+    test("TC-2265: F9 saved addresses: add and edit on the web, default and delete on the app; one list on both doors", async () => {
       const at = { restaurantId: rA };
       const add = (token: string, street: string, isDefault: boolean) =>
         customerAddressesRaw(token, {
@@ -926,7 +926,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F10 Reservations ───────────────────────────────────────────────────────
   test.describe("F10 reservations", () => {
-    test("TC-2166: F10 a booking at B is listed for both doors, by restaurant and by chain, with its manage link; not at A", async () => {
+    test("TC-2266: F10 a booking at B is listed for both doors, by restaurant and by chain, with its manage link; not at A", async () => {
       const booked = await createPublicReservationRaw(rB, {
         partySize: 2,
         scheduledAt: atLocal(tzB, localDateKey(tzB, 1), "18:00"),
@@ -959,7 +959,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F11 Delete account ─────────────────────────────────────────────────────
   test.describe("F11 delete account", () => {
-    test("TC-2167: F11 delete account from the website and from the app files a deletion request; signed out is 401", async () => {
+    test("TC-2267: F11 delete account from the website and from the app files a deletion request; signed out is 401", async () => {
       const phone = generateSeedPhone();
       const web = signedIn(await webSignInRaw(phone, rA), "web").token;
       const app = signedIn(await appSignInRaw(phone, rA), "app").token;
@@ -987,7 +987,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F12 Rewards ────────────────────────────────────────────────────────────
   test.describe("F12 rewards and money", () => {
-    test("TC-2168: a non-member joins: the next web sign-in is a member with the welcome points", async () => {
+    test("TC-2268: a non-member joins: the next web sign-in is a member with the welcome points", async () => {
       // The gate probe's sign-in: a fresh non-member (saves an OTP sign-in).
       const phone = probe.phone;
       const verify = await verifyRewardTokenRaw(probe.token, rA);
@@ -1007,7 +1007,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(after.customer?.program?.id).toBe(programId);
     });
 
-    test("TC-2169: points spend: refused for a non-member's checkout and for any customer token at the redeem route", async () => {
+    test("TC-2269: points spend: refused for a non-member's checkout and for any customer token at the redeem route", async () => {
       // Checkout: a non-member asks for points — nothing comes off.
       const quote = await apiRequestRaw<{
         quote?: { discountTotal?: number; amountToCharge?: number };
@@ -1057,7 +1057,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       }
     });
 
-    test("TC-2170: store credit: each token reads its own balance (another customer's ?customerId= changes nothing); no token is 401", async () => {
+    test("TC-2270: store credit: each token reads its own balance (another customer's ?customerId= changes nothing); no token is 401", async () => {
       for (const token of [p1Web, p1App]) {
         const res = await storeCreditBalanceRaw(token, { restaurantId: rA });
         expect(res.status, show(res.data)).toBe(200);
@@ -1131,7 +1131,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F13 Gift cards ─────────────────────────────────────────────────────────
   test.describe("F13 gift cards", () => {
-    test("TC-2171: F13 a web-signed-in non-member links a card; my cards lists it on both doors, and only at the site that takes it", async () => {
+    test("TC-2271: F13 a web-signed-in non-member links a card; my cards lists it on both doors, and only at the site that takes it", async () => {
       const card = await seedFundedGiftCard(adminToken, rA, 25);
       recordGiftCardForCleanup(card.id);
       const link = await linkGiftCardRaw(p1Web, card.code);
@@ -1165,17 +1165,17 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F14 One account ────────────────────────────────────────────────────────
   test.describe("F14 one account through both doors", () => {
-    test("TC-2172: the same phone signs in on the app first, then the website: one customerId", async () => {
+    test("TC-2272: the same phone signs in on the app first, then the website: one customerId", async () => {
       const phone = generateSeedPhone();
       const app = signedIn(await appSignInRaw(phone, rA), "app first");
       expect(app.customer?.isNewCustomer).toBe(true);
       const web = signedIn(await webSignInRaw(phone, rA), "web second");
       expect(web.customer?.customerId).toBe(app.customer?.id);
-      // The other order (web first, then app) is P1: TC-2150 checks its web
+      // The other order (web first, then app) is P1: TC-2250 checks its web
       // customerId against the app's (p1Id).
     });
 
-    test("TC-2173: an order placed in the app is in the website's history, and a website order is in the app's", async () => {
+    test("TC-2273: an order placed in the app is in the website's history, and a website order is in the app's", async () => {
       const web = (await history(p1Web, { restaurantId: rA })).orders.map(
         (o) => o.id
       );
@@ -1227,7 +1227,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expect(body.message ?? body.error, what).toBe(OPTION_GONE(optioned.name));
     };
 
-    test("TC-2174: an option deleted from the item: /quote and order submit refuse it naming the item", async () => {
+    test("TC-2274: an option deleted from the item: /quote and order submit refuse it naming the item", async () => {
       const detail = await getMenuItemApi(ownerA, optioned.id);
       const side = detail.modifierGroups!.find((g) =>
         g.name.startsWith("Side")
@@ -1248,7 +1248,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
       expectOptionRefused(submit, "submit");
     });
 
-    test("TC-2175: an 86'd option is refused the same way; the live option still prices", async () => {
+    test("TC-2275: an 86'd option is refused the same way; the live option still prices", async () => {
       const live = await quoteWith(p1Web, optioned.okId);
       expect(live.status, show(live.data)).toBe(200);
       expectOptionRefused(await quoteWith(p1Web, optioned.outId), "quote");

@@ -720,7 +720,13 @@ test.describe("Tip-out waterfall (API)", () => {
 
   test("TC-675: two jobs in one day — each tip counts under the job clocked into when it was paid", async () => {
     test.setTimeout(240_000);
-    const shiftAs = async (jobId: string, key: string, tip: number) => {
+    const shiftAs = async (
+      jobId: string,
+      key: string,
+      tip: number,
+      /** Sent with the clock-out: a manager's approval to leave open checks. */
+      leaving: Rec = {}
+    ) => {
       const body = { staffMemberId: fay.id, pin: fay.pin };
       const inn = await tabletRaw<Rec>(tabletToken, "POST", "/staff/clock-in", {
         ...body,
@@ -730,15 +736,20 @@ test.describe("Tip-out waterfall (API)", () => {
       await settle(key, tip);
       // A minute on the clock, so the shift has paid time to cover the tip.
       await sleep(70_000);
-      const out = await tabletRaw(
-        tabletToken,
-        "POST",
-        "/staff/clock-out",
-        body
-      );
+      const out = await tabletRaw(tabletToken, "POST", "/staff/clock-out", {
+        ...body,
+        ...leaving,
+      });
       expect(out.status, JSON.stringify(out.data)).toBe(200);
     };
-    await shiftAs(jobs.server, "fay-lunch", 80);
+    // Fay's night table is already open in her name, and nobody clocks out
+    // with open checks (409 STAFF_OPEN_CHECKS, pos/28-shift-change.spec.ts),
+    // so the owner approves her leaving the lunch shift.
+    await shiftAs(jobs.server, "fay-lunch", 80, {
+      managerPin: "8462",
+      approverStaffMemberId: ownerMember,
+      leaveOpenChecks: true,
+    });
     await shiftAs(jobs.bar, "fay-night", 60);
 
     const { of } = await report();

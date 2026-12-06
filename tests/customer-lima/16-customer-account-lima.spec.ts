@@ -5,35 +5,35 @@
  * `docs/features/CUSTOMER_ACCOUNT.md`, plan 2026-12-05-one-customer-account,
  * task E3). Feature rows (the F-ids of the plan's web/app parity matrix):
  *
- *   F1  TC-2200..2203  sign in: a member from /account (closable prompt +
+ *   F1  TC-2300..2303  sign in: a member from /account (closable prompt +
  *                      inline card), a non-member from the gift-card page's
  *                      dialog (straight to the code, no enroll step), a
  *                      restaurant with no rewards program, a wrong code
- *   F2  TC-2204..2205  the UI session survives a reload, then Sign out; a
+ *   F2  TC-2304..2305  the UI session survives a reload, then Sign out; a
  *                      pre-deploy token (member id only) still works
- *   F3  TC-2206        history: this restaurant's orders only, newest first,
+ *   F3  TC-2306        history: this restaurant's orders only, newest first,
  *                      Load more
- *   F4  TC-2207        order page: combo components, breakdown, Order # and
+ *   F4  TC-2307        order page: combo components, breakdown, Order # and
  *                      Receipt #
- *   F5  TC-2208..2211  Order Again: today's price; deleted, 86'd, lost option
+ *   F5  TC-2308..2311  Order Again: today's price; deleted, 86'd, lost option
  *                      and lost combo named; nothing to order again; the deal
  *                      cap; an order placed at another restaurant
- *   F6  TC-2212..2215  Order Again's code: live code applied, ended code
+ *   F6  TC-2312..2315  Order Again's code: live code applied, ended code
  *                      explained, a code that can't be checked, a one-time
  *                      code never reapplied
- *   F7  TC-2216..2217  a cart with items: Add keeps the cart's code; Replace
- *   F8  TC-2218        profile saved on lima shows on the app door, and back
- *   F9  TC-2219        saved addresses: one list with the app; default, remove
- *   F10 TC-2220        upcoming reservations with their manage link
- *   F12 TC-2221..2222  a non-member at checkout (and a guest's "Have an
+ *   F7  TC-2316..2317  a cart with items: Add keeps the cart's code; Replace
+ *   F8  TC-2318        profile saved on lima shows on the app door, and back
+ *   F9  TC-2319        saved addresses: one list with the app; default, remove
+ *   F10 TC-2320        upcoming reservations with their manage link
+ *   F12 TC-2321..2322  a non-member at checkout (and a guest's "Have an
  *                      account? Sign in"); joins from the nav and sees points
- *   F11 TC-2223        delete account: confirm, signed out, request filed
- *   F13 TC-2224..2225  "Your cards" for a lima-signed-in customer; a gift-card
+ *   F11 TC-2323        delete account: confirm, signed out, request filed
+ *   F13 TC-2324..2325  "Your cards" for a lima-signed-in customer; a gift-card
  *                      purchase by a signed-in non-member skips the enroll step
- *   F14 TC-2226        an order placed in the app is in lima's history, same
+ *   F14 TC-2326        an order placed in the app is in lima's history, same
  *                      customer
  * Chain mode is out of scope here: lima scopes history to the location chosen
- * (wind's chain switch is TC-2199).
+ * (wind's chain switch is TC-2299).
  *
  * Lima on the shared ordering host is addressed by path slug: every page is
  * `<LIMA_ORDERING_URL>/<slug>/…` and the router's basename is `/<slug>`
@@ -76,7 +76,7 @@
  *   table-qr, so the old "58" can't be assembled. A new OTP spec must still
  *   fit what is left of the 54.
  *
- * TC-2205 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
+ * TC-2305 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.
  */
 import * as allure from "allure-js-commons";
@@ -201,11 +201,11 @@ async function limaHasAccount(slug: string): Promise<boolean> {
 /**
  * Sign-ins (send + verify) per phone on QA. No phone gets more than 2 sends.
  *   p1   web @A (the gate probe)    -> every P1 case                         1
- *   pm   UI @A, /account (TC-2200)  -> its member id feeds TC-2205           1
- *   pn   UI @A, gift card (TC-2201) -> TC-2204 same tab, TC-2222 joins,
- *                                      TC-2223 deletes                      1
- *   pw   UI @A, wrong code (TC-2203)                                       1
- *   pf   app @B + UI @B (TC-2202)   -> TC-2218, TC-2219, TC-2226           2
+ *   pm   UI @A, /account (TC-2300)  -> its member id feeds TC-2305           1
+ *   pn   UI @A, gift card (TC-2301) -> TC-2304 same tab, TC-2322 joins,
+ *                                      TC-2323 deletes                      1
+ *   pw   UI @A, wrong code (TC-2303)                                       1
+ *   pf   app @B + UI @B (TC-2302)   -> TC-2318, TC-2319, TC-2326           2
  *   total                                                                  6 = 12 hits
  */
 test.describe("One customer account on the ordering site (template-lima) @customer-account", () => {
@@ -255,10 +255,10 @@ test.describe("One customer account on the ordering site (template-lima) @custom
   const p1 = generateSeedPhone();
   let p1Web = "";
   const pm = generateSeedPhone();
-  /** pm's reward member id, read from its UI sign-in token (TC-2200). */
+  /** pm's reward member id, read from its UI sign-in token (TC-2300). */
   let pmMemberId = "";
   const pn = generateSeedPhone();
-  /** pn's tab, signed in through the nav (TC-2201) and reused by TC-2204. */
+  /** pn's tab, signed in through the nav (TC-2301) and reused by TC-2304. */
   let pnContext: BrowserContext | undefined;
   let pnPage: Page | undefined;
   let pnToken = "";
@@ -266,7 +266,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
   let pfApp = "";
   let pfId = "";
   let pfAppOrder = "";
-  /** pf's lima token at B, from its UI sign-in (TC-2202). */
+  /** pf's lima token at B, from its UI sign-in (TC-2302). */
   let pfWeb = "";
 
   const orders = {
@@ -645,7 +645,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       `AUTO Member ${runId}`
     );
     // pf: the app door at B, and an order placed through it (F14). Its
-    // website sign-in at B is TC-2202's UI case.
+    // website sign-in at B is TC-2302's UI case.
     const app = signedIn(await appSignInRaw(pf, rB), "pf app sign-in");
     pfApp = app.token;
     pfId = app.customer!.id;
@@ -759,7 +759,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F1 Sign in ─────────────────────────────────────────────────────────────
   test.describe("F1 sign in on lima", () => {
-    test("TC-2200: F1 a member signs in from /account: the prompt closes and reopens, the account opens, the nav menu shows the points", async ({
+    test("TC-2300: F1 a member signs in from /account: the prompt closes and reopens, the account opens, the nav menu shows the points", async ({
       page,
     }) => {
       await open(page, slugA, "/account");
@@ -798,7 +798,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       ).toBeVisible();
     });
 
-    test("TC-2201: F1 a non-member signs in from the gift-card page (straight to the code, no enroll step): no points, Join rewards offered, the Account link opens the account", async ({
+    test("TC-2301: F1 a non-member signs in from the gift-card page (straight to the code, no enroll step): no points, Join rewards offered, the Account link opens the account", async ({
       browser,
     }) => {
       // The gift-card page's "Sign In" opens GiftCardAuthDialog, the only
@@ -891,7 +891,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       );
     });
 
-    test("TC-2202: F1 a restaurant with no rewards program: the customer signs in all the same, with nothing to join", async ({
+    test("TC-2302: F1 a restaurant with no rewards program: the customer signs in all the same, with nothing to join", async ({
       page,
     }) => {
       await open(page, slugB, "/account");
@@ -918,7 +918,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       ).toHaveCount(0);
     });
 
-    test("TC-2203: F1 a wrong code is refused: the dialog stays on the code step and nothing is saved", async ({
+    test("TC-2303: F1 a wrong code is refused: the dialog stays on the code step and nothing is saved", async ({
       page,
     }) => {
       await open(page, slugA, "/account");
@@ -945,8 +945,8 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F2 The session ─────────────────────────────────────────────────────────
   test.describe("F2 the lima session", () => {
-    test("TC-2204: F2 the UI session survives a reload; Sign out ends it and /account asks to sign in again", async () => {
-      test.skip(!pnPage, "TC-2201 did not leave a signed-in tab");
+    test("TC-2304: F2 the UI session survives a reload; Sign out ends it and /account asks to sign in again", async () => {
+      test.skip(!pnPage, "TC-2301 did not leave a signed-in tab");
       const page = pnPage!;
       const view = limaAccountPage(page);
       await page.reload({ waitUntil: "domcontentloaded" });
@@ -964,14 +964,14 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       await expect(view.orders()).toHaveCount(0);
     });
 
-    test("TC-2205: F2 a session saved before the deploy (member id only) still opens the account", async ({
+    test("TC-2305: F2 a session saved before the deploy (member id only) still opens the account", async ({
       page,
     }) => {
       test.skip(
         !TOKEN_SECRET,
         "CUSTOMER_TOKEN_SECRET not set: the old token shape can only be minted with the backend's secret"
       );
-      test.skip(!pmMemberId, "TC-2200 did not read pm's member id");
+      test.skip(!pmMemberId, "TC-2300 did not read pm's member id");
       const old = legacyWebToken(TOKEN_SECRET, {
         type: "reward_customer",
         phone: pm,
@@ -1021,7 +1021,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F3 Order history ───────────────────────────────────────────────────────
   test.describe("F3 order history", () => {
-    test("TC-2206: F3 /account lists only this restaurant's orders, newest first, ten at a time with Load more", async ({
+    test("TC-2306: F3 /account lists only this restaurant's orders, newest first, ten at a time with Load more", async ({
       page,
     }) => {
       const api = await customerOrdersRaw(p1Web, {
@@ -1066,7 +1066,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F4 Order detail ────────────────────────────────────────────────────────
   test.describe("F4 order detail", () => {
-    test("TC-2207: F4 a combo order's page: Order # and Receipt #, the combo with its food, the money breakdown", async ({
+    test("TC-2307: F4 a combo order's page: Order # and Receipt #, the combo with its food, the money breakdown", async ({
       page,
     }) => {
       const api = await customerOrdersRaw(p1Web, {
@@ -1094,7 +1094,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F5 Order Again ─────────────────────────────────────────────────────────
   test.describe("F5 Order Again", () => {
-    test("TC-2208: F5 what can't come back is named (deleted, 86'd, option gone, combo gone); the rest goes to the cart at today's price", async ({
+    test("TC-2308: F5 what can't come back is named (deleted, 86'd, option gone, combo gone); the rest goes to the cart at today's price", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.mixed}`, asP1());
@@ -1126,7 +1126,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       await expect(page.getByText(item.shake.name).first()).toBeVisible();
     });
 
-    test("TC-2209: F5 an order with nothing left to bring back says Nothing to order again and leaves the cart alone", async ({
+    test("TC-2309: F5 an order with nothing left to bring back says Nothing to order again and leaves the cart alone", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.pieOnly}`, asP1());
@@ -1142,7 +1142,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       expect(cart?.deals ?? []).toEqual([]);
     });
 
-    test("TC-2210: F5 a combo now limited per order: the copies that fit are added and the rest named", async ({
+    test("TC-2310: F5 a combo now limited per order: the copies that fit are added and the rest named", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.cap}`, asP1());
@@ -1169,7 +1169,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       await expect(page).toHaveURL(onCart(slugA));
     });
 
-    test("TC-2211: F5 an order placed at another restaurant names that restaurant and offers no Order Again", async ({
+    test("TC-2311: F5 an order placed at another restaurant names that restaurant and offers no Order Again", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.atB}`, asP1());
@@ -1184,7 +1184,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F6 Order Again and the order's code ────────────────────────────────────
   test.describe("F6 Order Again's code", () => {
-    test("TC-2212: F6 a live shared code from the order is applied again on the way to the cart", async ({
+    test("TC-2312: F6 a live shared code from the order is applied again on the way to the cart", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.shared}`, asP1());
@@ -1200,7 +1200,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       });
     });
 
-    test("TC-2213: F6 an ended code is explained with the server's reason; the food is still added", async ({
+    test("TC-2313: F6 an ended code is explained with the server's reason; the food is still added", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.ended}`, asP1());
@@ -1233,7 +1233,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       await expect(page).toHaveURL(onCart(slugA));
     });
 
-    test("TC-2214: F6 a code that can't be checked right now is named, to add at checkout; the food is added", async ({
+    test("TC-2314: F6 a code that can't be checked right now is named, to add at checkout; the food is added", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.shared}`, asP1());
@@ -1256,7 +1256,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       ]);
     });
 
-    test("TC-2215: F6 a one-time code is never reapplied and nothing is said about it", async ({
+    test("TC-2315: F6 a one-time code is never reapplied and nothing is said about it", async ({
       page,
     }) => {
       // Precondition: the order really carries the one-time code.
@@ -1291,7 +1291,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F7 Into a cart that has items ──────────────────────────────────────────
   test.describe("F7 Order Again into a cart with items", () => {
-    test("TC-2216: F7 Add keeps the cart's items and its own code; the old order's code is not swapped in", async ({
+    test("TC-2316: F7 Add keeps the cart's items and its own code; the old order's code is not swapped in", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.shared}`, asP1());
@@ -1315,7 +1315,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       ).toEqual([item.burger.id, item.soda.id].sort());
     });
 
-    test("TC-2217: F7 Replace swaps the cart for the order, and brings the order's own code", async ({
+    test("TC-2317: F7 Replace swaps the cart for the order, and brings the order's own code", async ({
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.shared}`, asP1());
@@ -1334,10 +1334,10 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F8 Profile ─────────────────────────────────────────────────────────────
   test.describe("F8 profile", () => {
-    test("TC-2218: F8 name and email saved on /account show on the app door; an app edit shows on lima", async ({
+    test("TC-2318: F8 name and email saved on /account show on the app door; an app edit shows on lima", async ({
       page,
     }) => {
-      test.skip(!pfWeb, "TC-2202 did not leave a lima session at B");
+      test.skip(!pfWeb, "TC-2302 did not leave a lima session at B");
       const email = `limaacct-${runId}@restaunax-test.com`;
       await open(page, slugB, "/account", { rid: rB, token: pfWeb });
       const profile = limaAccountPage(page).profile();
@@ -1375,10 +1375,10 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F9 Addresses ───────────────────────────────────────────────────────────
   test.describe("F9 saved addresses", () => {
-    test("TC-2219: F9 the app's saved addresses (added, edited) are lima's; Make default and Remove there show in the app", async ({
+    test("TC-2319: F9 the app's saved addresses (added, edited) are lima's; Make default and Remove there show in the app", async ({
       page,
     }) => {
-      test.skip(!pfWeb, "TC-2202 did not leave a lima session at B");
+      test.skip(!pfWeb, "TC-2302 did not leave a lima session at B");
       const at = { restaurantId: rB };
       const add = async (street: string, isDefault: boolean) => {
         const res = await customerAddressesRaw(pfApp, {
@@ -1435,7 +1435,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F10 Reservations ───────────────────────────────────────────────────────
   test.describe("F10 reservations", () => {
-    test("TC-2220: F10 an upcoming booking is listed on the restaurant's /account with its Manage link; not on another restaurant's", async ({
+    test("TC-2320: F10 an upcoming booking is listed on the restaurant's /account with its Manage link; not on another restaurant's", async ({
       page,
     }) => {
       const booked = await createPublicReservationRaw(rB, {
@@ -1483,7 +1483,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F12 Rewards ────────────────────────────────────────────────────────────
   test.describe("F12 rewards for a non-member", () => {
-    test("TC-2221: F12 a signed-in non-member at checkout: Join offered, no points or Redeem; a guest's checkout reads Have an account? Sign in", async ({
+    test("TC-2321: F12 a signed-in non-member at checkout: Join offered, no points or Redeem; a guest's checkout reads Have an account? Sign in", async ({
       page,
       browser,
     }) => {
@@ -1524,10 +1524,10 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       }
     });
 
-    test("TC-2222: F12 a non-member joins from the nav and sees the welcome points", async ({
+    test("TC-2322: F12 a non-member joins from the nav and sees the welcome points", async ({
       page,
     }) => {
-      test.skip(!pnToken, "TC-2201 did not leave a signed-in session");
+      test.skip(!pnToken, "TC-2301 did not leave a signed-in session");
       await open(page, slugA, "/menu", { rid: rA, token: pnToken });
       const menu = await openLimaAccountMenu(page);
       await menu.getByRole("menuitem", { name: "Join rewards" }).click();
@@ -1557,12 +1557,12 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F11 Delete account ─────────────────────────────────────────────────────
   test.describe("F11 delete account", () => {
-    test("TC-2223: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
+    test("TC-2323: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
       page,
     }) => {
-      // pn (TC-2201/2204/2222) is done with: delete that account, no new
+      // pn (TC-2301/2204/2222) is done with: delete that account, no new
       // sign-in.
-      test.skip(!pnToken, "TC-2201 did not leave a signed-in session");
+      test.skip(!pnToken, "TC-2301 did not leave a signed-in session");
       await open(page, slugA, "/account", { rid: rA, token: pnToken });
       const section = limaAccountPage(page).deleteSection();
       await expect(section).toBeVisible({ timeout: 20_000 });
@@ -1599,7 +1599,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F13 Gift cards ─────────────────────────────────────────────────────────
   test.describe("F13 gift cards", () => {
-    test("TC-2224: F13 a lima-signed-in customer links a gift card by code and sees it under Your cards", async ({
+    test("TC-2324: F13 a lima-signed-in customer links a gift card by code and sees it under Your cards", async ({
       page,
     }) => {
       const card = await seedFundedGiftCard(adminToken, rA, 25);
@@ -1621,7 +1621,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       await expect(row).toContainText("Active");
     });
 
-    test("TC-2225: F13 a gift-card purchase by a signed-in non-member skips the enroll step", async ({
+    test("TC-2325: F13 a gift-card purchase by a signed-in non-member skips the enroll step", async ({
       page,
     }) => {
       // The premise: P1 is still not a member of A's program.
@@ -1629,7 +1629,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       expect(premise.status, show(premise.data)).toBe(200);
       expect(premise.data.isMember).toBe(false);
       // A signed-in buyer never sees GiftCardAuthDialog (the enroll step's
-      // only home); that dialog's no-enroll case is TC-2201's sign-in.
+      // only home); that dialog's no-enroll case is TC-2301's sign-in.
       await open(page, slugA, "/gift-cards", asP1());
       await expect(
         page.getByRole("heading", { name: "Choose an amount" })
@@ -1663,10 +1663,10 @@ test.describe("One customer account on the ordering site (template-lima) @custom
 
   // ── F14 One account ────────────────────────────────────────────────────────
   test.describe("F14 one account through both doors", () => {
-    test("TC-2226: F14 an order placed in the app is in lima's history after a lima sign-in with the same phone; same customer", async ({
+    test("TC-2326: F14 an order placed in the app is in lima's history after a lima sign-in with the same phone; same customer", async ({
       page,
     }) => {
-      test.skip(!pfWeb, "TC-2202 did not leave a lima session at B");
+      test.skip(!pfWeb, "TC-2302 did not leave a lima session at B");
       const verify = await verifyRewardTokenRaw(pfWeb, rB);
       expect(verify.status, show(verify.data)).toBe(200);
       expect(verify.data.customer?.customerId, "same customer").toBe(pfId);

@@ -25,7 +25,7 @@ import {
  * One customer account (RELEASED_ON_QA.oneCustomerAccount): before it, the
  * backend refused a non-member's sign-in with a "not a member" notice, so this
  * member case asserted that notice is absent. After it nobody is refused (a
- * non-member signs in too: 16-customer-account-lima TC-2201), so the absent
+ * non-member signs in too: 16-customer-account-lima TC-2301), so the absent
  * notice proves nothing; the verify answer's `isMember` is what says the
  * seeded member signed in AS a member. The dialog is "Sign In" on the account
  * build of lima, "Rewards Sign In" before it (lima deploys first).

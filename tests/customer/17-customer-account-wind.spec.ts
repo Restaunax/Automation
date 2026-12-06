@@ -4,29 +4,29 @@
  * `docs/features/CUSTOMER_ACCOUNT.md`, plan 2026-12-05-one-customer-account,
  * task E2). Feature rows (the F-ids of the plan's web/app parity matrix):
  *
- *   F1  TC-2176..2179  sign in from /account: member, non-member, a restaurant
+ *   F1  TC-2276..2279  sign in from /account: member, non-member, a restaurant
  *                      with no rewards program, a wrong code
- *   F2  TC-2180..2181  the session survives a reload; a pre-deploy token
+ *   F2  TC-2280..2281  the session survives a reload; a pre-deploy token
  *                      (member id only) still works; sign out
- *   F3  TC-2182        history: this restaurant's orders only, newest first,
+ *   F3  TC-2282        history: this restaurant's orders only, newest first,
  *                      Load more
- *   F4  TC-2183        order page: combo components, breakdown, Order # and
+ *   F4  TC-2283        order page: combo components, breakdown, Order # and
  *                      Receipt #
- *   F5  TC-2184..2185  Order Again: today's price; deleted, 86'd, lost option
+ *   F5  TC-2284..2285  Order Again: today's price; deleted, 86'd, lost option
  *                      and lost combo named; nothing to order again
- *   F6  TC-2186..2188  Order Again's code: a live shared code applied, an
+ *   F6  TC-2286..2288  Order Again's code: a live shared code applied, an
  *                      ended code explained, a one-time code never reapplied
- *   F7  TC-2189..2190  a cart with items: Add keeps the cart's code; Replace
- *   F8  TC-2191        profile saved on the website shows on the app door, back
- *   F9  TC-2192        saved addresses: one list with the app; default, remove
- *   F10 TC-2193        upcoming reservations with their manage link
- *   F11 TC-2194        delete account: confirm, signed out, request filed
- *   F12 TC-2195..2196  a non-member: no points at checkout, Join offered;
+ *   F7  TC-2289..2290  a cart with items: Add keeps the cart's code; Replace
+ *   F8  TC-2291        profile saved on the website shows on the app door, back
+ *   F9  TC-2292        saved addresses: one list with the app; default, remove
+ *   F10 TC-2293        upcoming reservations with their manage link
+ *   F11 TC-2294        delete account: confirm, signed out, request filed
+ *   F12 TC-2295..2296  a non-member: no points at checkout, Join offered;
  *                      joins from the rewards panel and sees the points
- *   F13 TC-2197        "My gift cards" for a website-signed-in customer
- *   F14 TC-2198        an order placed in the app is in the website's history,
+ *   F13 TC-2297        "My gift cards" for a website-signed-in customer
+ *   F14 TC-2298        an order placed in the app is in the website's history,
  *                      same customer
- *   chain TC-2199      an order from another location offers the switch
+ *   chain TC-2299      an order from another location offers the switch
  *
  * Which tenant wind renders comes from its runtime `/api/config`; each page
  * answers that with this run's restaurant or chain (`pinWind`), so the file
@@ -76,7 +76,7 @@
  *   table-qr, so the old "58" can't be assembled. A new OTP spec must still
  *   fit what is left of the 54.
  *
- * TC-2181 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
+ * TC-2281 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.
  */
 import * as allure from "allure-js-commons";
@@ -190,12 +190,12 @@ const show = (data: unknown): string => {
 
 /**
  * Sign-ins (send + verify) per phone on QA. No phone gets more than 2 sends.
- *   probe   web @A (gate)            -> reused: TC-2196 joins with it      1
- *   p1      web @A + app @A          -> every P1 case, TC-2199 chain too    2
- *   pm      UI @A (TC-2176); API @A only with CUSTOMER_TOKEN_SECRET       1(+1)
- *   pn      UI @A (TC-2177) + UI @B (TC-2178) -> reused: TC-2194 deletes 2
- *   pw      UI @A, wrong code (TC-2179)                                   1
- *   pf      app @A + UI @A (TC-2198)                                      2
+ *   probe   web @A (gate)            -> reused: TC-2296 joins with it      1
+ *   p1      web @A + app @A          -> every P1 case, TC-2299 chain too    2
+ *   pm      UI @A (TC-2276); API @A only with CUSTOMER_TOKEN_SECRET       1(+1)
+ *   pn      UI @A (TC-2277) + UI @B (TC-2278) -> reused: TC-2294 deletes 2
+ *   pw      UI @A, wrong code (TC-2279)                                   1
+ *   pf      app @A + UI @A (TC-2298)                                      2
  *   total                                                                 9 = 18 hits
  */
 test.describe("One customer account on the website (template-wind) @customer-account", () => {
@@ -210,7 +210,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
   const runId = generateRunId();
   let released = false;
   let probe = { released: false, phone: "", token: "" };
-  /** pn's website token, saved by TC-2177 and deleted by TC-2194. */
+  /** pn's website token, saved by TC-2277 and deleted by TC-2294. */
   let pnToken = "";
   let releaseDetail = "";
   let adminToken = "";
@@ -245,7 +245,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
   let p1Id = "";
   const pm = generateSeedPhone();
   let pmBody: WebSignInBody = {};
-  /** The non-member of TC-2177 (at A) and TC-2178 (at B). */
+  /** The non-member of TC-2277 (at A) and TC-2278 (at B). */
   const pn = generateSeedPhone();
 
   const orders = {
@@ -418,7 +418,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     // Deploy gate: the backend (a non-member's web sign-in answers isMember)
     // and this wind (it has /account). Until both are there, every case skips
     // (RELEASED_ON_QA.oneCustomerAccount off) instead of failing.
-    // The probe's sign-in (a fresh non-member at A) is TC-2196's joiner.
+    // The probe's sign-in (a fresh non-member at A) is TC-2296's joiner.
     probe = await probeOneCustomerAccountSignIn(rA, generateSeedPhone());
     const backend = probe.released;
     const windAccount = await fetch(windUrl("/account"))
@@ -579,7 +579,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       "",
       `AUTO Member ${runId}`
     );
-    // pm's member body is only for TC-2181, which needs the secret: no
+    // pm's member body is only for TC-2281, which needs the secret: no
     // sign-in spent on QA, where it skips.
     if (TOKEN_SECRET)
       pmBody = signedIn(await webSignInRaw(pm, rA), "member web sign-in");
@@ -689,7 +689,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F1 Sign in ─────────────────────────────────────────────────────────────
   test.describe("F1 sign in on the website", () => {
-    test("TC-2176: F1 a member signs in from /account: their account opens, the nav says Rewards Member with points", async ({
+    test("TC-2276: F1 a member signs in from /account: their account opens, the nav says Rewards Member with points", async ({
       page,
     }) => {
       await open(page, siteA(), "/account");
@@ -711,7 +711,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       expect(await windToken(page)).toBeTruthy();
     });
 
-    test("TC-2177: F1 a non-member signs in (no refusal): account opens, the nav says Signed in with no points", async ({
+    test("TC-2277: F1 a non-member signs in (no refusal): account opens, the nav says Signed in with no points", async ({
       page,
     }) => {
       await open(page, siteA(), "/account");
@@ -733,7 +733,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       await expect(page).toHaveURL(/\/account$/);
     });
 
-    test("TC-2178: F1 a restaurant with no rewards program: the customer signs in all the same", async ({
+    test("TC-2278: F1 a restaurant with no rewards program: the customer signs in all the same", async ({
       page,
     }) => {
       await open(page, siteB(), "/account");
@@ -762,7 +762,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       ).toHaveCount(0);
     });
 
-    test("TC-2179: F1 a wrong code is refused: the modal stays on the code step and nothing is saved", async ({
+    test("TC-2279: F1 a wrong code is refused: the modal stays on the code step and nothing is saved", async ({
       page,
     }) => {
       await open(page, siteA(), "/account");
@@ -785,7 +785,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F2 The session ─────────────────────────────────────────────────────────
   test.describe("F2 the website session", () => {
-    test("TC-2180: F2 the session survives a reload; Sign out ends it and /account asks to sign in again", async ({
+    test("TC-2280: F2 the session survives a reload; Sign out ends it and /account asks to sign in again", async ({
       page,
     }) => {
       await open(page, siteA(), "/account", p1Web);
@@ -807,7 +807,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       await expect(accountPage(page).orders()).toHaveCount(0);
     });
 
-    test("TC-2181: F2 a session saved before the deploy (member id only) still opens the account", async ({
+    test("TC-2281: F2 a session saved before the deploy (member id only) still opens the account", async ({
       page,
     }) => {
       test.skip(
@@ -834,7 +834,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F3 Order history ───────────────────────────────────────────────────────
   test.describe("F3 order history", () => {
-    test("TC-2182: F3 /account lists only this restaurant's orders, newest first, ten at a time with Load more", async ({
+    test("TC-2282: F3 /account lists only this restaurant's orders, newest first, ten at a time with Load more", async ({
       page,
     }) => {
       const api = await customerOrdersRaw(p1Web, {
@@ -868,7 +868,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F4 Order detail ────────────────────────────────────────────────────────
   test.describe("F4 order detail", () => {
-    test("TC-2183: F4 a combo order's page: Order # and Receipt #, the combo with its food, the money breakdown", async ({
+    test("TC-2283: F4 a combo order's page: Order # and Receipt #, the combo with its food, the money breakdown", async ({
       page,
     }) => {
       const api = await customerOrdersRaw(p1Web, {
@@ -904,7 +904,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F5 Order Again ─────────────────────────────────────────────────────────
   test.describe("F5 Order Again", () => {
-    test("TC-2184: F5 what can't come back is named (deleted, 86'd, option gone, combo gone); the rest goes to checkout at today's price", async ({
+    test("TC-2284: F5 what can't come back is named (deleted, 86'd, option gone, combo gone); the rest goes to checkout at today's price", async ({
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.mixed}`, p1Web);
@@ -933,7 +933,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       await expect(page.getByText(item.shake.name).first()).toBeVisible();
     });
 
-    test("TC-2185: F5 an order with nothing left to bring back says Nothing to order again and leaves the cart alone", async ({
+    test("TC-2285: F5 an order with nothing left to bring back says Nothing to order again and leaves the cart alone", async ({
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.pieOnly}`, p1Web);
@@ -951,7 +951,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F6 Order Again and the order's code ────────────────────────────────────
   test.describe("F6 Order Again's code", () => {
-    test("TC-2186: F6 a live shared code from the order is applied again on the way to checkout", async ({
+    test("TC-2286: F6 a live shared code from the order is applied again on the way to checkout", async ({
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.shared}`, p1Web);
@@ -965,7 +965,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       });
     });
 
-    test("TC-2187: F6 an ended code is explained with the server's reason; the food is still added", async ({
+    test("TC-2287: F6 an ended code is explained with the server's reason; the food is still added", async ({
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.ended}`, p1Web);
@@ -996,7 +996,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       await expect(page).toHaveURL(/\/checkout/);
     });
 
-    test("TC-2188: F6 a one-time code is never reapplied and nothing is said about it", async ({
+    test("TC-2288: F6 a one-time code is never reapplied and nothing is said about it", async ({
       page,
     }) => {
       // Precondition: the order really carries the one-time code.
@@ -1021,7 +1021,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F7 Into a cart that has items ──────────────────────────────────────────
   test.describe("F7 Order Again into a cart with items", () => {
-    test("TC-2189: F7 Add keeps the cart's items and its own code; the old order's code is not swapped in", async ({
+    test("TC-2289: F7 Add keeps the cart's items and its own code; the old order's code is not swapped in", async ({
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.shared}`, p1Web);
@@ -1043,7 +1043,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       );
     });
 
-    test("TC-2190: F7 Replace swaps the cart for the order, and brings the order's own code", async ({
+    test("TC-2290: F7 Replace swaps the cart for the order, and brings the order's own code", async ({
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.shared}`, p1Web);
@@ -1062,7 +1062,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F8 Profile ─────────────────────────────────────────────────────────────
   test.describe("F8 profile", () => {
-    test("TC-2191: F8 name and email saved on /account show on the app door; an app edit shows on the website", async ({
+    test("TC-2291: F8 name and email saved on /account show on the app door; an app edit shows on the website", async ({
       page,
     }) => {
       const email = `windacct-${runId}@restaunax-test.com`;
@@ -1102,7 +1102,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F9 Addresses ───────────────────────────────────────────────────────────
   test.describe("F9 saved addresses", () => {
-    test("TC-2192: F9 the app's saved addresses (added, edited) are the website's; Make default and Remove there show in the app", async ({
+    test("TC-2292: F9 the app's saved addresses (added, edited) are the website's; Make default and Remove there show in the app", async ({
       page,
     }) => {
       const at = { restaurantId: rA };
@@ -1160,7 +1160,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F10 Reservations ───────────────────────────────────────────────────────
   test.describe("F10 reservations", () => {
-    test("TC-2193: F10 an upcoming booking is listed on the restaurant's /account with its Manage link; not on another restaurant's", async ({
+    test("TC-2293: F10 an upcoming booking is listed on the restaurant's /account with its Manage link; not on another restaurant's", async ({
       page,
     }) => {
       const booked = await createPublicReservationRaw(rB, {
@@ -1209,11 +1209,11 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F11 Delete account ─────────────────────────────────────────────────────
   test.describe("F11 delete account", () => {
-    test("TC-2194: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
+    test("TC-2294: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
       page,
     }) => {
-      // pn (TC-2177/2178) is done with: delete that account, no new sign-in.
-      test.skip(!pnToken, "TC-2177 did not leave a signed-in session");
+      // pn (TC-2277/2178) is done with: delete that account, no new sign-in.
+      test.skip(!pnToken, "TC-2277 did not leave a signed-in session");
       await open(page, siteA(), "/account", pnToken);
       const section = accountPage(page).deleteSection();
       await expect(section).toBeVisible({ timeout: 20_000 });
@@ -1252,7 +1252,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F12 Rewards ────────────────────────────────────────────────────────────
   test.describe("F12 rewards for a non-member", () => {
-    test("TC-2195: F12 a signed-in non-member at checkout: no points or Redeem, Join our rewards offered", async ({
+    test("TC-2295: F12 a signed-in non-member at checkout: no points or Redeem, Join our rewards offered", async ({
       page,
     }) => {
       await open(page, siteA(), `/account/orders/${orders.fillers[0]}`, p1Web);
@@ -1268,7 +1268,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       await expect(page.getByRole("button", { name: "Redeem" })).toHaveCount(0);
     });
 
-    test("TC-2196: F12 a non-member joins from My Rewards on the loyalty page and sees the welcome points", async ({
+    test("TC-2296: F12 a non-member joins from My Rewards on the loyalty page and sees the welcome points", async ({
       page,
     }) => {
       // The gate probe's sign-in: a fresh non-member at A.
@@ -1308,7 +1308,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F13 Gift cards ─────────────────────────────────────────────────────────
   test.describe("F13 gift cards", () => {
-    test("TC-2197: F13 a website-signed-in customer links a gift card by code and sees it under My gift cards", async ({
+    test("TC-2297: F13 a website-signed-in customer links a gift card by code and sees it under My gift cards", async ({
       page,
     }) => {
       const card = await seedFundedGiftCard(adminToken, rA, 25);
@@ -1333,7 +1333,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── F14 One account ────────────────────────────────────────────────────────
   test.describe("F14 one account through both doors", () => {
-    test("TC-2198: F14 an order placed in the app is in the website's history after a website sign-in with the same phone", async ({
+    test("TC-2298: F14 an order placed in the app is in the website's history after a website sign-in with the same phone", async ({
       page,
     }) => {
       const pf = generateSeedPhone();
@@ -1364,7 +1364,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   // ── Chain: another location's order ────────────────────────────────────────
   test.describe("Chain: an order from another location", () => {
-    test("TC-2199: chain mode: an order from location B, seen at location A, offers the switch and orders again there", async ({
+    test("TC-2299: chain mode: an order from location B, seen at location A, offers the switch and orders again there", async ({
       page,
     }) => {
       test.setTimeout(240_000);

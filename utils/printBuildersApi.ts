@@ -100,6 +100,97 @@ export function getPromoCardSetupRaw(
   );
 }
 
+/** The offer a promo card carries when it gives money toward an order. */
+export interface PromoCardMoneyOffer {
+  kind: "PROMO_CARD";
+  amount: number;
+  maxRedemptions: number | null;
+  newCustomersOnly?: boolean;
+  /** "YYYY-MM-DD" on the restaurant's clock; null = no end date. */
+  endDate?: string | null;
+}
+
+/**
+ * POST /restaurant/:id/promo-card/cart — the builder's Add to cart. With a
+ * money offer it creates the card's code at once (nothing is charged until
+ * the cart is checked out).
+ */
+export function addPromoCardToCartRaw(
+  token: string,
+  restaurantId: string,
+  body: {
+    variantId: string;
+    quantity: number;
+    design?: string;
+    codes?: string;
+    offer?: PromoCardMoneyOffer | null;
+  }
+): Promise<RawResponse<PrintEnvelope<{ orderId: string }>>> {
+  return apiRequestRaw(
+    "POST",
+    `/restaurant/${restaurantId}/promo-card/cart`,
+    body,
+    token
+  );
+}
+
+export interface PromoCardListItem {
+  id: string;
+  code: string;
+  amount: number;
+  state: "ACTIVE" | "OFF" | "ENDED" | "USED_UP";
+  claimedCount: number;
+  maxRedemptions: number | null;
+  newCustomersOnly: boolean;
+  endsAt: string | null;
+  createdAt: string;
+  chainWide: boolean;
+}
+
+/** GET /restaurant/:id/promo-card/cards — the owner's Promo cards list. */
+export function listPromoCardsRaw(
+  token: string,
+  restaurantId: string
+): Promise<RawResponse<PrintEnvelope<{ cards: PromoCardListItem[] }>>> {
+  return apiRequestRaw(
+    "GET",
+    `/restaurant/${restaurantId}/promo-card/cards`,
+    undefined,
+    token
+  );
+}
+
+/** POST /restaurant/:id/promo-card/cards/:cardId/turn-off — one-way. */
+export function turnOffPromoCardRaw(
+  token: string,
+  restaurantId: string,
+  cardId: string
+): Promise<RawResponse<PrintEnvelope<{ card: PromoCardListItem }>>> {
+  return apiRequestRaw(
+    "POST",
+    `/restaurant/${restaurantId}/promo-card/cards/${cardId}/turn-off`,
+    {},
+    token
+  );
+}
+
+/** POST /api/promo/validate/:code — the public check a customer's scan makes. */
+export function validatePromoCodePublicRaw(
+  code: string,
+  restaurantId: string
+): Promise<
+  RawResponse<{
+    success?: boolean;
+    valid?: boolean;
+    message?: string;
+    data?: { amount?: number; requiresNewCustomer?: boolean };
+  }>
+> {
+  return apiRequestRaw("POST", `/api/promo/validate/${code}`, {
+    restaurantId,
+  });
+}
+
 export interface BinaryResponse {
   status: number;
   contentType: string | null;
