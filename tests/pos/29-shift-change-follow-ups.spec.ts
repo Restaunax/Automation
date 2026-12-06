@@ -1,6 +1,6 @@
 /**
  * 29-shift-change-follow-ups.spec.ts — the two shift-change follow-ups (API
- * level; TC-2160..2165).
+ * level; TC-2160..2166).
  *
  * RestauNax #1243, device-in-store #333. Plan: device-in-store
  * `docs/superpowers/specs/2026-12-04-shift-change-and-drawer-design.md`.
@@ -14,6 +14,9 @@
  *      `POST /restaurant/:id/registers/pending-counts/:sessionId/count`).
  *     The list never says what is expected; the count answers it. The person
  *     who held the tray never signs its count.
+ *   - One whole shift in numbers (TC-2166): three cash sales, the tray pulled
+ *     at shift change, the next cashier on the same register, and the count
+ *     made from the dashboard afterwards.
  *
  * No browser. A per-run throwaway restaurant with table service and "Close
  * now, count later" on, one REGISTER device, the owner as the manager, and
@@ -39,6 +42,7 @@ import {
   deleteTestRestaurant,
   permanentlyDeleteMenuItemApi,
   setOwnerPosPin,
+  settleTabCashRaw,
   tabletLogin,
   tabletRaw,
   tabletStaffSignIn,
@@ -460,5 +464,115 @@ test.describe("Shift change follow-ups: give one check, count a tray from the da
     const count = await countTray(ownTray, { countedCash: 50 }, adminToken);
     expect(count.status, body(count)).toBe(200);
     expect(count.data.data.overShort).toBe(0);
+  });
+
+  test("TC-2166: a whole shift in numbers: three cash sales, shift change, the tray counted from the dashboard", async () => {
+    await allure.description(
+      "Casey starts with $100 and takes three checks in cash. At shift " +
+        "change Casey pulls the tray and clocks out, Riley starts a drawer " +
+        "on the same register, and the owner counts Casey's tray from the " +
+        "dashboard $2 short. Riley's drawer is not touched by any of it."
+    );
+    const open = await post(
+      "/register/open",
+      { openingFloat: 100 },
+      caseySession
+    );
+    expect(open.status, body(open)).toBe(201);
+
+    // The check Casey holds since TC-2162, and two more of 2 and 3 burgers.
+    const sales: { id: string; total: number }[] = [
+      { id: checkId, total: ITEM_PRICE },
+    ];
+    for (const qty of [2, 3]) {
+      const order = await createTabletOrderRaw(tabletToken, caseySession, {
+        restaurantId,
+        orderType: "PICKUP",
+        subtotal: ITEM_PRICE * qty,
+        tax: 0,
+        tip: 0,
+        total: ITEM_PRICE * qty,
+        customerPhone: "",
+        orderItems: [
+          {
+            menuItemId: item!.id,
+            menuItemName: item!.name,
+            quantity: qty,
+            price: ITEM_PRICE,
+          },
+        ],
+        openCheck: true,
+        tableName: `Shift ${qty} ${runId}`.slice(0, 20),
+        guestCount: qty,
+      });
+      expect(order.status, body(order)).toBe(201);
+      sales.push({
+        id: String(order.data.id),
+        total: Number(order.data.total),
+      });
+    }
+    let cash = 0;
+    for (const sale of sales) {
+      const paid = await settleTabCashRaw(tabletToken, caseySession, sale.id, {
+        amount: sale.total,
+        cashTendered: sale.total,
+        idempotencyKey: `tc2166-${sale.id}`,
+      });
+      expect(paid.status, body(paid)).toBe(200);
+      expect(paid.data.remaining).toBe(0);
+      cash += sale.total;
+    }
+    expect(cash).toBe(ITEM_PRICE * 6);
+
+    // Every check is paid, so only the drawer holds Casey at the clock.
+    const held = await clockOutCheck(caseyId, CASEY_PIN);
+    expect(held.status, body(held)).toBe(409);
+    expect(held.data.errorCode).toBe("STAFF_DRAWER_OPEN");
+
+    const pull = await post("/register/close-count-later", {}, caseySession);
+    expect(pull.status, body(pull)).toBe(200);
+    const shiftTray = String(pull.data.data.pendingCountSessionId);
+    const out = await post("/staff/clock-out", {
+      staffMemberId: caseyId,
+      pin: CASEY_PIN,
+    });
+    expect(out.status, body(out)).toBe(200);
+
+    // The register is free: Riley starts the next drawer on it.
+    const next = await post(
+      "/register/open",
+      { openingFloat: 100 },
+      rileySession
+    );
+    expect(next.status, body(next)).toBe(201);
+
+    // The owner counts Casey's tray in the office: $158 against $160.
+    const count = await countTray(
+      shiftTray,
+      { countedCash: 100 + cash - 2 },
+      ownerToken
+    );
+    expect(count.status, body(count)).toBe(200);
+    expect(count.data.data.expectedCash).toBe(100 + cash);
+    expect(count.data.data.overShort).toBe(-2);
+
+    // Riley's drawer is still open, in Riley's name, with its own $100.
+    const status = await tabletRaw<Rec>(
+      tabletToken,
+      "GET",
+      "/register/status",
+      undefined,
+      rileySession
+    );
+    expect(status.status, body(status)).toBe(200);
+    expect(status.data.data.open).toBe(true);
+    expect(status.data.data.session.assignedStaffMember.id).toBe(rileyId);
+    const close = await post(
+      "/register/close",
+      { countedCash: 100 },
+      rileySession
+    );
+    expect(close.status, body(close)).toBe(200);
+    expect(close.data.data.overShort).toBe(0);
   });
 });
