@@ -861,14 +861,10 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       };
       expect(body.isMember).toBe(false);
       expect(body.customer?.member ?? null).toBeNull();
-      // Signed in: the dialog's Welcome step. Its 1.5 s auto-close never
-      // fires (lima GiftCardAuthDialog: the timer's effect is cleaned up by
-      // its own setStep("success"); on main since 2026-03), so the customer
-      // taps Done. If that auto-close is ever fixed, the dialog may be gone
-      // before the click; both end with it closed.
-      await expect(dialog).toContainText("Welcome!", { timeout: 15_000 });
-      const done = dialog.getByRole("button", { name: "Done" });
-      if (await done.isVisible()) await done.click();
+      // Signed in: the dialog's Welcome step closes ON ITS OWN after 1.5 s
+      // (final review M12; it used to wait for Done). No Done tap here, so a
+      // dialog that stays open fails. "Welcome!" is not asserted: the 1.5 s
+      // window would make that check race the auto-close.
       await expect(dialog).toBeHidden({ timeout: 20_000 });
       // Back on the gift-card page, signed in: the prompt is gone.
       await expect(
@@ -1150,11 +1146,8 @@ test.describe("One customer account on the ordering site (template-lima) @custom
       page,
     }) => {
       await open(page, slugA, `/account/orders/${orders.cap}`, asP1());
-      // KNOWN BUG (lima capDeals, orderAgain.ts): each copy of a deal is its
-      // own entry, so the over-cap copy is reported as "None of the 1 you
-      // ordered" although 2 were ordered. This pins TODAY's wording; when
-      // capDeals groups copies by deal (final wave) the expected text must
-      // become "We added 1 of the 2 you ordered." (the cart check stays).
+      // Each copy of a combo is its own row in the order; the cap is judged
+      // per deal across them, with ONE sentence naming the copies added.
       const view = await orderAgainFrom(page, orders.cap);
       const done = view.done();
       await expect(done).toBeVisible({ timeout: 20_000 });
@@ -1164,7 +1157,7 @@ test.describe("One customer account on the ordering site (template-lima) @custom
           .getByRole("alert")
           .filter({ hasText: `Only 1 of ${capName} can be in one order.` })
       ).toHaveText(
-        `Only 1 of ${capName} can be in one order. None of the 1 you ordered were added.`
+        `Only 1 of ${capName} can be in one order. We added 1 of the 2 you ordered.`
       );
       // A notice keeps the customer on the page until they go to the cart.
       await expect(page).toHaveURL(/\/account\/orders\//);

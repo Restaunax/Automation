@@ -1131,7 +1131,7 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
 
   // ── F13 Gift cards ─────────────────────────────────────────────────────────
   test.describe("F13 gift cards", () => {
-    test("TC-2171: F13 a web-signed-in non-member links a card; my cards lists it on both doors", async () => {
+    test("TC-2171: F13 a web-signed-in non-member links a card; my cards lists it on both doors, and only at the site that takes it", async () => {
       const card = await seedFundedGiftCard(adminToken, rA, 25);
       recordGiftCardForCleanup(card.id);
       const link = await linkGiftCardRaw(p1Web, card.code);
@@ -1145,6 +1145,21 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
         expect(row!.currentBalance).toBe(25);
       }
       expect((await myGiftCardsRaw(undefined)).status).toBe(401);
+
+      // One account holds every restaurant's cards; a site asks for its own
+      // (final review I6). A's card is listed at A, never at B; a repeated
+      // scope key is refused, never widened to every card.
+      const atA = await myGiftCardsRaw(p1Web, `restaurantId=${rA}`);
+      expect(atA.status, show(atA.data)).toBe(200);
+      expect((atA.data.data ?? []).map((c) => c.id)).toContain(card.id);
+      const atB = await myGiftCardsRaw(p1Web, `restaurantId=${rB}`);
+      expect(atB.status, show(atB.data)).toBe(200);
+      expect((atB.data.data ?? []).map((c) => c.id)).not.toContain(card.id);
+      const twice = await myGiftCardsRaw(
+        p1Web,
+        `restaurantId=${rA}&restaurantId=${rB}`
+      );
+      expect(twice.status, show(twice.data)).toBe(400);
     });
   });
 

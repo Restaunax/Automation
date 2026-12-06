@@ -8718,15 +8718,27 @@ export function storeCreditBalanceRaw(
   );
 }
 
-/** GET /api/gift-cards/my-cards — the signed-in customer's cards. */
-export function myGiftCardsRaw(token: string | undefined): Promise<
+/**
+ * GET /api/gift-cards/my-cards — the signed-in customer's cards. `query` is
+ * the raw query string (e.g. "restaurantId=…"): only the cards that site
+ * takes; a repeated key is refused with 400.
+ */
+export function myGiftCardsRaw(
+  token: string | undefined,
+  query?: string
+): Promise<
   RawResponse<{
     success?: boolean;
     data?: { id: string; code?: string | null; currentBalance: number }[];
     error?: string;
   }>
 > {
-  return apiRequestRaw("GET", "/api/gift-cards/my-cards", undefined, token);
+  return apiRequestRaw(
+    "GET",
+    `/api/gift-cards/my-cards${query ? `?${query}` : ""}`,
+    undefined,
+    token
+  );
 }
 
 /** POST /api/gift-cards/link {code} — attach a card the customer holds. */

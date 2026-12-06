@@ -1297,6 +1297,10 @@ test.describe("One customer account on the website (template-wind) @customer-acc
         String(WELCOME_POINTS),
         { timeout: 20_000 }
       );
+      // Program Benefits shows THIS program's real terms (1 point per $1,
+      // 100 points = $5), never made-up fallback numbers (final review I4).
+      await expect(panel.getByText("1 points per $1")).toBeVisible();
+      await expect(panel.getByText("100 points = $5")).toBeVisible();
       const verify = await verifyRewardTokenRaw(token, rA);
       expect(verify.data.isMember).toBe(true);
     });
