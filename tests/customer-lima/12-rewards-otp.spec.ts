@@ -3,6 +3,7 @@ import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { createLimaStorefrontPage } from "../../pages/lima/LimaStorefrontPage";
 import { apiLogin } from "../../utils/apiHelper";
+import { releasePresent } from "../../utils/releaseGate";
 import { seedRewardMember } from "../../utils/rewardsApi";
 import {
   generateRunId,
@@ -20,6 +21,17 @@ import {
  * used to use 5555550100, the App Store / Play reviewer number, which is live
  * in production and was never enrolled in the seed restaurant's program, so
  * the test always skipped. Automation must not churn that account anyway.
+ *
+ * One customer account (RELEASED_ON_QA.oneCustomerAccount): before it, the
+ * backend refused a non-member's sign-in with a "not a member" notice, so this
+ * member case asserted that notice is absent. After it nobody is refused (a
+ * non-member signs in too: 16-customer-account-lima TC-2201), so the absent
+ * notice proves nothing; the verify answer's `isMember` is what says the
+ * seeded member signed in AS a member. The dialog is "Sign In" on the account
+ * build of lima, "Rewards Sign In" before it (lima deploys first).
+ *
+ * OTP: one sign-in (send + verify) = 2 hits on QA's per-IP ceiling; the
+ * shared budget table is in 16-customer-account-lima's header.
  */
 const FIXED_OTP = "123456";
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
@@ -89,11 +101,14 @@ test.describe("Lima — reward member login", () => {
       await send.click();
     });
 
-    // A "not a member" notice here means the seeded member did not land in
-    // this restaurant's program: fail with that, not with a locator timeout.
-    // The code step stays in the "Rewards Sign In" dialog: "Enter the
-    // 6-digit code sent to …", one textbox (placeholder 000000), Verify.
-    const signInDialog = page.getByRole("dialog", { name: "Rewards Sign In" });
+    // Before one customer account: a "not a member" notice here means the
+    // seeded member did not land in this restaurant's program; fail with
+    // that, not with a locator timeout. The code step stays in the sign-in
+    // dialog: "Enter the 6-digit code sent to …", one textbox (placeholder
+    // 000000), Verify.
+    const signInDialog = page.getByRole("dialog", {
+      name: /^(Rewards )?Sign In$/,
+    });
     const otpInput = signInDialog.getByRole("textbox");
     const notAMember = page
       .getByRole("alert")
@@ -105,11 +120,30 @@ test.describe("Lima — reward member login", () => {
       `${memberPhone} was seeded but the storefront says it is not a member`
     ).toHaveCount(0);
 
-    await allure.step("Enter the fixed OTP", async () => {
+    const verified = await allure.step("Enter the fixed OTP", async () => {
+      const answer = page.waitForResponse((r) =>
+        r.url().endsWith("/login/verify-otp")
+      );
       await otpInput.fill(FIXED_OTP);
       await signInDialog.getByRole("button", { name: "Verify" }).click();
+      const res = await answer;
       await expect(signInDialog).toBeHidden({ timeout: 20_000 });
+      return res;
     });
+
+    // After one customer account every phone signs in, so only the answer
+    // tells a member from a non-member.
+    expect(verified.status()).toBe(200);
+    const body = (await verified.json()) as {
+      isMember?: unknown;
+      customer?: { member?: { currentPointBalance?: number } | null };
+    };
+    if (
+      releasePresent("oneCustomerAccount", typeof body.isMember === "boolean")
+    ) {
+      expect(body.isMember, `${memberPhone} signs in as a member`).toBe(true);
+      expect(body.customer?.member?.currentPointBalance).toBe(10);
+    }
 
     // The token must land in THIS tenant's namespace, never a bare key —
     // apiService reads it on every request.

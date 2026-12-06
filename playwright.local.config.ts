@@ -14,7 +14,8 @@ import * as path from "path";
  *   mint their own tenant), as RUNNING_TESTS.md → "Local run" lists.
  * - KEEP_TEST_DATA defaults to true: a developer's database never loses rows.
  * - Refuses to start unless BACKEND_URL and FRONTEND_URL are localhost;
- *   TEMPLATE_WIND_URL is forced to a local wind (default :3411).
+ *   TEMPLATE_WIND_URL is forced to a local wind (default :3411) and
+ *   LIMA_ORDERING_URL to a local lima server (default :3412).
  */
 dotenv.config({ path: path.resolve(__dirname, ".env.local") });
 dotenv.config({ path: path.resolve(__dirname, ".env") });
@@ -32,6 +33,14 @@ process.env.TEMPLATE_WIND_URL = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(
 )
   ? windEnv
   : "http://localhost:3411";
+// Likewise lima (16-customer-account-lima): its built server.js, which does
+// the slug addressing a bare `vite` dev server cannot (RUNNING_TESTS.md).
+const limaEnv = process.env.LIMA_ORDERING_URL ?? "";
+process.env.LIMA_ORDERING_URL = /^https?:\/\/(localhost|127\.0\.0\.1)[:/]/.test(
+  limaEnv
+)
+  ? limaEnv
+  : "http://localhost:3412";
 
 for (const [name, url] of [
   ["BACKEND_URL", BACKEND_URL],
@@ -83,6 +92,16 @@ export default defineConfig({
       name: "customer",
       testDir: "./tests/customer",
       use: { ...devices["Desktop Chrome"], baseURL: FRONTEND_URL },
+    },
+    {
+      // Lima specs that mint their own tenant and ordering slug (e.g.
+      // 16-customer-account-lima) against a local lima server.
+      name: "customer-lima",
+      testDir: "./tests/customer-lima",
+      use: {
+        ...devices["Desktop Chrome"],
+        baseURL: process.env.LIMA_ORDERING_URL,
+      },
     },
   ],
 });

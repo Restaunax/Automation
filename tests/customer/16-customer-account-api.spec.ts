@@ -44,14 +44,18 @@
  * The local backend skips both, so only this arithmetic proves it.
  *
  * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
- *   16-customer-account-api   11 sign-ins = 22   (probe reused as TC-2168's joiner)
- *   17-customer-account-wind   9 sign-ins = 18 on QA (+2 locally with
- *                              CUSTOMER_TOKEN_SECRET)
- *   together                  40 of 60: the target ceiling for these two, so
- *                              E3 (lima) and the other OTP specs
- *                              (13-member-points, lima 12-rewards-otp, POS
- *                              combo-food / courier-contact) keep ~20 between
- *                              them. Both files run with retries: 0.
+ *   customer/16-customer-account-api       11 sign-ins = 22 (probe reused
+ *                                          as TC-2168's joiner)
+ *   customer/17-customer-account-wind       9 sign-ins = 18 on QA (+2
+ *                                          locally with CUSTOMER_TOKEN_SECRET)
+ *   customer-lima/16-customer-account-lima  6 sign-ins = 12
+ *   customer-lima/12-rewards-otp            1 sign-in  =  2
+ *   together                               27 sign-ins = 54 of 60 (each
+ *                                          measured from the backend's
+ *                                          http_request log, 2026-12-05);
+ *                                          POS combo-food / courier-contact
+ *                                          (1 app sign-in each) take 4 more.
+ *   The three account files run with retries: 0.
  *
  * TC-2155 mints a website token the way the backend did before 2026-12
  * (rewardMemberId, no customerId). That needs the backend's customer-token

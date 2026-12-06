@@ -59,14 +59,17 @@
  * retry reruns beforeAll and its sign-ins).
  *
  * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
- *   16-customer-account-api   11 sign-ins = 22
- *   17-customer-account-wind   9 sign-ins = 18 on QA (+2 locally with
- *                              CUSTOMER_TOKEN_SECRET: pm's API sign-in)
- *   together                  40 of 60: the target ceiling for these two, so
- *                              E3 (lima) and the other OTP specs
- *                              (13-member-points, lima 12-rewards-otp, POS
- *                              combo-food / courier-contact) keep ~20 between
- *                              them.
+ *   customer/16-customer-account-api       11 sign-ins = 22
+ *   customer/17-customer-account-wind       9 sign-ins = 18 on QA (+2
+ *                                          locally with CUSTOMER_TOKEN_SECRET:
+ *                                          pm's API sign-in)
+ *   customer-lima/16-customer-account-lima  6 sign-ins = 12
+ *   customer-lima/12-rewards-otp            1 sign-in  =  2
+ *   together                               27 sign-ins = 54 of 60 (each
+ *                                          measured from the backend's
+ *                                          http_request log, 2026-12-05);
+ *                                          POS combo-food / courier-contact
+ *                                          (1 app sign-in each) take 4 more.
  *
  * TC-2181 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.
