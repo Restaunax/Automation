@@ -282,6 +282,17 @@ closed: false}` before it even generates candidate slots from the period —
   (`@smoke`), checks asked about before the drawer, and one PIN never read as two
   approvals. No Stripe and no entitlement needed.
 
+- **`29-shift-change-follow-ups.spec.ts` (TC-2160..2165)** — the two shift-change
+  follow-ups (RestauNax #1243, device-in-store #333). Own throwaway tenant with table
+  service and "Close now, count later" on. Give ONE open check to another server with
+  `PATCH /api/tablet/orders/:orderId/tab/server`: your own check needs no PIN (`@smoke`),
+  someone else's answers 400 `STAFF_PIN_REQUIRED` (`APPROVE_CLOCK_IN`) until a manager's
+  PIN is sent or a manager is signed in, and "already theirs" is said before any PIN.
+  Count a waiting tray from the dashboard (`GET` and `POST
+/restaurant/:id/registers/pending-counts`): the list never carries the expected amount,
+  the count answers it (`@smoke`), a tray is counted once, and the person who held it is
+  refused. No Stripe and no entitlement needed.
+
 ## 09-dual-pricing.spec.ts
 
 Dual pricing v2 (per-item cash tier) at the API level, on its OWN throwaway

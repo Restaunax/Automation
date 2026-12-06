@@ -4495,6 +4495,23 @@ Plan: device-in-store `docs/superpowers/specs/2026-12-04-shift-change-and-drawer
 
 **Not covered here.** The POS screens (Maestro flows `drawer/01` to `drawer/09` in device-in-store), the dashboard's Registers tab settings in a browser, Restaunax Staff's refusal when clocking out from the phone, and the cash-tips question that follows the checks question (it needs a tipped job).
 
+### `pos/29-shift-change-follow-ups.spec.ts` — give one check, count a tray from the dashboard
+
+**Status:** ✅ 6 of 6 passing on QA (2026-12-06), after RestauNax #1243 and device-in-store #333 merged. TC-2160 → TC-2165 checked free across every file on 2026-12-06. API level, no browser.
+
+The two follow-ups to the shift-change plan. Own throwaway tenant with table service and "Close now, count later" on, one REGISTER device, the owner as manager and two plain STAFF members (Casey, Riley).
+
+| TC          | What it checks                                                                                                                                                                                                                                                                                                                                 |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2160** | `@smoke` A server opens a check and gives it to another server with `PATCH /api/tablet/orders/:orderId/tab/server` and no PIN: 200 with the check in `moved`, the receiver, and a sentence written by the server. The giver's clock-out check is then clear and the receiver's answers 409 `STAFF_OPEN_CHECKS` with that check.                |
+| **TC-2161** | Refusals, each 400 with a `reason`: the check is already that person's (`RECEIVER_SAME_PERSON`, said even to someone with no authority, before any PIN), no receiver or an unknown one (`RECEIVER_NOT_FOUND`), an order that is not an open check (`CHECK_NOT_OPEN`). With nobody signed in on the register: 401.                              |
+| **TC-2162** | Someone else's check: a plain STAFF member gets 400 `STAFF_PIN_REQUIRED` with `requiredCapability: APPROVE_CLOCK_IN`; their own PIN as the approval is refused; a manager's PIN moves it (200). A manager signed in on the register moves it with no PIN. The owner's approval log holds a `CHECKS_GIVEN` row for each of the three handovers. |
+| **TC-2163** | A cashier pulls their tray (Close now, count later). `GET /restaurant/:id/registers/pending-counts` lists it for the owner with the register's name and id, who held it, the starting cash and when it was pulled, and nothing about the expected amount. No token: 401.                                                                       |
+| **TC-2164** | `@smoke` `POST .../pending-counts/:sessionId/count`: no amount or a negative one is 400, an unknown tray is 404. Counting 97 answers `expectedCash` 100 and `overShort` -3. The tray leaves the dashboard list and the register's list. Counting it again is 400 `REGISTER_NOT_AWAITING_COUNT`.                                                |
+| **TC-2165** | The owner pulls a tray from a drawer they ran themselves: counting it from the dashboard is 403 `TRAY_COUNT_NEEDS_ANOTHER_PERSON` and the tray stays listed. A RestauNax admin counts it (200, `overShort` 0).                                                                                                                                 |
+
+**Not covered here.** The POS screen (Maestro flow `drawer/10-give-one-check` in device-in-store), the dashboard's "Trays waiting to be counted" section in a browser, and the Owner app's drawer settings card.
+
 ### `dashboard/owner/order-receipt-download.spec.ts`
 
 | TC          | What it checks                                                                                                                                                                                                                                      |
