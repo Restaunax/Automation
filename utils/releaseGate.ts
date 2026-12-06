@@ -277,7 +277,7 @@ export const RELEASED_ON_QA = {
    *  in the supply shop, the owner's Promo cards list
    *  (`/restaurant/:id/promo-card/cards`) and Turn off, and the HQ Promo
    *  Cards endpoints are gone. Flip once it is on QA and green there. */
-  promoCardsShopOnly: false,
+  promoCardsShopOnly: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
