@@ -269,6 +269,19 @@ closed: false}` before it even generates candidate slots from the period —
   Token from the backend's test support or the Mailpit email. Lima's slug path needs the
   built `server.ts` locally (see TEST_CASES.md). Run with `playwright.local.config.ts`.
 
+- **`28-shift-change.spec.ts` (TC-2150..2159)** — shift change: the cash drawer, open
+  checks and clocking out (RestauNax #1239, device-in-store #329). Own throwaway tenant
+  with table service on, one REGISTER device, the owner as manager and two plain STAFF
+  members minted on the tablet. A cashier starts, counts and closes their own drawer with
+  no manager (`@smoke`); clock-out and `POST /staff/clock-out-check` answer 409
+  `STAFF_DRAWER_OPEN` while a drawer is in the person's name, and a manager (never the
+  person themselves) approves leaving it; register status says what the last count left,
+  the open compares the starting cash with it, and "count required" hides the amount;
+  Close now, count later (off by default, then pull the tray, clock out, a manager counts
+  it); 409 `STAFF_OPEN_CHECKS` with the list of checks, `POST /staff/give-checks`
+  (`@smoke`), checks asked about before the drawer, and one PIN never read as two
+  approvals. No Stripe and no entitlement needed.
+
 ## 09-dual-pricing.spec.ts
 
 Dual pricing v2 (per-item cash tier) at the API level, on its OWN throwaway
