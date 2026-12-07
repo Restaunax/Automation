@@ -307,3 +307,125 @@ export async function getRedirectRaw(
   await res.arrayBuffer().catch(() => undefined);
   return { status: res.status, location: res.headers.get("location") };
 }
+
+export interface GalleryImage {
+  id: string;
+  url: string;
+  title: string | null;
+}
+
+/**
+ * POST /upload/restaurant/images/:restaurantId — a restaurant gallery photo
+ * (multer field `item`). The bytes are stored as sent, without decoding —
+ * which is how a photo the print pipeline can't decode reaches a gallery.
+ */
+export async function uploadGalleryImageRaw(
+  token: string,
+  restaurantId: string,
+  file: { buffer: Buffer; filename: string; mimeType: string },
+  title: string
+): Promise<RawResponse<{ success?: boolean; image?: GalleryImage }>> {
+  const form = new FormData();
+  form.append(
+    "item",
+    new Blob([new Uint8Array(file.buffer)], { type: file.mimeType }),
+    file.filename
+  );
+  form.append("title", title);
+  const res = await fetch(
+    `${BACKEND_URL}/upload/restaurant/images/${restaurantId}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    }
+  );
+  const text = await res.text();
+  let data: unknown = text;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* leave as text */
+  }
+  return {
+    status: res.status,
+    ok: res.ok,
+    data: data as { success?: boolean; image?: GalleryImage },
+  };
+}
+
+/** DELETE /upload/restaurant/images/:restaurantId/:imageId — cleanup. */
+export function deleteGalleryImageRaw(
+  token: string,
+  restaurantId: string,
+  imageId: string
+): Promise<RawResponse<unknown>> {
+  return apiRequestRaw(
+    "DELETE",
+    `/upload/restaurant/images/${restaurantId}/${imageId}`,
+    undefined,
+    token
+  );
+}
+
+/** What happened to the logo on the cards (RestauNax: brandWarnings.logoIssue). */
+export interface CardLogoIssue {
+  reason: "UNREADABLE" | "TOO_SMALL" | "SMALL";
+  widthPx: number | null;
+  recommendedWidthPx: number;
+}
+
+export interface CardBrandWarnings {
+  fallbackPalette: boolean;
+  lowResolutionLogo: boolean;
+  /** Absent from a backend before the exact logo warning. */
+  logoIssue?: CardLogoIssue | null;
+}
+
+/** GET /restaurant/:id/table-qr-cards — the builder's setup (brandWarnings). */
+export function getTableCardSetupRaw(
+  token: string,
+  restaurantId: string
+): Promise<RawResponse<PrintEnvelope<{ brandWarnings: CardBrandWarnings }>>> {
+  return apiRequestRaw(
+    "GET",
+    `/restaurant/${restaurantId}/table-qr-cards`,
+    undefined,
+    token
+  );
+}
+
+/**
+ * POST /upload/restaurant/logo/:restaurantId — the restaurant's logo
+ * (multer field `item`), stored as sent.
+ */
+export async function uploadRestaurantLogoRaw(
+  token: string,
+  restaurantId: string,
+  file: { buffer: Buffer; filename: string; mimeType: string }
+): Promise<RawResponse<{ logoUrl?: string }>> {
+  const form = new FormData();
+  form.append(
+    "item",
+    new Blob([new Uint8Array(file.buffer)], { type: file.mimeType }),
+    file.filename
+  );
+  const res = await fetch(
+    `${BACKEND_URL}/upload/restaurant/logo/${restaurantId}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    }
+  );
+  const text = await res.text();
+  let data: unknown = text;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* leave as text */
+  }
+  return { status: res.status, ok: res.ok, data: data as { logoUrl?: string } };
+}

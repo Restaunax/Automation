@@ -1,6 +1,6 @@
 /**
  * api-print-builders.spec.ts — the Print Shop builders' API contract
- * (TC-1120..1125, `@print-builders`).
+ * (TC-1120..1125 + TC-2330, TC-2332, `@print-builders`).
  *
  * RestauNax print builders (docs/features/TABLE_QR_CARD_DESIGNS.md "Photo and
  * follow code" + "No free print files", PROMO_CARD_DESIGNS.md):
@@ -14,6 +14,14 @@
  *   - The public follow-us redirector `/q/follow/:restaurantId/:platform`
  *     always answers 302 — to the restaurant's saved profile when there is
  *     one, otherwise somewhere safe; never a 4xx/5xx.
+ *   - A gallery photo whose pixels can't be decoded is left off the card
+ *     (X-Photo-Quality BLOCK), never a failed preview or proof (TC-2330,
+ *     `@card-photos`, gated on `cardPhotoUnreadable`). Its gallery photos
+ *     go with the throwaway restaurant.
+ *   - The logo warning names what happened and the logo's width
+ *     (`brandWarnings.logoIssue`: TOO_SMALL / SMALL / UNREADABLE / null —
+ *     TC-2332, `@card-logo`, gated on `cardLogoIssue`). It sets the
+ *     throwaway restaurant's logo.
  *   - The promo card is a builder product now, offered without the
  *     PROMO_CARDS feature, and the generic cart refuses it
  *     (USE_PROMO_CARD_PAGE).
@@ -48,7 +56,11 @@ import {
   postTableCardPreviewRaw,
   postTableCardsPdfRaw,
   putPrintSocialLinkRaw,
+  getTableCardSetupRaw,
+  uploadGalleryImageRaw,
+  uploadRestaurantLogoRaw,
 } from "../../../utils/printBuildersApi";
+import { solidPng, unreadablePng } from "../../../utils/imageFixture";
 import { probePrintBuilders, requireRelease } from "../../../utils/releaseGate";
 import {
   addSupplyCartItemRaw,
@@ -409,6 +421,168 @@ test.describe("Owner — Print Shop builders API @print-builders", () => {
     );
     expect(isPdf(proof.body)).toBe(true);
   });
+
+  test(
+    "TC-2330: a gallery photo whose pixels can't be read is left off the card — the preview and proof never fail",
+    { tag: ["@card-photos"] },
+    async () => {
+      await allure.description(
+        "Production (2026-12): some gallery photos are 10/12-bit AVIFs whose size reads but whose pixels " +
+          "the server's decoder can't decode. Picking one turned every table-card preview into a 500 " +
+          "('An unexpected error occurred'). Here a PNG cut off after its header (2400×1800 by its header, " +
+          "so it passes the print-size check and reaches the decode) is uploaded to the gallery as it is " +
+          "stored on production — as sent, undecoded. The preview is still a PNG with " +
+          "X-Photo-Quality BLOCK (the page says the photo is left off), and the proof is still a PDF. " +
+          "A decodable gallery photo, for contrast, previews with a verdict other than BLOCK. " +
+          "Gated on `cardPhotoUnreadable` (RestauNax PR #1254)."
+      );
+      test.setTimeout(180_000);
+      const owner = await ownerToken();
+      const face = { ...CARD, label: null };
+
+      const readable = await uploadGalleryImageRaw(
+        owner,
+        restaurantId,
+        {
+          buffer: solidPng(2000, 2000),
+          filename: "readable.png",
+          mimeType: "image/png",
+        },
+        `Readable ${runId}`
+      );
+      expect(readable.status, JSON.stringify(readable.data)).toBe(201);
+      const unreadable = await uploadGalleryImageRaw(
+        owner,
+        restaurantId,
+        {
+          buffer: unreadablePng(),
+          filename: "unreadable.png",
+          mimeType: "image/png",
+        },
+        `Unreadable ${runId}`
+      );
+      expect(unreadable.status, JSON.stringify(unreadable.data)).toBe(201);
+      const readableId = readable.data.image!.id;
+      const unreadableId = unreadable.data.image!.id;
+
+      // Both are this restaurant's photos to choose from.
+      const listed = await listPrintPhotosRaw(owner, restaurantId, "gallery");
+      expect(listed.status).toBe(200);
+      expect(listed.data.data.photos.map((p) => p.id)).toEqual(
+        expect.arrayContaining([readableId, unreadableId])
+      );
+
+      const broken = await postTableCardPreviewRaw(owner, restaurantId, {
+        ...face,
+        photo: { source: "gallery", id: unreadableId },
+      });
+      requireRelease(
+        "cardPhotoUnreadable",
+        broken.status !== 500,
+        `preview → ${broken.status} ${broken.json ? JSON.stringify(broken.json) : ""}`
+      );
+      expect(
+        broken.status,
+        broken.json ? JSON.stringify(broken.json) : ""
+      ).toBe(200);
+      expect(broken.contentType).toContain("image/png");
+      expect(isPng(broken.body)).toBe(true);
+      expect(broken.headers.get("x-photo-quality")).toBe("BLOCK");
+
+      const proof = await postTableCardsPdfRaw(owner, restaurantId, {
+        ...ONE_SAME_CARD,
+        ...CARD,
+        proof: true,
+        photo: { source: "gallery", id: unreadableId },
+      });
+      expect(proof.status, proof.json ? JSON.stringify(proof.json) : "").toBe(
+        200
+      );
+      expect(isPdf(proof.body)).toBe(true);
+
+      const fine = await postTableCardPreviewRaw(owner, restaurantId, {
+        ...face,
+        photo: { source: "gallery", id: readableId },
+      });
+      expect(fine.status, fine.json ? JSON.stringify(fine.json) : "").toBe(200);
+      expect(isPng(fine.body)).toBe(true);
+      expect(fine.headers.get("x-photo-quality")).toMatch(
+        /^(OK|WARN_MINOR|WARN_MAJOR)$/
+      );
+    }
+  );
+
+  test(
+    "TC-2332: the logo warning says exactly what happened — too small and left off, small and soft, unreadable, or fine — with the logo's width",
+    { tag: ["@card-logo"] },
+    async () => {
+      await allure.description(
+        "Production (2026-12): a restaurant's 140×56 px logo looked fine on its website but was left off " +
+          "every table card, and the builder only said 'Your logo may print soft or could not be loaded'. " +
+          "The setup's brandWarnings now carry `logoIssue`: the card prints the logo at least 1 in wide, so " +
+          "300 px is the width to aim for. 140 px → TOO_SMALL (left off), 200 px → SMALL (printed, soft), " +
+          "a file that can't be decoded → UNREADABLE (no width), 600 px → null. `lowResolutionLogo` stays " +
+          "true whenever there is an issue, for older clients. The promo card builder's setup agrees. " +
+          "Gated on `cardLogoIssue`."
+      );
+      test.setTimeout(180_000);
+      const owner = await ownerToken();
+      const setLogo = async (buffer: Buffer) => {
+        const up = await uploadRestaurantLogoRaw(owner, restaurantId, {
+          buffer,
+          filename: "logo.png",
+          mimeType: "image/png",
+        });
+        expect(up.status, JSON.stringify(up.data)).toBe(200);
+      };
+      const warnings = async () => {
+        const res = await getTableCardSetupRaw(owner, restaurantId);
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        return res.data.data.brandWarnings;
+      };
+
+      // A fresh restaurant has no logo: nothing to say about it.
+      const none = await warnings();
+      requireRelease("cardLogoIssue", "logoIssue" in none);
+      expect(none.logoIssue).toBeNull();
+
+      await setLogo(solidPng(140, 56));
+      const tooSmall = await warnings();
+      expect(tooSmall.lowResolutionLogo).toBe(true);
+      expect(tooSmall.logoIssue).toEqual({
+        reason: "TOO_SMALL",
+        widthPx: 140,
+        recommendedWidthPx: 300,
+      });
+      const promo = await getPromoCardSetupRaw(owner, restaurantId);
+      expect(promo.status).toBe(200);
+      expect(promo.data.data.brandWarnings).toMatchObject({
+        lowResolutionLogo: true,
+        logoIssue: { reason: "TOO_SMALL", widthPx: 140 },
+      });
+
+      await setLogo(solidPng(200, 80));
+      expect((await warnings()).logoIssue).toEqual({
+        reason: "SMALL",
+        widthPx: 200,
+        recommendedWidthPx: 300,
+      });
+
+      await setLogo(unreadablePng(600, 240));
+      const unreadable = await warnings();
+      expect(unreadable.lowResolutionLogo).toBe(true);
+      expect(unreadable.logoIssue).toEqual({
+        reason: "UNREADABLE",
+        widthPx: null,
+        recommendedWidthPx: 300,
+      });
+
+      await setLogo(solidPng(600, 240));
+      const fine = await warnings();
+      expect(fine.lowResolutionLogo).toBe(false);
+      expect(fine.logoIssue).toBeNull();
+    }
+  );
 
   test("TC-1124: the follow-us code always redirects — to the saved profile, else somewhere safe, never an error", async () => {
     await allure.description(
