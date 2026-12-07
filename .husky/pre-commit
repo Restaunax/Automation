@@ -1,5 +1,10 @@
+#!/usr/bin/env sh
 export NVM_DIR="$HOME/.nvm"
 [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
+
+# Without node_modules, lint-staged cannot format or lint: stop instead of
+# committing unchecked files.
+[ -d node_modules ] || { echo "pre-commit: dependencies are not installed. Run: npm ci" >&2; exit 1; }
 
 # Type-check the whole project, then lint + format staged files
 npm run typecheck

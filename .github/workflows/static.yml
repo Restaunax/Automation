@@ -1,5 +1,7 @@
 # Static checks — no secrets, no QA access, ~1 minute. Blocks merge on failure.
 # See CI_PLAN.md for the full pipeline design.
+# Local twin: scripts/verify.sh (`npm run verify`, run by the pre-push hook).
+# Adding or changing a step here means changing it there in the same PR.
 name: static
 
 on:
