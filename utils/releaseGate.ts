@@ -296,9 +296,10 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/menu-tv-pricing-terms: HQ chooses how one restaurant is
    *  charged for Menu TVs (per screen, a package, or flat), can change it,
    *  and the pairing dialog says what one more TV adds to the bill
-   *  (`GET /api/menu-tv/restaurants/:id/pair-billing`). Flip once it is on QA
-   *  and green there. */
-  menuTvPricingTerms: false,
+   *  (`GET /api/menu-tv/restaurants/:id/pair-billing`). */
+  // On QA: RestauNax #1247 merged 2026-12-07 and TC-2327..2329 ran and
+  // passed there the same day, so a miss now fails.
+  menuTvPricingTerms: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
