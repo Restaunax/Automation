@@ -309,6 +309,16 @@ $( (cd "$dir" && { ls -d "$d"/__tests__/* "$d/$base".test.* "$d/$base".spec.* 2>
 HELP_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/restaunax-verify/restaunax"
 HELP_SPARSE_PATH=restaunax-backend/src/data/help
 
+# git for the cache repo only. Inside a git hook, git exports GIT_DIR (and
+# friends) for the repo being pushed, and a plain `git -C <cache>` obeys them:
+# it would fetch --depth 1 into the pushed repo and make it shallow. So these
+# variables are cleared for every command aimed at the cache.
+_help_git() {
+  env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_COMMON_DIR \
+    -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES -u GIT_PREFIX \
+    -u GIT_NAMESPACE git "$@"
+}
+
 # Prints the articles folder; fails the run when it cannot be had.
 _help_articles_dir() {
   if [ -n "${RESTAUNAX_HELP_DIR:-}" ]; then
@@ -320,16 +330,16 @@ _help_articles_dir() {
   url=$(printf '%s' "$origin" | sed -E 's#[^/:]+$#restaunax.git#')
   export GIT_TERMINAL_PROMPT=0
   if [ -d "$HELP_CACHE_DIR/.git" ]; then
-    if git -C "$HELP_CACHE_DIR" fetch -q --depth 1 origin qa >/dev/null 2>&1 \
-      && git -C "$HELP_CACHE_DIR" checkout -q --detach FETCH_HEAD >/dev/null 2>&1; then
+    if _help_git -C "$HELP_CACHE_DIR" fetch -q --depth 1 origin qa >/dev/null 2>&1 \
+      && _help_git -C "$HELP_CACHE_DIR" checkout -q --detach FETCH_HEAD >/dev/null 2>&1; then
       :
     else
-      echo "  ⚠ Could not refresh the help articles; using the copy from $(git -C "$HELP_CACHE_DIR" log -1 --format=%cd --date=short 2>/dev/null)." >&2
+      echo "  ⚠ Could not refresh the help articles; using the copy from $(_help_git -C "$HELP_CACHE_DIR" log -1 --format=%cd --date=short 2>/dev/null)." >&2
     fi
   else
     mkdir -p "$(dirname "$HELP_CACHE_DIR")"
-    if ! git clone -q --depth 1 --filter=blob:none --sparse -b qa "$url" "$HELP_CACHE_DIR" >/dev/null 2>&1 \
-      || ! git -C "$HELP_CACHE_DIR" sparse-checkout set "$HELP_SPARSE_PATH" >/dev/null 2>&1; then
+    if ! _help_git clone -q --depth 1 --filter=blob:none --sparse -b qa "$url" "$HELP_CACHE_DIR" >/dev/null 2>&1 \
+      || ! _help_git -C "$HELP_CACHE_DIR" sparse-checkout set "$HELP_SPARSE_PATH" >/dev/null 2>&1; then
       rm -rf "$HELP_CACHE_DIR"
       verify_fail "Could not download the owner help articles from $url (branch qa)." \
         "  This check needs read access to the restaunax repo, with the same GitHub sign-in you push with."
