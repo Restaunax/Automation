@@ -317,8 +317,10 @@ export const RELEASED_ON_QA = {
   /** RestauNax fix/card-logo-warning-says-why: the card builders' setup
    *  carries `brandWarnings.logoIssue` (UNREADABLE / TOO_SMALL / SMALL, the
    *  logo's width and the 300 px to aim for), so the page says exactly what
-   *  happened to the logo. Flip once it is on QA and green there. */
-  cardLogoIssue: false,
+   *  happened to the logo. */
+  // On QA: RestauNax #1255 merged 2026-12-07 and TC-2332 ran and passed
+  // there the same day, so a miss now fails.
+  cardLogoIssue: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
