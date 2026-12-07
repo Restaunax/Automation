@@ -21,7 +21,7 @@
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
  * `--grep @owner-gift-cards`, `--grep @send-receipt`,
  * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
- * `--grep @customer-account`.
+ * `--grep @customer-account`, `--grep @menu-tv-pricing`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -293,11 +293,19 @@ export const RELEASED_ON_QA = {
    *  a `maxRedemptions` sent by an older page is ignored. Until it is on QA
    *  the card keeps the limit the request sent. Flip once green there. */
   promoCardLimitIsQuantity: true,
+  /** RestauNax feat/menu-tv-pricing-terms: HQ chooses how one restaurant is
+   *  charged for Menu TVs (per screen, a package, or flat), can change it,
+   *  and the pairing dialog says what one more TV adds to the bill
+   *  (`GET /api/menu-tv/restaurants/:id/pair-billing`). Flip once it is on QA
+   *  and green there. */
+  menuTvPricingTerms: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  menuTvPricingTerms:
+    "Menu TVs pricing per restaurant (RestauNax feat/menu-tv-pricing-terms) is not on this environment yet: HQ's add-on rows carry no supportsTerms",
   promoCardLimitIsQuantity:
     "A promo card's limit follows the quantity ordered (RestauNax feat/promo-card-limit-follows-quantity) is not on this environment yet",
   promoCardsShopOnly:
@@ -1061,4 +1069,28 @@ export async function probePromoCardsShopOnly(
     accessToken
   );
   return res.status === 200 && Array.isArray(res.data?.data?.cards);
+}
+
+/**
+ * Is Menu TVs pricing per restaurant deployed? HQ's add-on rows for a
+ * restaurant carry `supportsTerms` only with the change. Read-only.
+ */
+export async function probeMenuTvPricingTerms(
+  adminToken: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<unknown>(
+    "GET",
+    `/api/admin/addons/restaurants/${restaurantId}`,
+    undefined,
+    adminToken
+  );
+  return (
+    res.status === 200 &&
+    Array.isArray(res.data) &&
+    res.data.some(
+      (row) =>
+        !!row && typeof row === "object" && "supportsTerms" in (row as object)
+    )
+  );
 }
