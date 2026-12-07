@@ -72,6 +72,7 @@ import {
 } from "../../../utils/addonRequestGate";
 import { waitForEmail } from "../../../utils/emailHelper";
 import {
+  probeMenuTvPricingTerms,
   probeRequestFlowStage6,
   requireRelease,
 } from "../../../utils/releaseGate";
@@ -187,6 +188,8 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
   let cancelledWaitingId = "";
   let seedToken = "";
   let seedId = "";
+  /** Menu TVs pricing per restaurant deployed (feat/menu-tv-pricing-terms). */
+  let tvPricing = false;
 
   const rows = async (token = ownerToken, id = restaurantId) => {
     const r = await ownerAddonsRaw(token, id, "GET");
@@ -286,6 +289,7 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
       seedId = readSharedState().restaurantId;
     }
     if (live) await resetSeed();
+    if (seedId) tvPricing = await probeMenuTvPricingTerms(adminToken, seedId);
   });
 
   test.afterAll(async () => {
@@ -1157,6 +1161,219 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
       expect(p).toHaveProperty("pendingRequestAt");
       expect(p).toHaveProperty("pendingRequestStatus");
     }
+  });
+
+  // ── Menu TVs: the price is chosen for each restaurant ─────────────────────
+  // RestauNax feat/menu-tv-pricing-terms (docs/features/ADDON_BILLING.md
+  // §6.10). On the seed restaurant (a real Stripe test-mode subscription);
+  // Menu TVs is taken off again at the end, and before, by resetSeed.
+
+  const PACKAGE = {
+    mode: "PACKAGE",
+    monthlyUsd: 49.99,
+    includedUnits: 10,
+    perUnitUsd: 5,
+  };
+  const hqTvRow = async () => {
+    const listed = await adminAddonsRaw<Rec[]>(
+      adminToken,
+      "GET",
+      `/restaurants/${seedId}`
+    );
+    expect(listed.status, JSON.stringify(listed.data)).toBe(200);
+    return list(listed.data).find(
+      (a) => (a.addon as Rec | null)?.feature === "MENU_TVS"
+    );
+  };
+  const pairNotice = (lang = "en") =>
+    apiRequestRaw<{ data?: { notice?: Rec | null } }>(
+      "GET",
+      `/api/menu-tv/restaurants/${seedId}/pair-billing`,
+      undefined,
+      seedToken,
+      { "Accept-Language": lang }
+    );
+  const needSeed = () =>
+    test.skip(
+      !seedToken || !seedId,
+      "OWNER_EMAIL / OWNER_PASSWORD not set (the seed restaurant)"
+    );
+
+  test("TC-2327: HQ turns Menu TVs on as a package of screens; HQ and the owner see the package, and pairing is never refused @menu-tv-pricing", async () => {
+    needSeed();
+    requireRelease("menuTvPricingTerms", tvPricing);
+    test.setTimeout(120_000);
+    await resetSeed();
+    const before = await hqTvRow();
+    expect(before, "the catalog has a Menu TVs add-on").toBeTruthy();
+    expect(before).toMatchObject({
+      supportsTerms: true,
+      isActive: false,
+      terms: null,
+    });
+    const addonId = String((before!.addon as Rec).id);
+
+    // Before it is on, one more TV changes nothing: no notice, no error.
+    const off = await pairNotice();
+    expect([200, 403], JSON.stringify(off.data)).toContain(off.status);
+    if (off.status === 200) expect(off.data.data?.notice).toBeNull();
+
+    const attached = await adminAddonsRaw(
+      adminToken,
+      "POST",
+      `/restaurants/${seedId}`,
+      { addonId, billingInterval: "monthly", offerTrial: false, terms: PACKAGE }
+    );
+    expect(attached.status, JSON.stringify(attached.data)).toBe(201);
+
+    expect(await hqTvRow()).toMatchObject({
+      isActive: true,
+      terms: PACKAGE,
+      scheduledTerms: null,
+    });
+    expect(await featuresOf(seedToken, seedId)).toContain("MENU_TVS");
+    const page = await rows(seedToken, seedId);
+    expect(row(page, "MENU_TVS")).toMatchObject({ source: "ADDON" });
+    expect(page.menuTvBilling).toMatchObject({
+      includedUnits: 10,
+      terms: { mode: "PACKAGE", includedUnits: 10 },
+      nextTerms: null,
+    });
+
+    // The notice the pairing dialog shows: words from the server, in the
+    // caller's language, and never a refusal.
+    const en = await pairNotice("en");
+    expect(en.status, JSON.stringify(en.data)).toBe(200);
+    const notice = en.data.data?.notice as Rec;
+    expect(notice, "a package has a notice").toBeTruthy();
+    expect(["INCLUDED", "EXTRA", "ALREADY_COUNTED"]).toContain(notice.kind);
+    expect(notice.includedUnits).toBe(10);
+    expect(String(notice.message)).toMatch(/screen/i);
+    expect(String(notice.message)).not.toContain("pairBilling");
+    const es = await pairNotice("es");
+    expect(String((es.data.data?.notice as Rec).message)).toMatch(/pantalla/i);
+    // Another owner can't read this restaurant's notice.
+    const other = await apiRequestRaw(
+      "GET",
+      `/api/menu-tv/restaurants/${seedId}/pair-billing`,
+      undefined,
+      otherOwner
+    );
+    expect([403, 404]).toContain(other.status);
+  });
+
+  test("TC-2328: HQ changes the pricing: a half-filled package is refused in words, any price from zero up is accepted, and the same pricing again changes nothing @menu-tv-pricing", async () => {
+    needSeed();
+    requireRelease("menuTvPricingTerms", tvPricing);
+    test.setTimeout(120_000);
+    const tv = await hqTvRow();
+    expect(tv, "TC-2327 left Menu TVs on").toMatchObject({ isActive: true });
+    const path = `/restaurants/instances/${String(tv!.activeInstanceId)}/terms`;
+
+    const same = await adminAddonsRaw(adminToken, "PUT", path, {
+      terms: PACKAGE,
+    });
+    expect(same.status, JSON.stringify(same.data)).toBe(200);
+    expect(same.data.data).toMatchObject({ changed: false });
+
+    for (const bad of [
+      { ...PACKAGE, includedUnits: 0 },
+      { ...PACKAGE, monthlyUsd: -1 },
+      { mode: "WHATEVER", monthlyUsd: 1, includedUnits: 1, perUnitUsd: 1 },
+    ]) {
+      const refused = await adminAddonsRaw(adminToken, "PUT", path, {
+        terms: bad,
+      });
+      expect(refused.status, JSON.stringify(bad)).toBe(400);
+      expect(String(refused.data.message)).not.toMatch(/^error:|addon\.terms/);
+    }
+    // An owner can't change it.
+    const asOwner = await adminAddonsRaw(seedToken, "PUT", path, {
+      terms: PACKAGE,
+    });
+    expect([401, 403]).toContain(asOwner.status);
+
+    // $1 a screen is far under the pricing guide's floor: allowed.
+    const cheap = {
+      mode: "PER_UNIT",
+      monthlyUsd: null,
+      includedUnits: 0,
+      perUnitUsd: 1,
+    };
+    const changed = await adminAddonsRaw(adminToken, "PUT", path, {
+      terms: cheap,
+    });
+    expect(changed.status, JSON.stringify(changed.data)).toBe(200);
+    const result = changed.data.data as Rec;
+    expect(result.changed).toBe(true);
+    // On a real Stripe subscription the change waits for the next billing
+    // period; on a demo one it applies at once.
+    const waiting = result.scheduledTerms as Rec | null;
+    if (waiting) {
+      expect(waiting).toMatchObject({ mode: "PER_UNIT", perUnitUsd: 1 });
+      expect(Date.parse(String(waiting.startsAt))).toBeGreaterThan(Date.now());
+      expect(result.terms).toMatchObject({ mode: "PACKAGE" });
+      expect((await hqTvRow())?.scheduledTerms).toMatchObject({
+        mode: "PER_UNIT",
+      });
+      expect((await rows(seedToken, seedId)).menuTvBilling).toMatchObject({
+        nextTerms: { mode: "PER_UNIT" },
+      });
+    } else {
+      expect(result.terms).toMatchObject({ mode: "PER_UNIT", perUnitUsd: 1 });
+    }
+  });
+
+  test("TC-2329: only Menu TVs can be priced this way; taking Menu TVs off ends its pricing @menu-tv-pricing", async () => {
+    needSeed();
+    requireRelease("menuTvPricingTerms", tvPricing);
+    test.setTimeout(120_000);
+    const listed = await adminAddonsRaw<Rec[]>(
+      adminToken,
+      "GET",
+      `/restaurants/${seedId}`
+    );
+    const team = list(listed.data).find(
+      (a) =>
+        (a.addon as Rec | null)?.feature === "TEAM_BUNDLE" &&
+        !a.isActive &&
+        !a.featureAlreadyEntitled
+    );
+    if (team) {
+      expect(team.supportsTerms).toBe(false);
+      const refused = await adminAddonsRaw(
+        adminToken,
+        "POST",
+        `/restaurants/${seedId}`,
+        {
+          addonId: String((team.addon as Rec).id),
+          billingInterval: "monthly",
+          offerTrial: false,
+          terms: PACKAGE,
+        }
+      );
+      expect(refused.status, JSON.stringify(refused.data)).toBe(400);
+      expect(await featuresOf(seedToken, seedId)).not.toContain("TEAM_BUNDLE");
+    }
+
+    await resetSeed();
+    expect(await featuresOf(seedToken, seedId)).not.toContain("MENU_TVS");
+    expect(await hqTvRow()).toMatchObject({
+      isActive: false,
+      terms: null,
+      scheduledTerms: null,
+    });
+    // Added again with no pricing: the catalog price, no row saved.
+    const addonId = String(((await hqTvRow())!.addon as Rec).id);
+    const plain = await adminAddonsRaw(
+      adminToken,
+      "POST",
+      `/restaurants/${seedId}`,
+      { addonId, billingInterval: "monthly", offerTrial: false }
+    );
+    expect(plain.status, JSON.stringify(plain.data)).toBe(201);
+    expect(await hqTvRow()).toMatchObject({ isActive: true, terms: null });
+    await resetSeed();
   });
 
   test.fixme("TC-785: trial — HQ attaching a requested add-on with 'Start the free trial' starts its 30-day trial once per feature; a second attach after removal bills at once", async () => {
