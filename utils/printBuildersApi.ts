@@ -368,3 +368,64 @@ export function deleteGalleryImageRaw(
     token
   );
 }
+
+/** What happened to the logo on the cards (RestauNax: brandWarnings.logoIssue). */
+export interface CardLogoIssue {
+  reason: "UNREADABLE" | "TOO_SMALL" | "SMALL";
+  widthPx: number | null;
+  recommendedWidthPx: number;
+}
+
+export interface CardBrandWarnings {
+  fallbackPalette: boolean;
+  lowResolutionLogo: boolean;
+  /** Absent from a backend before the exact logo warning. */
+  logoIssue?: CardLogoIssue | null;
+}
+
+/** GET /restaurant/:id/table-qr-cards — the builder's setup (brandWarnings). */
+export function getTableCardSetupRaw(
+  token: string,
+  restaurantId: string
+): Promise<RawResponse<PrintEnvelope<{ brandWarnings: CardBrandWarnings }>>> {
+  return apiRequestRaw(
+    "GET",
+    `/restaurant/${restaurantId}/table-qr-cards`,
+    undefined,
+    token
+  );
+}
+
+/**
+ * POST /upload/restaurant/logo/:restaurantId — the restaurant's logo
+ * (multer field `item`), stored as sent.
+ */
+export async function uploadRestaurantLogoRaw(
+  token: string,
+  restaurantId: string,
+  file: { buffer: Buffer; filename: string; mimeType: string }
+): Promise<RawResponse<{ logoUrl?: string }>> {
+  const form = new FormData();
+  form.append(
+    "item",
+    new Blob([new Uint8Array(file.buffer)], { type: file.mimeType }),
+    file.filename
+  );
+  const res = await fetch(
+    `${BACKEND_URL}/upload/restaurant/logo/${restaurantId}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    }
+  );
+  const text = await res.text();
+  let data: unknown = text;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* leave as text */
+  }
+  return { status: res.status, ok: res.ok, data: data as { logoUrl?: string } };
+}

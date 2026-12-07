@@ -21,7 +21,7 @@
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
  * `--grep @owner-gift-cards`, `--grep @send-receipt`,
  * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
- * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`.
+ * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -314,11 +314,18 @@ export const RELEASED_ON_QA = {
   // On QA: TC-2331 ran and passed there on 2026-12-07 (and fails with the
   // old Drawer layer forced back), so a miss now fails.
   cardPhotoPickerInHq: true,
+  /** RestauNax fix/card-logo-warning-says-why: the card builders' setup
+   *  carries `brandWarnings.logoIssue` (UNREADABLE / TOO_SMALL / SMALL, the
+   *  logo's width and the 300 px to aim for), so the page says exactly what
+   *  happened to the logo. Flip once it is on QA and green there. */
+  cardLogoIssue: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  cardLogoIssue:
+    "The exact logo warning (RestauNax fix/card-logo-warning-says-why) is not on this environment yet: the table card setup's brandWarnings carry no logoIssue",
   cardPhotoUnreadable:
     "An undecodable card photo is left off instead of failing the preview (RestauNax PR #1254, fix/supply-shop-card-photos) is not on this environment yet: the preview answers 500",
   cardPhotoPickerInHq:

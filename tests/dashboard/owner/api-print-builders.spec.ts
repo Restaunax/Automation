@@ -1,6 +1,6 @@
 /**
  * api-print-builders.spec.ts — the Print Shop builders' API contract
- * (TC-1120..1125 + TC-2330, `@print-builders`).
+ * (TC-1120..1125 + TC-2330, TC-2332, `@print-builders`).
  *
  * RestauNax print builders (docs/features/TABLE_QR_CARD_DESIGNS.md "Photo and
  * follow code" + "No free print files", PROMO_CARD_DESIGNS.md):
@@ -18,6 +18,10 @@
  *     (X-Photo-Quality BLOCK), never a failed preview or proof (TC-2330,
  *     `@card-photos`, gated on `cardPhotoUnreadable`). Its gallery photos
  *     go with the throwaway restaurant.
+ *   - The logo warning names what happened and the logo's width
+ *     (`brandWarnings.logoIssue`: TOO_SMALL / SMALL / UNREADABLE / null —
+ *     TC-2332, `@card-logo`, gated on `cardLogoIssue`). It sets the
+ *     throwaway restaurant's logo.
  *   - The promo card is a builder product now, offered without the
  *     PROMO_CARDS feature, and the generic cart refuses it
  *     (USE_PROMO_CARD_PAGE).
@@ -52,7 +56,9 @@ import {
   postTableCardPreviewRaw,
   postTableCardsPdfRaw,
   putPrintSocialLinkRaw,
+  getTableCardSetupRaw,
   uploadGalleryImageRaw,
+  uploadRestaurantLogoRaw,
 } from "../../../utils/printBuildersApi";
 import { solidPng, unreadablePng } from "../../../utils/imageFixture";
 import { probePrintBuilders, requireRelease } from "../../../utils/releaseGate";
@@ -503,6 +509,78 @@ test.describe("Owner — Print Shop builders API @print-builders", () => {
       expect(fine.headers.get("x-photo-quality")).toMatch(
         /^(OK|WARN_MINOR|WARN_MAJOR)$/
       );
+    }
+  );
+
+  test(
+    "TC-2332: the logo warning says exactly what happened — too small and left off, small and soft, unreadable, or fine — with the logo's width",
+    { tag: ["@card-logo"] },
+    async () => {
+      await allure.description(
+        "Production (2026-12): a restaurant's 140×56 px logo looked fine on its website but was left off " +
+          "every table card, and the builder only said 'Your logo may print soft or could not be loaded'. " +
+          "The setup's brandWarnings now carry `logoIssue`: the card prints the logo at least 1 in wide, so " +
+          "300 px is the width to aim for. 140 px → TOO_SMALL (left off), 200 px → SMALL (printed, soft), " +
+          "a file that can't be decoded → UNREADABLE (no width), 600 px → null. `lowResolutionLogo` stays " +
+          "true whenever there is an issue, for older clients. The promo card builder's setup agrees. " +
+          "Gated on `cardLogoIssue`."
+      );
+      test.setTimeout(180_000);
+      const owner = await ownerToken();
+      const setLogo = async (buffer: Buffer) => {
+        const up = await uploadRestaurantLogoRaw(owner, restaurantId, {
+          buffer,
+          filename: "logo.png",
+          mimeType: "image/png",
+        });
+        expect(up.status, JSON.stringify(up.data)).toBe(200);
+      };
+      const warnings = async () => {
+        const res = await getTableCardSetupRaw(owner, restaurantId);
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        return res.data.data.brandWarnings;
+      };
+
+      // A fresh restaurant has no logo: nothing to say about it.
+      const none = await warnings();
+      requireRelease("cardLogoIssue", "logoIssue" in none);
+      expect(none.logoIssue).toBeNull();
+
+      await setLogo(solidPng(140, 56));
+      const tooSmall = await warnings();
+      expect(tooSmall.lowResolutionLogo).toBe(true);
+      expect(tooSmall.logoIssue).toEqual({
+        reason: "TOO_SMALL",
+        widthPx: 140,
+        recommendedWidthPx: 300,
+      });
+      const promo = await getPromoCardSetupRaw(owner, restaurantId);
+      expect(promo.status).toBe(200);
+      expect(promo.data.data.brandWarnings).toMatchObject({
+        lowResolutionLogo: true,
+        logoIssue: { reason: "TOO_SMALL", widthPx: 140 },
+      });
+
+      await setLogo(solidPng(200, 80));
+      expect((await warnings()).logoIssue).toEqual({
+        reason: "SMALL",
+        widthPx: 200,
+        recommendedWidthPx: 300,
+      });
+
+      await setLogo(unreadablePng(600, 240));
+      const unreadable = await warnings();
+      expect(unreadable.lowResolutionLogo).toBe(true);
+      expect(unreadable.logoIssue).toEqual({
+        reason: "UNREADABLE",
+        widthPx: null,
+        recommendedWidthPx: 300,
+      });
+
+      await setLogo(solidPng(600, 240));
+      const fine = await warnings();
+      expect(fine.lowResolutionLogo).toBe(false);
+      expect(fine.logoIssue).toBeNull();
     }
   );
 
