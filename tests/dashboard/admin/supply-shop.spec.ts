@@ -1,5 +1,5 @@
 /**
- * supply-shop.spec.ts — Admin → Cards & Codes → Supply Shop (TC-456..468, TC-1126).
+ * supply-shop.spec.ts — Admin → Cards & Codes → Supply Shop (TC-456..468, TC-1126, TC-2331).
  *
  * The admin side of "place now, charge at fulfilment": the design queue and
  * artwork preflight, the Finalise dialog (the ONE place money moves — final
@@ -8,7 +8,9 @@
  * RestauNax #1075; since the print-builders release it suggests each price
  * from a target markup on what the vendor charges), placing an order on a
  * restaurant's behalf (the API; the UI now opens the restaurant's own shop
- * full-screen as HQ — TC-1126), and the physical-gift-card outcome of a
+ * full-screen as HQ — TC-1126; its photo picker opens above that full-screen
+ * view and the chosen photo reaches the card — TC-2331), and the
+ * physical-gift-card outcome of a
  * finalisation: a minted batch and its CSV.
  *
  * Own throwaway tenant (owner acts through the API only; the admin drives
@@ -29,7 +31,17 @@ import {
   type AdminSupplyShopPage,
 } from "../../../pages/dashboard/admin/AdminSupplyShopPage";
 import { generateRunId } from "../../../utils/testData";
-import { probePrintBuilders, requireRelease } from "../../../utils/releaseGate";
+import {
+  probeCardPhotoPickerInHq,
+  probePrintBuilders,
+  requireRelease,
+} from "../../../utils/releaseGate";
+import { createOwnerSupplyCartPage } from "../../../pages/dashboard/owner/OwnerSupplyCartPage";
+import {
+  deleteGalleryImageRaw,
+  uploadGalleryImageRaw,
+} from "../../../utils/printBuildersApi";
+import { solidPng } from "../../../utils/imageFixture";
 import { waitForEmail } from "../../../utils/emailHelper";
 import { csvToObjects } from "../../../utils/csvHelper";
 import { giftCardPassingPdf, letterPdf } from "../../../utils/pdfFixture";
@@ -37,6 +49,7 @@ import {
   apiLogin,
   createSecondOwner,
   deleteTestRestaurant,
+  ensureOrderingSlug,
   setFeatureOverrideAdminRaw,
   deleteFeatureOverrideAdminRaw,
   putGiftCardConfigAdminRaw,
@@ -125,6 +138,11 @@ test.describe("Admin — Supply shop", () => {
   let baseline = { compedCost: 0 };
   /** The print-builders release (new Finalise dialog, HQ shop) is on this stack. */
   let printBuilders = false;
+  /** RestauNax PR #1254's dashboard half (picker above HQ's shop) is on this stack. */
+  let cardPhotoPickerInHq = false;
+  /** The gallery photo TC-2331 picks; removed in afterAll. */
+  const galleryPhotoTitle = `Automation card photo ${runId}`;
+  let galleryPhotoId = "";
 
   const ownerApi = async () =>
     (await apiLogin(ownerEmail, ownerPassword)).accessToken;
@@ -180,6 +198,27 @@ test.describe("Admin — Supply shop", () => {
       );
     variantId = await resolveGiftCardVariantId(adminToken);
     printBuilders = await probePrintBuilders(adminToken, restaurantId);
+    cardPhotoPickerInHq = await probeCardPhotoPickerInHq();
+    // TC-2331: the table card builder needs an ordering link (the card
+    // prints it) and a gallery photo to pick. The slug is set only if the
+    // restaurant has none.
+    await ensureOrderingSlug(
+      adminToken,
+      "restaurant",
+      restaurantId,
+      `auto-supply-${runId}`
+    );
+    const photo = await uploadGalleryImageRaw(
+      tenant.accessToken,
+      restaurantId,
+      {
+        buffer: solidPng(2000, 2000),
+        filename: "card-photo.png",
+        mimeType: "image/png",
+      },
+      galleryPhotoTitle
+    );
+    galleryPhotoId = photo.data?.image?.id ?? "";
 
     const finance = await getAdminFinanceRaw(adminToken);
     if (finance.ok) {
@@ -213,6 +252,14 @@ test.describe("Admin — Supply shop", () => {
           /* terminal already (IN_PRODUCTION cannot be cancelled) — fine */
         });
       }
+    }
+    if (token && galleryPhotoId) {
+      // OWNER2 may be a long-lived restaurant: leave its gallery as found.
+      await deleteGalleryImageRaw(token, restaurantId, galleryPhotoId).catch(
+        () => {
+          /* already gone */
+        }
+      );
     }
     await deleteFeatureOverrideAdminRaw(
       adminToken,
@@ -585,6 +632,82 @@ test.describe("Admin — Supply shop", () => {
       adminPage.getByRole("tab", { name: "Design queue" })
     ).toBeVisible();
   });
+
+  test(
+    "TC-2331: in HQ's full-screen shop the photo picker opens on top, and the photo HQ picks reaches the card",
+    { tag: ["@card-photos"] },
+    async ({ adminPage }) => {
+      await allure.description(
+        "Production (2026-12): HQ → Place order for a restaurant → Table QR cards → 'Add a photo' loaded " +
+          "the restaurant's photos but showed nothing: the picker (a side sheet, MUI Drawer layer 1200) " +
+          "opened BEHIND HQ's full-screen shop (a Dialog, layer 1300). Here the picker's 'Your photos' tab " +
+          "must be the element actually under the pointer (not just rendered), the restaurant's gallery " +
+          "photo can be clicked, and the card preview is re-drawn with that photo (200). " +
+          "Gated on `cardPhotoPickerInHq` (RestauNax PR #1254)."
+      );
+      requireRelease("printBuilders", printBuilders);
+      requireRelease("cardPhotoPickerInHq", cardPhotoPickerInHq);
+      expect(galleryPhotoId, "beforeAll uploaded a gallery photo").toBeTruthy();
+
+      await admin.goto();
+      await admin.openShopForRestaurant();
+      await admin.pickRestaurant(restaurantName);
+      await admin.openTheirShopButton().click();
+      await expect(admin.shopForBanner(restaurantName)).toBeVisible({
+        timeout: 15_000,
+      });
+
+      // The restaurant's own builder, inside HQ's full-screen dialog.
+      const shop = createOwnerSupplyCartPage(adminPage);
+      await shop.openProduct("Table QR cards");
+      await expect(shop.extrasTitle()).toBeVisible({ timeout: 15_000 });
+      await shop.addPhotoButton().click();
+
+      const yourPhotos = shop.photoSourceTab("Your photos");
+      await expect(yourPhotos).toBeVisible();
+      // Rendered is not enough — behind the dialog it was "visible" too.
+      // The tab must be what a click at its centre lands on.
+      await expect
+        .poll(
+          () =>
+            yourPhotos.evaluate((el) => {
+              const r = el.getBoundingClientRect();
+              const hit = document.elementFromPoint(
+                r.x + r.width / 2,
+                r.y + r.height / 2
+              );
+              return !!hit && el.contains(hit);
+            }),
+          { message: "the photo picker is on top of HQ's shop" }
+        )
+        .toBe(true);
+
+      const previewed = adminPage.waitForResponse(
+        (r) =>
+          /\/table-qr-cards\/preview$/.test(r.url()) &&
+          r.request().method() === "POST" &&
+          (
+            r.request().postDataJSON() as {
+              photo?: { id?: string };
+            } | null
+          )?.photo?.id === galleryPhotoId,
+        { timeout: 60_000 }
+      );
+      await adminPage
+        .getByRole("button", { name: galleryPhotoTitle, exact: true })
+        .click();
+      await expect(yourPhotos).toBeHidden();
+      const preview = await previewed;
+      expect(preview.status()).toBe(200);
+      // A chosen photo can be changed or removed from the builder.
+      await expect(
+        adminPage.getByRole("button", { name: "Remove", exact: true })
+      ).toBeVisible();
+
+      await admin.exitShopFor();
+      await expect(admin.shopForBanner(restaurantName)).toHaveCount(0);
+    }
+  );
 
   test(
     "TC-462: a COMPED order goes to print with nothing charged — and minting the card batch is what fulfilment does",

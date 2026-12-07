@@ -21,7 +21,7 @@
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
  * `--grep @owner-gift-cards`, `--grep @send-receipt`,
  * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
- * `--grep @customer-account`, `--grep @menu-tv-pricing`.
+ * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -300,11 +300,29 @@ export const RELEASED_ON_QA = {
   // On QA: RestauNax #1247 merged 2026-12-07 and TC-2327..2329 ran and
   // passed there the same day, so a miss now fails.
   menuTvPricingTerms: true,
+  /** RestauNax fix/supply-shop-card-photos (PR #1254): a card photo whose
+   *  size reads but whose pixels can't be decoded (production's 10/12-bit
+   *  AVIFs) is left off the card with a BLOCK verdict instead of failing
+   *  the whole preview with a 500. */
+  // On QA: #1254 merged 2026-12-07 and TC-2330 ran and passed there the
+  // same day, so a miss now fails.
+  cardPhotoUnreadable: true,
+  /** RestauNax fix/supply-shop-card-photos (PR #1254), dashboard half: the
+   *  photo picker (a side sheet) opens ABOVE HQ's full-screen "Place order
+   *  for a restaurant" shop instead of invisibly behind it. Probed by the
+   *  same PR's reworded supplyShop.json photo warning. */
+  // On QA: TC-2331 ran and passed there on 2026-12-07 (and fails with the
+  // old Drawer layer forced back), so a miss now fails.
+  cardPhotoPickerInHq: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  cardPhotoUnreadable:
+    "An undecodable card photo is left off instead of failing the preview (RestauNax PR #1254, fix/supply-shop-card-photos) is not on this environment yet: the preview answers 500",
+  cardPhotoPickerInHq:
+    "The photo picker above HQ's shop (RestauNax PR #1254, fix/supply-shop-card-photos) is not on this dashboard yet: locales/en/supplyShop.json still has the old photoWarning.tooSmall",
   menuTvPricingTerms:
     "Menu TVs pricing per restaurant (RestauNax feat/menu-tv-pricing-terms) is not on this environment yet: HQ's add-on rows carry no supportsTerms",
   promoCardLimitIsQuantity:
@@ -993,6 +1011,28 @@ export async function probeDealCopiesDashboard(): Promise<boolean> {
       rules?: { card?: { limits?: { perOrder?: { label?: unknown } } } };
     };
     return typeof json.rules?.card?.limits?.perOrder?.label === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is RestauNax PR #1254's dashboard half deployed? It reworded the table
+ * card's photo warning (supplyShop.json `tableQr.extras.photoWarning.tooSmall`
+ * now names "a format we can't print"), shipped with the picker fix.
+ * Read-only.
+ */
+export async function probeCardPhotoPickerInHq(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/supplyShop.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      tableQr?: { extras?: { photoWarning?: { tooSmall?: unknown } } };
+    };
+    const text = json.tableQr?.extras?.photoWarning?.tooSmall;
+    return typeof text === "string" && text.includes("format we can't print");
   } catch {
     return false;
   }

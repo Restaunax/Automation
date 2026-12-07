@@ -307,3 +307,64 @@ export async function getRedirectRaw(
   await res.arrayBuffer().catch(() => undefined);
   return { status: res.status, location: res.headers.get("location") };
 }
+
+export interface GalleryImage {
+  id: string;
+  url: string;
+  title: string | null;
+}
+
+/**
+ * POST /upload/restaurant/images/:restaurantId — a restaurant gallery photo
+ * (multer field `item`). The bytes are stored as sent, without decoding —
+ * which is how a photo the print pipeline can't decode reaches a gallery.
+ */
+export async function uploadGalleryImageRaw(
+  token: string,
+  restaurantId: string,
+  file: { buffer: Buffer; filename: string; mimeType: string },
+  title: string
+): Promise<RawResponse<{ success?: boolean; image?: GalleryImage }>> {
+  const form = new FormData();
+  form.append(
+    "item",
+    new Blob([new Uint8Array(file.buffer)], { type: file.mimeType }),
+    file.filename
+  );
+  form.append("title", title);
+  const res = await fetch(
+    `${BACKEND_URL}/upload/restaurant/images/${restaurantId}`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+      signal: AbortSignal.timeout(60_000),
+    }
+  );
+  const text = await res.text();
+  let data: unknown = text;
+  try {
+    data = text ? JSON.parse(text) : null;
+  } catch {
+    /* leave as text */
+  }
+  return {
+    status: res.status,
+    ok: res.ok,
+    data: data as { success?: boolean; image?: GalleryImage },
+  };
+}
+
+/** DELETE /upload/restaurant/images/:restaurantId/:imageId — cleanup. */
+export function deleteGalleryImageRaw(
+  token: string,
+  restaurantId: string,
+  imageId: string
+): Promise<RawResponse<unknown>> {
+  return apiRequestRaw(
+    "DELETE",
+    `/upload/restaurant/images/${restaurantId}/${imageId}`,
+    undefined,
+    token
+  );
+}
