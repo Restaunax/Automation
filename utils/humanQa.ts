@@ -28,24 +28,33 @@ export async function expectSeenByUser(
   what = "the message"
 ): Promise<void> {
   await expect(target, `${what} is visible`).toBeVisible();
-  await target.scrollIntoViewIfNeeded();
-  await expect(target, `${what} is on screen`).toBeInViewport();
-  const onTop = await target.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const x = r.left + Math.min(r.width / 2, 40);
-    const y = r.top + r.height / 2;
-    const hit = document.elementFromPoint(x, y);
-    return {
-      covered: !hit || !(hit === el || el.contains(hit)),
-      by: hit
-        ? `${hit.tagName.toLowerCase()}.${String(hit.className).slice(0, 80)}`
-        : "nothing",
-    };
-  });
-  expect(
-    onTop.covered,
-    `${what} is covered by ${onTop.by} — the user can't see it`
-  ).toBe(false);
+  // Retried for a few seconds: right after a load the page is still filling
+  // in, and content arriving above the target pushes it off screen between
+  // the scroll and the check (the nightly of 2026-12-09, TC-970: "covered by
+  // nothing"). A message that really sits behind a dialog stays covered for
+  // the whole wait, so the retry hides no real finding.
+  await expect(async () => {
+    await target.scrollIntoViewIfNeeded();
+    await expect(target, `${what} is on screen`).toBeInViewport({
+      timeout: 1_000,
+    });
+    const onTop = await target.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + Math.min(r.width / 2, 40);
+      const y = r.top + r.height / 2;
+      const hit = document.elementFromPoint(x, y);
+      return {
+        covered: !hit || !(hit === el || el.contains(hit)),
+        by: hit
+          ? `${hit.tagName.toLowerCase()}.${String(hit.className).slice(0, 80)}`
+          : "nothing",
+      };
+    });
+    expect(
+      onTop.covered,
+      `${what} is covered by ${onTop.by} — the user can't see it`
+    ).toBe(false);
+  }).toPass({ timeout: 5_000 });
 }
 
 const RAW_KEY = /\b[a-z][a-zA-Z0-9]+(\.[a-zA-Z0-9_]+){2,}\b/;
