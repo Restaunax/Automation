@@ -25,13 +25,14 @@ import { localDateKey } from "../../utils/dealSchedule";
 import {
   apiRequestRaw,
   cancelManagedReservationRaw,
+  cancelTabletOrderRaw,
   createPinStaffTabletRaw,
   createPublicReservationRaw,
   createReservationOwnerRaw,
+  createReservationServicePeriodOwnerRaw,
   createReservationTabletRaw,
   createTableOwnerRaw,
   createTabletOrderRaw,
-  cancelTabletOrderRaw,
   deactivateTabletDevice,
   deleteTestRestaurant,
   getHostRaw,
@@ -40,16 +41,18 @@ import {
   getPublicAvailabilityRaw,
   getReservationSettingsOwnerRaw,
   listReservationsOwnerRaw,
+  openRegisterSessionPos,
   patchReservationOwnerRaw,
   putReservationSettingsOwnerRaw,
   reservationStatusTabletRaw,
   seatReservationTabletRaw,
   settleTabCashRaw,
-  openRegisterSessionPos,
   tabletStaffSignIn,
 } from "../../utils/apiHelper";
 import {
+  probeReservationsFinalPass,
   probeReservationsPhase4,
+  releasePresent,
   requireRelease,
 } from "../../utils/releaseGate";
 import {
@@ -112,6 +115,8 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
   let ns: Phase4Tenant;
   let bare: Phase4Tenant;
   let onStack = false;
+  /** The final pass (fix/reservations-final-pass) is on this stack. */
+  let finalPass = false;
   let serverSession = "";
   let serverId = "";
   let seq = 300;
@@ -340,6 +345,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     });
     bare = await mintPhase4Tenant(runId, { label: "depbare", addOn: false });
     onStack = await probeReservationsPhase4(t.token, t.restaurantId);
+    finalPass = await probeReservationsFinalPass(t.restaurantId);
     for (const tenant of [t, m]) {
       const on = await putReservationSettingsOwnerRaw(
         tenant.token,
@@ -1181,7 +1187,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect((await retrieveIntent(unpaid.intentId)).status).toBe("canceled");
   });
 
-  test("TC-1283: no-show → FORFEITED, no money moves; reinstating leaves it FORFEITED; a manager can still refund it", async () => {
+  test("TC-1283: no-show → FORFEITED, no money moves; bringing the party back gives the deposit back; a manager can still refund it", async () => {
     const b = await bookAndPay("No-show");
     // No booking is a no-show before its own time (2026-11-20): age both
     // bookings past their grace window first (test support; the API refuses a
@@ -1204,7 +1210,12 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
       "reinstate"
     );
     expect(back.status, msg(back.data)).toBe(200);
-    expect(unwrap(back).deposit.status).toBe("FORFEITED");
+    // The party walked in after all: the deposit is theirs again, so it goes
+    // on their check (final pass). Before it, the deposit stayed FORFEITED.
+    expect(unwrap(back).deposit.status).toBe(
+      releasePresent("reservationsFinalPass", finalPass) ? "PAID" : "FORFEITED"
+    );
+    expect(await listRefunds(b.intentId)).toEqual([]);
 
     const refund = await refundDepositOwnerRaw(t.token, t.restaurantId, b.id, {
       reason: "Illness, goodwill",
@@ -1612,19 +1623,57 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(view.depositDue).toBeNull();
   });
 
-  test("TC-1292: a guest's time or party change keeps the deposit amount", async () => {
+  test("TC-1292: a guest's own change — a new time keeps the deposit; a bigger party that would owe more is sent to the restaurant", async () => {
     const b = await bookAndPay("Guest change");
-    const newAt = (await nextSlot(t, 4)).scheduledAt;
-    const res = await apiRequestRaw<any>(
+    const present = releasePresent("reservationsFinalPass", finalPass);
+    if (!present) {
+      // Before the final pass a guest could grow the party and keep the
+      // smaller deposit.
+      const res = await apiRequestRaw<any>(
+        "PATCH",
+        `/api/public/reservations/manage/${b.token}`,
+        { scheduledAt: (await nextSlot(t, 4)).scheduledAt, partySize: 4 }
+      );
+      expect(res.status, msg(res.data)).toBe(200);
+      const view = await manage(b.token);
+      expect(view.partySize).toBe(4);
+      expect(view.deposit.amountCents).toBe(TWO_GUESTS);
+      expect(view.deposit.status).toBe("PAID");
+      return;
+    }
+
+    // Four guests owe $80 and the booking holds $40: the form can't take a
+    // payment, so the guest is told to call.
+    const bigger = await apiRequestRaw<any>(
       "PATCH",
       `/api/public/reservations/manage/${b.token}`,
-      { scheduledAt: newAt, partySize: 4 }
+      { partySize: 4 }
     );
-    expect(res.status, msg(res.data)).toBe(200);
+    expect(bigger.status, msg(bigger.data)).toBe(409);
+    expect(errorCode(bigger.data)).toBe("RESERVATION_NOT_EDITABLE");
+    expect(msg(bigger.data)).toMatch(/call the restaurant/i);
+    expect((await manage(b.token)).partySize).toBe(2);
+
+    // A new time for the same party, days before the refund deadline.
+    const newAt = (await nextSlot(t, 4)).scheduledAt;
+    const moved = await apiRequestRaw<any>(
+      "PATCH",
+      `/api/public/reservations/manage/${b.token}`,
+      { scheduledAt: newAt }
+    );
+    expect(moved.status, msg(moved.data)).toBe(200);
     const view = await manage(b.token);
-    expect(view.partySize).toBe(4);
     expect(view.deposit.amountCents).toBe(TWO_GUESTS);
     expect(view.deposit.status).toBe("PAID");
+
+    // Staff can still make the change the guest couldn't.
+    const byStaff = await patchReservationOwnerRaw(
+      t.token,
+      t.restaurantId,
+      b.id,
+      { partySize: 4 }
+    );
+    expect(byStaff.status, msg(byStaff.data)).toBe(200);
   });
 
   test("TC-1293: search across dates — name, phone digits, confirmation code; both surfaces; short query refused; deposit on the rows", async () => {
@@ -1912,5 +1961,121 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
 
     const stillThere = (await readReservation(neverExpires.id)).status;
     expect(stillThere).toBe("BOOKED");
+  });
+
+  // ── The final pass before the first production restaurant ────────────────
+  // Rule (2026-12-09): the restaurant's staff decide what happens to a
+  // deposit, never the guest's own link.
+
+  test("TC-2333: the restaurant cancels and keeps the deposit — FORFEITED, no money moves; it can still be refunded later @reservations-final-pass", async () => {
+    requireRelease("reservationsFinalPass", finalPass);
+    const b = await bookAndPay("Keep on cancel");
+    const cancelled = await patchReservationOwnerRaw(
+      t.token,
+      t.restaurantId,
+      b.id,
+      { status: "CANCELLED", keepDeposit: true }
+    );
+    expect(cancelled.status, msg(cancelled.data)).toBe(200);
+    expect(unwrap(cancelled).deposit.status).toBe("FORFEITED");
+    expect(await listRefunds(b.intentId)).toEqual([]);
+
+    const refund = await refundDepositOwnerRaw(t.token, t.restaurantId, b.id, {
+      reason: "Changed our mind",
+    });
+    expect(refund.status, msg(refund.data)).toBe(200);
+    expect(unwrap(refund).deposit.status).toBe("REFUNDED");
+    expect(await refundedOnStripe(b.intentId)).toBe(TWO_GUESTS);
+  });
+
+  test("TC-2334: the same refund sent twice refunds once; a new attempt refunds again @reservations-final-pass", async () => {
+    requireRelease("reservationsFinalPass", finalPass);
+    const b = await bookAndPay("Refund once");
+    const body = {
+      amountCents: 500,
+      reason: "Late table",
+      clientRequestId: `refund-${runId}-a`,
+    };
+    const first = await refundDepositOwnerRaw(
+      t.token,
+      t.restaurantId,
+      b.id,
+      body
+    );
+    expect(first.status, msg(first.data)).toBe(200);
+    const again = await refundDepositOwnerRaw(
+      t.token,
+      t.restaurantId,
+      b.id,
+      body
+    );
+    expect(again.status, msg(again.data)).toBe(200);
+    expect(unwrap(again).refundedCents).toBe(500);
+    expect(await refundedOnStripe(b.intentId)).toBe(500);
+
+    const second = await refundDepositOwnerRaw(t.token, t.restaurantId, b.id, {
+      ...body,
+      clientRequestId: `refund-${runId}-b`,
+    });
+    expect(second.status, msg(second.data)).toBe(200);
+    expect(await refundedOnStripe(b.intentId)).toBe(1000);
+
+    const badId = await refundDepositOwnerRaw(t.token, t.restaurantId, b.id, {
+      ...body,
+      clientRequestId: "x",
+    });
+    expect(badId.status, msg(badId.data)).toBe(400);
+  });
+
+  test("TC-2335: past the refund deadline the guest can't move the booking from their link; staff can @reservations-final-pass", async () => {
+    requireRelease("reservationsFinalPass", finalPass);
+    const b = await bookAndPay("Locked move");
+    // Five hours out: inside the 24-hour no-refund window.
+    await setReservationTime(b.id, new Date(Date.now() + 5 * HOUR));
+    const newAt = (await nextSlot(t, 5)).scheduledAt;
+    const moved = await apiRequestRaw<any>(
+      "PATCH",
+      `/api/public/reservations/manage/${b.token}`,
+      { scheduledAt: newAt }
+    );
+    expect(moved.status, msg(moved.data)).toBe(409);
+    expect(errorCode(moved.data)).toBe("RESERVATION_NOT_EDITABLE");
+    expect(msg(moved.data)).toMatch(/call the restaurant/i);
+
+    const byStaff = await patchReservationOwnerRaw(
+      t.token,
+      t.restaurantId,
+      b.id,
+      { scheduledAt: newAt }
+    );
+    expect(byStaff.status, msg(byStaff.data)).toBe(200);
+    expect((await manage(b.token)).deposit.status).toBe("PAID");
+  });
+
+  test("TC-2336: a booking-window limit of 0 is refused, and a date that doesn't exist is a 400 @reservations-final-pass", async () => {
+    requireRelease("reservationsFinalPass", finalPass);
+    for (const field of ["maxPartiesPerSlot", "maxCoversPerSlot"]) {
+      const res = await createReservationServicePeriodOwnerRaw(
+        t.token,
+        t.restaurantId,
+        {
+          name: `Zero ${field} ${runId}`,
+          dayOfWeek: 1,
+          startTime: "06:00",
+          endTime: "07:00",
+          slotIntervalMinutes: 30,
+          [field]: 0,
+          isActive: true,
+        }
+      );
+      expect(res.status, field).toBe(400);
+      expect(errorCode(res.data)).toBe("RESERVATION_PERIOD_PACING_INVALID");
+    }
+    const impossible = await getPublicAvailabilityRaw(
+      t.restaurantId,
+      "2027-02-31",
+      2
+    );
+    expect(impossible.status).toBe(400);
   });
 });
