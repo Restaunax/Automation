@@ -12,6 +12,9 @@ export default tseslint.config(
       "allure-report",
       "playwright-report",
       "test-results",
+      // Other checkouts of this repo (git worktrees) live here; each has its
+      // own tsconfig, and linting them from the main checkout fails to parse.
+      ".claude",
     ],
   },
 
