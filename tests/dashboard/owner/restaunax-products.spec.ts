@@ -244,9 +244,7 @@ test.describe("Owner — RestauNax Products: add-on previews, no prices", () => 
     });
     await expect(card).toHaveCount(1);
     await expect(
-      card
-        .getByRole("button", { name: ASK })
-        .or(card.getByText(/Request sent .+\./))
+      card.getByRole("button", { name: ASK }).or(card.getByText(SENT))
     ).toBeVisible();
   });
 
