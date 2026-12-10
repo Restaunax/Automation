@@ -26,10 +26,24 @@ import { requireRelease } from "../../../../utils/releaseGate";
  *
  * Days before QA_SIM_LIVE_SINCE (default 2026-11-02, the first full live
  * day) are left out: they were played by the old simulator.
+ *
+ * A day in BROKEN_DAYS is left out too: the simulator itself broke that day,
+ * the cause is fixed, and a played day can't be played again, so its red
+ * checks never go away. Add a day here only with the fix that ended it.
  */
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const LIVE_SINCE = process.env.QA_SIM_LIVE_SINCE ?? "2026-11-02";
+
+/**
+ * Days the simulator broke, with the fix. 2026-12-08: the POS began refusing
+ * a clock-out while the person holds the cash drawer; on the cashier day Sam
+ * could not clock out, so the day never closed and Sam's old shift ran on
+ * (RestauNax #1259 has the manager approve leaving the drawer open).
+ */
+const BROKEN_DAYS: Record<string, string> = {
+  "2026-12-08": "RestauNax #1259",
+};
 
 const NEVER_RED = [
   "payroll.minWage",
@@ -125,6 +139,7 @@ test.describe(
         for (const line of d.problems) {
           if (!NEVER_RED.includes(line.check)) continue;
           if (line.businessDate < LIVE_SINCE) continue;
+          if (BROKEN_DAYS[line.businessDate]) continue;
           red.push(
             `${d.restaurantName} ${line.businessDate} ${line.check}: ${line.text}`
           );
