@@ -7,6 +7,10 @@ import {
   submitDemoRequestRaw,
   deleteDemoRequestByEmail,
 } from "../../../../utils/apiHelper";
+import {
+  probeDemoCopyContact,
+  requireRelease,
+} from "../../../../utils/releaseGate";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
@@ -210,6 +214,83 @@ test.describe(
         await demoPage.changeStatusInline(email, "New").catch(() => {});
       }
     });
+
+    test(
+      "TC-2349: admin copies a lead's contact details and opens the follow-up in Gmail",
+      { tag: "@demo-copy-contact" },
+      async ({ adminPage }) => {
+        await allure.description(
+          "Reps paste a lead's details into the inbox they send from. The Request Details sheet " +
+            "has a copy button beside the email (and name, phone, restaurant name), and the email " +
+            "is a mailto: link. The follow-up composer's 'Open in Gmail' opens a Gmail draft " +
+            "addressed to the lead; like copying, opening it records nothing (status stays New)."
+        );
+
+        requireRelease("demoCopyContact", await probeDemoCopyContact());
+
+        const email = demoEmail;
+        const demoPage = createAdminDemoManagementPage(adminPage);
+        await adminPage
+          .context()
+          .grantPermissions(["clipboard-read", "clipboard-write"]);
+
+        await allure.step(
+          "Copy the email from Request Details — it lands on the clipboard",
+          async () => {
+            await demoPage.openActionMenu(email);
+            await demoPage.clickMenuAction("View/Edit Details");
+            await demoPage.assertSideSheetOpen("Request Details");
+            const sheet = adminPage.locator(".MuiDrawer-paper");
+            await expect(
+              sheet.getByRole("link", { name: email })
+            ).toHaveAttribute("href", `mailto:${email}`);
+            await sheet.getByRole("button", { name: "Copy Email" }).click();
+            await expect(
+              sheet.getByRole("button", { name: "Copied" })
+            ).toBeVisible();
+            const clipboard = await adminPage.evaluate(() =>
+              navigator.clipboard.readText()
+            );
+            expect(clipboard).toBe(email);
+            await demoPage.closeSideSheet();
+          }
+        );
+
+        await allure.step(
+          "Open in Gmail — a draft addressed to the lead, nothing recorded",
+          async () => {
+            await demoPage.openActionMenu(email);
+            await demoPage.clickMenuAction("Send Follow-up Email");
+            const dialog = demoPage.followupDialog();
+            await expect(dialog).toBeVisible({ timeout: 10_000 });
+            const subject = await demoPage.followupSubjectInput().inputValue();
+            // Never load real Gmail: a signed-out test browser would redirect to
+            // Google sign-in and drop the draft parameters this test reads.
+            await adminPage
+              .context()
+              .route("https://mail.google.com/**", (route) =>
+                route.fulfill({ status: 200, body: "" })
+              );
+            const [popup] = await Promise.all([
+              adminPage.waitForEvent("popup"),
+              dialog.getByRole("button", { name: "Open in Gmail" }).click(),
+            ]);
+            await popup.waitForURL(/mail\.google\.com/);
+            const url = new URL(popup.url());
+            await popup.close();
+            expect(url.host).toBe("mail.google.com");
+            expect(url.searchParams.get("to")).toBe(email);
+            expect(url.searchParams.get("su")).toBe(subject.trim());
+            expect(url.searchParams.get("body")).toBeTruthy();
+            await expect(
+              dialog.getByRole("alert").filter({ hasText: "Did you send it?" })
+            ).toBeVisible();
+            await demoPage.closeFollowupDialog();
+            await expect(demoPage.statusChip(email)).toContainText("New");
+          }
+        );
+      }
+    );
 
     test("TC-09: admin sees delete confirmation and can cancel", async ({
       adminPage,

@@ -23,7 +23,7 @@
  * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
  * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`,
  * `--grep @reservations-final-pass`,
- * `--grep @addon-trials`.
+ * `--grep @addon-trials`, `--grep @demo-copy-contact`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -344,6 +344,10 @@ export const RELEASED_ON_QA = {
    *  Add-ons → Trials. Deployed separately from the backend. Flip after
    *  TC-2347 and TC-2348 are green on QA. */
   addonTrialsDashboard: false,
+  /** RestauNax feat/demo-copy-contact: copy buttons and mailto:/tel: links
+   *  on the demo Request Details sheet, and "Open in Gmail" in the
+   *  follow-up composer. Flip once it is on QA and TC-2349 is green there. */
+  demoCopyContact: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -454,6 +458,8 @@ const REASON: Record<ReleasePart, string> = {
     "One customer account (RestauNax feat/one-customer-account) is not on this environment yet: a non-member's website sign-in is refused or carries no isMember",
   howToLinks:
     "The portal's Watch how links (RestauNax fix/reservations-howto-pass) are not on this dashboard yet — locales/en/common.json has no help.watchHow",
+  demoCopyContact:
+    "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
 
 /** Skip (flag off) or fail (flag on) when `present` is false. */
@@ -928,6 +934,26 @@ export async function probeHqNoticesDashboard(): Promise<boolean> {
     if (!res.ok) return false;
     const json = (await res.json()) as { notices?: unknown };
     return typeof json.notices === "object" && json.notices !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is RestauNax feat/demo-copy-contact on this dashboard? Read-only: the
+ * served admin locale carries demoManagement.dialogs.email.openInGmail only
+ * with that change.
+ */
+export async function probeDemoCopyContact(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/admin.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      demoManagement?: { dialogs?: { email?: { openInGmail?: unknown } } };
+    };
+    return typeof json.demoManagement?.dialogs?.email?.openInGmail === "string";
   } catch {
     return false;
   }
