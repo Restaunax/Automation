@@ -22,7 +22,8 @@
  * `--grep @owner-gift-cards`, `--grep @send-receipt`,
  * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
  * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`,
- * `--grep @reservations-final-pass`.
+ * `--grep @reservations-final-pass`,
+ * `--grep @addon-trials`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -330,6 +331,19 @@ export const RELEASED_ON_QA = {
   // On QA: RestauNax #1260 merged 2026-12-09 and TC-1283, TC-1292 and
   // TC-2333..2336 ran and passed there the same day, so a miss now fails.
   reservationsFinalPass: true,
+  /** RestauNax docs/addon-trials-design (add-on trials HQ starts): HQ's
+   *  attach / fulfil take `trial { lengthDays | lengthMonths, endMode }`,
+   *  `GET /api/admin/addons/trials` + extend, the owner row's `trial` block
+   *  and `trial-decision` (Keep it / Don't keep it), the owner offer's trial
+   *  fields gone, and the e2e actions `addon-trial-end` /
+   *  `addon-trial-ends-in`. Flip once that PR is merged and deployed to QA
+   *  and api-addon-trials.spec.ts (TC-2340..2346) is green there. */
+  addonTrials: false,
+  /** The dashboard half of docs/addon-trials-design: the owner's trial card
+   *  (Keep it / Don't keep it, the email link's confirm dialog) and HQ →
+   *  Add-ons → Trials. Deployed separately from the backend. Flip after
+   *  TC-2347 and TC-2348 are green on QA. */
+  addonTrialsDashboard: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -337,6 +351,10 @@ export type ReleasePart = keyof typeof RELEASED_ON_QA;
 const REASON: Record<ReleasePart, string> = {
   reservationsFinalPass:
     "The reservations final pass (RestauNax fix/reservations-final-pass) is not on this environment yet: an impossible date on public availability does not answer 400",
+  addonTrials:
+    "Add-on trials HQ starts (RestauNax docs/addon-trials-design) are not on this environment yet: GET /api/admin/addons/trials answers 404",
+  addonTrialsDashboard:
+    "The add-on trial screens (RestauNax docs/addon-trials-design) are not on this dashboard yet: locales/en/subscription.json has no addonTrial block",
   cardLogoIssue:
     "The exact logo warning (RestauNax fix/card-logo-warning-says-why) is not on this environment yet: the table card setup's brandWarnings carry no logoIssue",
   cardPhotoUnreadable:
@@ -1170,4 +1188,35 @@ export async function probeMenuTvPricingTerms(
         !!row && typeof row === "object" && "supportsTerms" in (row as object)
     )
   );
+}
+
+/**
+ * Are add-on trials HQ starts deployed? `GET /api/admin/addons/trials` is a
+ * new route (404 before the change); HQ gets `{ data: [] }`. Read-only.
+ */
+export async function probeAddonTrials(adminToken: string): Promise<boolean> {
+  const res = await apiRequestRaw<{ data?: unknown }>(
+    "GET",
+    "/api/admin/addons/trials?status=running",
+    undefined,
+    adminToken
+  );
+  return res.status === 200 && Array.isArray(res.data?.data);
+}
+
+/**
+ * Is the dashboard's trial card deployed? Its `locales/en/subscription.json`
+ * has `addonTrial.keep` only with the change. Read-only, no auth.
+ */
+export async function probeAddonTrialsDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/subscription.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as { addonTrial?: { keep?: unknown } };
+    return typeof json.addonTrial?.keep === "string";
+  } catch {
+    return false;
+  }
 }

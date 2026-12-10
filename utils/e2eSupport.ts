@@ -190,3 +190,31 @@ export const resendStaffConfirmation = (
   restaurantId: string,
   reservationId: string
 ) => e2e("job-confirm", { restaurantId, reservationId });
+
+// ── Add-on trials ───────────────────────────────────────────────────────────
+
+export interface EndedTrial {
+  endedAt: string | null;
+  canceledAt: string | null;
+  decision: string | null;
+  endMode: string;
+}
+
+/**
+ * End an add-on trial now: its end a minute ago, then the real trial-ending
+ * sweep for that trial only (kept → bills, not kept → the add-on goes off).
+ * Asked again on an ended trial it answers the stored state.
+ */
+export const endAddonTrial = (trialId: string) =>
+  e2e<EndedTrial>("addon-trial-end", { trialId });
+
+/**
+ * Move a running trial's end to `minutes` from now, clear both reminder
+ * stamps and run the reminder sweep for that trial only.
+ */
+export const addonTrialEndsIn = (trialId: string, minutes: number) =>
+  e2e<{
+    endsAt: string;
+    reminderSentAt: string | null;
+    oneDayReminderSentAt: string | null;
+  }>("addon-trial-ends-in", { trialId, minutes });
