@@ -21,7 +21,8 @@
  * `--grep @books-offboarding`, `--grep @hq-notices`, `--grep @split-hours`,
  * `--grep @owner-gift-cards`, `--grep @send-receipt`,
  * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
- * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`.
+ * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`,
+ * `--grep @reservations-final-pass`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -321,11 +322,19 @@ export const RELEASED_ON_QA = {
   // On QA: RestauNax #1255 merged 2026-12-07 and TC-2332 ran and passed
   // there the same day, so a miss now fails.
   cardLogoIssue: true,
+  /** RestauNax fix/reservations-final-pass: the last pass before the first
+   *  production restaurant. A limit of 0 is refused, a no-show brought back
+   *  gets its deposit back, staff can keep a deposit on a cancel
+   *  (`keepDeposit`), a refund carries `clientRequestId` and refunds once,
+   *  and the guest's own link can't move a booking past its deposit rules. */
+  reservationsFinalPass: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  reservationsFinalPass:
+    "The reservations final pass (RestauNax fix/reservations-final-pass) is not on this environment yet: an impossible date on public availability does not answer 400",
   cardLogoIssue:
     "The exact logo warning (RestauNax fix/card-logo-warning-says-why) is not on this environment yet: the table card setup's brandWarnings carry no logoIssue",
   cardPhotoUnreadable:
@@ -497,6 +506,22 @@ export async function probeReservationsPhase4(
     res.status === 200 &&
     typeof res.data?.data?.onlineWaitlistEnabled === "boolean"
   );
+}
+
+/**
+ * Is the reservations final pass deployed? Public availability for a date
+ * that does not exist (February 31) answers 400 only with the change (500
+ * before). Needs a restaurant with online booking on. Read-only.
+ */
+export async function probeReservationsFinalPass(
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<unknown>(
+    "GET",
+    `/api/public/restaurants/${restaurantId}/reservation-availability?date=2027-02-31&partySize=2`,
+    undefined
+  );
+  return res.status === 400;
 }
 
 /**
