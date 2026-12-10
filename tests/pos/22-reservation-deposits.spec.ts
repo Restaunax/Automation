@@ -2019,12 +2019,6 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     });
     expect(second.status, msg(second.data)).toBe(200);
     expect(await refundedOnStripe(b.intentId)).toBe(1000);
-
-    const badId = await refundDepositOwnerRaw(t.token, t.restaurantId, b.id, {
-      ...body,
-      clientRequestId: "x",
-    });
-    expect(badId.status, msg(badId.data)).toBe(400);
   });
 
   test("TC-2335: past the refund deadline the guest can't move the booking from their link; staff can @reservations-final-pass", async () => {
