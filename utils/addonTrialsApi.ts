@@ -22,6 +22,7 @@ import { expect } from "@playwright/test";
 import {
   apiRequestRaw,
   createSecondOwner,
+  createTableOwnerRaw,
   deleteTestRestaurant,
   type RawResponse,
 } from "./apiHelper";
@@ -61,10 +62,15 @@ export async function ownerAddonsPage(
   return res.data?.data ?? {};
 }
 
-/** The owner's row for one feature. */
+/**
+ * The owner's add-on row for one product (`addons[]`). RestauNax Products
+ * such as Reservations are never in `features` (that list is the per-location
+ * packages plus held components), so their `trial` block lives here:
+ * `status` ACTIVE / AVAILABLE, `activeInstanceId`, `canRequestAdd`, `trial`.
+ */
 export const ownerRow = (page: Rec, feature: string): Rec | undefined =>
-  (Array.isArray(page.features) ? (page.features as Rec[]) : []).find(
-    (f) => f.feature === feature
+  (Array.isArray(page.addons) ? (page.addons as Rec[]) : []).find(
+    (a) => a.feature === feature
   );
 
 /**
@@ -321,14 +327,22 @@ export async function featuresOf(
 }
 
 /**
- * Online booking on: one capped service period every day (the pacing guard
- * refuses online booking without one), then the setting.
+ * Online booking on: one bookable table with a seat count and one capped
+ * service period every day (the backend refuses online booking without
+ * either), then the setting.
  */
 export async function openOnlineBooking(
   ownerToken: string,
   restaurantId: string,
   runId: string
 ): Promise<void> {
+  const table = await createTableOwnerRaw(ownerToken, restaurantId, {
+    name: `T ${runId}`.slice(0, 40),
+    capacity: 4,
+    isBookable: true,
+    isActive: true,
+  });
+  expect([200, 201], JSON.stringify(table.data)).toContain(table.status);
   for (let dayOfWeek = 0; dayOfWeek < 7; dayOfWeek++) {
     const period = await apiRequestRaw(
       "POST",

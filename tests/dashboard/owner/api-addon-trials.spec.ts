@@ -234,12 +234,17 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       RESERVATIONS
     );
 
-    // The owner's offer carries no trial of its own any more.
+    // Reservations is on offer, and the owner's row carries no trial of its
+    // own any more.
     const offer = ownerRow(
       await ownerAddonsPage(t.ownerToken, t.restaurantId),
       RESERVATIONS
-    )?.offer as Rec | null;
-    expect(offer, "Reservations is on offer").toBeTruthy();
+    );
+    expect(offer, "Reservations is on offer").toMatchObject({
+      status: "AVAILABLE",
+      canRequestAdd: true,
+      trial: null,
+    });
     for (const gone of OLD_OFFER_TRIAL_FIELDS)
       expect(offer).not.toHaveProperty(gone);
 
@@ -263,7 +268,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       RESERVATIONS
     )!;
     expect(row).toMatchObject({
-      source: "ADDON",
+      status: "ACTIVE",
       activeInstanceId: instance.id,
     });
     const trial = row.trial as Rec;
@@ -395,7 +400,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       await ownerAddonsPage(t.ownerToken, t.restaurantId),
       RESERVATIONS
     )!;
-    expect(row).toMatchObject({ source: "ADDON", trial: null });
+    expect(row).toMatchObject({ status: "ACTIVE", trial: null });
     await expectBillingStarted(t);
     expect(await hqTrialOf(adminToken, "ended", t.restaurantId)).toMatchObject({
       outcome: "KEPT",
@@ -484,7 +489,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
         await ownerAddonsPage(t.ownerToken, t.restaurantId),
         RESERVATIONS
       )
-    ).toMatchObject({ source: "ADDON", trial: null });
+    ).toMatchObject({ status: "ACTIVE", trial: null });
     expect(await hqTrialOf(adminToken, "ended", t.restaurantId)).toMatchObject({
       outcome: "KEPT",
     });
@@ -567,7 +572,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       await ownerAddonsPage(t.ownerToken, t.restaurantId),
       RESERVATIONS
     )!;
-    expect(row).toMatchObject({ source: null, trial: null });
+    expect(row).toMatchObject({ status: "AVAILABLE", trial: null });
     await expectNothingBilled(t);
     // It can be asked for again (Reservations stays on offer).
     expect(row.canRequestAdd).toBe(true);

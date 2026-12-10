@@ -338,12 +338,16 @@ export const RELEASED_ON_QA = {
    *  fields gone, and the e2e actions `addon-trial-end` /
    *  `addon-trial-ends-in`. Flip once that PR is merged and deployed to QA
    *  and api-addon-trials.spec.ts (TC-2340..2346) is green there. */
-  addonTrials: false,
+  // On QA: RestauNax #1261 merged 2026-12-10 and TC-2340..2346 ran and passed
+  // there the same day, so a miss now fails.
+  addonTrials: true,
   /** The dashboard half of docs/addon-trials-design: the owner's trial card
    *  (Keep it / Don't keep it, the email link's confirm dialog) and HQ →
    *  Add-ons → Trials. Deployed separately from the backend. Flip after
    *  TC-2347 and TC-2348 are green on QA. */
-  addonTrialsDashboard: false,
+  // On QA: RestauNax #1261 merged 2026-12-10 and TC-2347 and TC-2348 ran and passed
+  // there the same day, so a miss now fails.
+  addonTrialsDashboard: true,
   /** RestauNax feat/demo-copy-contact: copy buttons and mailto:/tel: links
    *  on the demo Request Details sheet, and "Open in Gmail" in the
    *  follow-up composer. Flip once it is on QA and TC-2349 is green there. */
