@@ -350,8 +350,10 @@ export const RELEASED_ON_QA = {
   addonTrialsDashboard: true,
   /** RestauNax feat/demo-copy-contact: copy buttons and mailto:/tel: links
    *  on the demo Request Details sheet, and "Open in Gmail" in the
-   *  follow-up composer. Flip once it is on QA and TC-2349 is green there. */
-  demoCopyContact: false,
+   *  follow-up composer. */
+  // On QA: RestauNax #1264 merged 2026-12-10 and TC-2349 passed there the
+  // same day, so a miss now fails.
+  demoCopyContact: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
