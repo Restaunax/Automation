@@ -287,36 +287,55 @@ export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
         .slice(0, 13);
       expect(href).toContain(utc);
 
-      // Change the reservation: party size (the deposit doesn't move).
-      await page
-        .getByRole("button", { name: /Change reservation/i })
-        .first()
-        .click();
+      // Change the reservation: a new time keeps the deposit as it is.
+      const openChange = () =>
+        page
+          .getByRole("button", { name: /Change reservation/i })
+          .first()
+          .click();
+      const save = () =>
+        page
+          .getByRole("button", {
+            name: /^(Save|Save change|Save changes|Update|Confirm)/i,
+          })
+          .first()
+          .click();
+      await openChange();
       await shot(page, "book-5-change");
-      await page
-        .getByRole("radiogroup", { name: /party/i })
-        .getByRole("radio", { name: /^3( guests)?$/ })
-        .click();
+      const before = await managed(token);
       const times = page.getByRole("radiogroup", { name: /time/i });
       await times.waitFor({ state: "visible", timeout: 15_000 });
       await times
         .getByRole("radio")
         .nth(hour++ * 4 + 1)
         .click();
-      await page
-        .getByRole("button", {
-          name: /^(Save|Save change|Save changes|Update|Confirm)/i,
-        })
-        .first()
-        .click();
+      await save();
       await expect
-        .poll(async () => (await managed(token)).partySize, { timeout: 15_000 })
-        .toBe(3);
+        .poll(async () => (await managed(token)).scheduledAt, {
+          timeout: 15_000,
+        })
+        .not.toBe(before.scheduledAt);
       const after = await managed(token);
+      expect(after.partySize).toBe(2);
       expect(after.deposit.amountCents).toBe(4000);
       expect(after.deposit.status).toBe("PAID");
       await expect(page.getByText(/updated/i).first()).toBeVisible();
       await shot(page, "book-6-changed");
+
+      // A bigger party would owe more deposit, which the guest's own link
+      // can't take: the page says to call the restaurant, nothing changes.
+      await page.reload();
+      await openChange();
+      await page
+        .getByRole("radiogroup", { name: /party/i })
+        .getByRole("radio", { name: /^3( guests)?$/ })
+        .click();
+      await save();
+      await expect(page.getByText(/call the restaurant/i).first()).toBeVisible({
+        timeout: 15_000,
+      });
+      expect((await managed(token)).partySize).toBe(2);
+      await shot(page, "book-7-bigger-party-refused");
     });
 
     test(`${tc(2)}: a declined card says so and stays due; the same page then pays`, async ({
