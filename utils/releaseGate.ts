@@ -327,7 +327,9 @@ export const RELEASED_ON_QA = {
    *  gets its deposit back, staff can keep a deposit on a cancel
    *  (`keepDeposit`), a refund carries `clientRequestId` and refunds once,
    *  and the guest's own link can't move a booking past its deposit rules. */
-  reservationsFinalPass: false,
+  // On QA: RestauNax #1260 merged 2026-12-09 and TC-1283, TC-1292 and
+  // TC-2333..2336 ran and passed there the same day, so a miss now fails.
+  reservationsFinalPass: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
