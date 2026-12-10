@@ -244,14 +244,16 @@ granted by override. Status: **passing on QA** (2026-10-15: CI runs 38663159994 
 
 ### Not covered on QA (and why)
 
-- **Trials and the payroll card** (TC-785, TC-788, `test.fixme`): no add-on
-  in QA's catalog has `trialDays` (`prisma/scripts/create-back-office-addons.ts
---yes` not run on QA), and a trial is once per feature, so the seed
-  restaurant — the only QA restaurant with an ACTIVE subscription; a
-  throwaway can't get one (Stripe won't let a platform accept the Express
-  ToS) — could run it once ever. The payroll card also needs a per-person
-  price and QA Gusto Embedded keys. TC-896 asserts the trial whenever QA's
-  catalog offers one. restaunax `addonRequests.int.test.ts` /
+- **Trials** moved to HQ-started trials (RestauNax docs/addon-trials-design):
+  `api-addon-trials.spec.ts` (TC-2340..2346) and `addon-trials-ui.spec.ts`
+  (TC-2347, TC-2348), gated `addonTrials` / `addonTrialsDashboard`; TC-785 is
+  retired. A throwaway restaurant CAN get a live test-mode plan after all:
+  the owner's self-serve subscribe (`POST /api/subscriptions/restaurants/:id`)
+  needs no Connect account, and its first invoice is paid through e2e support
+  (`utils/addonTrialsApi.ts` `liveSubscriptionTenant`, checked on QA
+  2026-12-09).
+- **The payroll card** (TC-788, `test.fixme`): needs a per-person price and
+  QA Gusto Embedded keys. restaunax `addonRequests.int.test.ts` /
   `addonBilling.int.test.ts` cover them against an in-memory Stripe. Removal
   at the period end, "keep it" and the bundle swap are no longer blocked
   (restaunax #998 removed the self-serve flag; HQ attaches on the seed):

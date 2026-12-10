@@ -6,7 +6,7 @@
  * HQ's payroll headcount (TC-781..784), then the request flow (TC-894..896,
  * TC-786, TC-787), the Stage 6 request flow (TC-1530..1534: products and
  * requests before the account is live, HQ's Waiting list, decline, the POS
- * answer) and the two flows QA still can't run (TC-785, TC-788 fixme).
+ * answer) and the payroll card QA still can't run (TC-788 fixme).
  *
  * Stage 6 (RestauNax bo1031/reqflow, W5:P1–P4): a throwaway restaurant has
  * no subscription, so once Stage 6 is deployed its requests are WAITING, not
@@ -16,8 +16,16 @@
  *
  * No browser. Since #998 owners never add or remove an add-on themselves: the
  * owner sends an AddonRequest (ADD / REMOVE, one OPEN per restaurant + add-on
- * + kind) and HQ handles it — Attach (with "Start the free trial"), Schedule
- * removal, or Mark done — and the owners get an email. The old owner
+ * + kind) and HQ handles it — Attach, Schedule removal, or Mark done — and
+ * the owners get an email.
+ *
+ * Add-on trials (RestauNax docs/addon-trials-design, gate
+ * `RELEASED_ON_QA.addonTrials`): HQ starts a trial with a length and an end
+ * mode, only on a tryable add-on; owners never start one. Their own file is
+ * api-addon-trials.spec.ts (TC-2340..2346). Here, once that change is on the
+ * backend (probeAddonTrials), the owner's offer has no trial fields and every
+ * row carries `trial` (null without a running trial); before it, the old
+ * offer fields are still checked, so this file stays green on both. The old owner
  * `POST /restaurant/:id/addons` and `DELETE /restaurant/:id/addons/:instanceId`
  * answer 404.
  *
@@ -72,8 +80,10 @@ import {
 } from "../../../utils/addonRequestGate";
 import { waitForEmail } from "../../../utils/emailHelper";
 import {
+  probeAddonTrials,
   probeMenuTvPricingTerms,
   probeRequestFlowStage6,
+  releasePresent,
   requireRelease,
 } from "../../../utils/releaseGate";
 
@@ -124,13 +134,12 @@ const OFFER_FIELDS = [
   "monthlyPriceUsd",
   "perUnitUsd",
   "unitLabel",
-  "trialDays",
-  "trialKind",
-  "trialEligible",
   "launchPriceUsd",
   "launchPriceMonths",
   "launchOfferEndsAt",
 ];
+/** The owner-started trial's offer fields: gone once HQ starts trials. */
+const OLD_OFFER_TRIAL_FIELDS = ["trialDays", "trialKind", "trialEligible"];
 const MSG = {
   sent: "Request sent. We'll contact you to set it up, usually within one business day.",
   alreadySent: "You've already asked for this. We'll contact you soon.",
@@ -190,6 +199,8 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
   let seedId = "";
   /** Menu TVs pricing per restaurant deployed (feat/menu-tv-pricing-terms). */
   let tvPricing = false;
+  /** Add-on trials HQ starts deployed (docs/addon-trials-design). */
+  let hqTrials = false;
 
   const rows = async (token = ownerToken, id = restaurantId) => {
     const r = await ownerAddonsRaw(token, id, "GET");
@@ -290,6 +301,7 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
     }
     if (live) await resetSeed();
     if (seedId) tvPricing = await probeMenuTvPricingTerms(adminToken, seedId);
+    hqTrials = await probeAddonTrials(adminToken);
   });
 
   test.afterAll(async () => {
@@ -323,9 +335,12 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
     for (const part of ["SCHEDULING", "TIP_MANAGEMENT", "TIMECARDS"])
       expect(features.map((f) => f.feature)).not.toContain(part);
     const offers: string[] = [];
+    const trials = releasePresent("addonTrials", hqTrials);
+    const rowFields = trials ? [...ROW_FIELDS, "trial"] : ROW_FIELDS;
     for (const f of features) {
       const at = String(f.feature);
-      expect(Object.keys(f).sort(), at).toEqual([...ROW_FIELDS].sort());
+      expect(Object.keys(f).sort(), at).toEqual([...rowFields].sort());
+      if (trials) expect(f.trial, at).toBeNull();
       expect(f.source, at).toBeNull();
       expect(f, at).toMatchObject({
         canRequestRemove: false,
@@ -339,9 +354,18 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
         expect(Object.keys(f.offer as Rec)).toEqual(
           expect.arrayContaining(OFFER_FIELDS)
         );
-        // One trial per feature, ever: a fresh restaurant is still eligible.
-        if ((f.offer as Rec).trialDays)
-          expect((f.offer as Rec).trialEligible).toBe(true);
+        if (trials) {
+          // Owners never start a trial: HQ does (api-addon-trials.spec.ts).
+          for (const gone of OLD_OFFER_TRIAL_FIELDS)
+            expect(f.offer as Rec, at).not.toHaveProperty(gone);
+        } else {
+          expect(Object.keys(f.offer as Rec)).toEqual(
+            expect.arrayContaining(OLD_OFFER_TRIAL_FIELDS)
+          );
+          // One trial per feature, ever: a fresh restaurant is still eligible.
+          if ((f.offer as Rec).trialDays)
+            expect((f.offer as Rec).trialEligible).toBe(true);
+        }
         expect(f, at).toMatchObject({
           canRequestAdd: true,
           requestAddonId: (f.offer as Rec).addonId,
@@ -710,7 +734,7 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
     expect(mail.html_body + mail.text_body).toContain(restaurantName);
   });
 
-  test("TC-896: the owner requests Menu TVs; HQ attaches it with 'Start the free trial'; it's on, the request is DONE and the owner is emailed", async () => {
+  test("TC-896: the owner requests Menu TVs; HQ attaches it; it's on with no trial, the request is DONE and the owner is emailed", async () => {
     requireAddonRequests(live);
     test.skip(
       !seedToken || !seedId,
@@ -733,16 +757,20 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
     expect(sent.status).toBe(201);
     const id = String(sent.data.id);
     const asked = new Date();
-    const result = await fulfil(id, { offerTrial: true });
+    const trials = releasePresent("addonTrials", hqTrials);
+    // Before HQ-started trials, offerTrial started the add-on's own trial;
+    // since, a trial comes only from `trial` on a tryable add-on, and Menu
+    // TVs isn't one.
+    const result = await fulfil(id, trials ? {} : { offerTrial: true });
     expect(result).toMatchObject({
       id,
       status: "DONE",
       outcome: "added",
       endsAt: null,
     });
-    // G4: the trial applies only when the add-on has one and this restaurant
-    // hasn't used it for the feature (QA's catalog has no trialDays today).
-    if (offer.trialDays && offer.trialEligible) {
+    // G4 (old model): the trial applied only when the add-on had one and
+    // this restaurant hadn't used it (QA's catalog has no trialDays).
+    if (!trials && offer.trialDays && offer.trialEligible) {
       expect(result.trialEndsAt).toBeTruthy();
       expect(Date.parse(String(result.trialEndsAt))).toBeGreaterThan(
         Date.now()
@@ -761,6 +789,7 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
       pendingAdd: null,
       endsAt: null,
     });
+    if (trials) expect(after?.trial).toBeNull();
     expect(after?.activeInstanceId).toBeTruthy();
     expect(await hqFind("CLOSED", id)).toMatchObject({ status: "DONE" });
     // Already on: another ADD request is refused, not queued.
@@ -1376,22 +1405,12 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
     await resetSeed();
   });
 
-  test.fixme("TC-785: trial — HQ attaching a requested add-on with 'Start the free trial' starts its 30-day trial once per feature; a second attach after removal bills at once", async () => {
-    // Arrange: an add-on with trialDays 30 and a restaurant with an ACTIVE
-    // subscription that never had that feature's trial. Act: owner POST
-    // /addons/requests {addonId, kind ADD} → HQ POST /requests/:id/fulfil
-    // {offerTrial: true}. Assert: outcome "added", trialEndsAt ≈ now + 30 d,
-    // email "free until <date>"; row trialKind TRIAL, offer.trialEligible
-    // false; REMOVE request → fulfil → outcome "removedNow"; ADD again →
-    // trialEndsAt null.
-    // Still blocked on QA: no add-on in QA's catalog has trialDays
-    // (create-back-office-addons.ts not run there), and the trial is once per
-    // feature, so the seed restaurant — the only QA restaurant with an ACTIVE
-    // subscription; a throwaway can't get one (Stripe ToS needs a human) —
-    // could run it once ever. Covered by restaunax addonRequests.int.test.ts /
-    // addonBilling.int.test.ts. TC-896 asserts the trial whenever QA's
-    // catalog offers one.
-  });
+  // TC-785 (the owner-started 30-day trial) is retired: since RestauNax
+  // docs/addon-trials-design only HQ starts a trial, and a throwaway
+  // restaurant can get a live test-mode plan (owner self-serve subscribe,
+  // paid through e2e support). The trial is covered by
+  // api-addon-trials.spec.ts (TC-2340..2346) and addon-trials-ui.spec.ts
+  // (TC-2347, TC-2348).
 
   test.fixme("TC-788: the payroll card shows this month's people on payroll and the per-person price", async () => {
     // With RestauNax Payroll (Embedded Gusto) on: GET /restaurant/:rid/addons
