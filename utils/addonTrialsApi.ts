@@ -85,7 +85,7 @@ export async function liveSubscriptionTenant(
   try {
     await subscribeAndPay(ownerToken, restaurantId);
   } catch (error) {
-    await closeTenant(adminToken, restaurantId);
+    await closeTenant(adminToken, { restaurantId, ownerToken });
     throw error;
   }
   return {
@@ -159,18 +159,64 @@ async function subscribeAndPay(
   );
 }
 
-/** Cancel the tenant's plan now (close-out) and remove the restaurant. */
+/**
+ * Cancel the tenant's plan now (HQ's immediate deactivation runs the
+ * close-out and cancels the Stripe subscription), confirm the owner's
+ * subscription reads CANCELED, and remove the restaurant. Never throws (it
+ * runs in afterAll), but every step that fails says so with the restaurant id,
+ * since a live Stripe test subscription left behind keeps billing until
+ * Stripe's 90-day test-mode auto-cancel.
+ */
 export async function closeTenant(
   adminToken: string,
-  restaurantId: string
-): Promise<void> {
-  await apiRequestRaw(
-    "PUT",
-    `/api/admin/restaurants/${restaurantId}/status`,
-    { field: "isActive", value: false, timing: "immediate" },
-    adminToken
-  ).catch(() => undefined);
-  await deleteTestRestaurant(adminToken, restaurantId).catch(() => undefined);
+  tenant: { restaurantId: string; ownerToken: string }
+): Promise<boolean> {
+  const { restaurantId, ownerToken } = tenant;
+  const warn = (what: string, detail: unknown) =>
+    console.warn(
+      `[addonTrials] cleanup of restaurant ${restaurantId}: ${what}: ${
+        typeof detail === "string" ? detail : JSON.stringify(detail)
+      }`
+    );
+  let cancelled = false;
+  try {
+    const res = await apiRequestRaw(
+      "PUT",
+      `/api/admin/restaurants/${restaurantId}/status`,
+      { field: "isActive", value: false, timing: "immediate" },
+      adminToken
+    );
+    if (res.status >= 300)
+      warn(`deactivation answered ${res.status}`, res.data);
+    let status: unknown = "unread";
+    for (let i = 0; i < 15 && !cancelled; i++) {
+      const page = await apiRequestRaw<{ data?: Rec }>(
+        "GET",
+        `/restaurant/${restaurantId}/addons`,
+        undefined,
+        ownerToken
+      );
+      status =
+        page.status === 200
+          ? (page.data?.data?.subscriptionStatus ?? null)
+          : `HTTP ${page.status}`;
+      cancelled = status === "CANCELED";
+      if (!cancelled) await sleep(2_000);
+    }
+    if (!cancelled)
+      warn(
+        "the subscription was NOT confirmed cancelled (cancel it in Stripe test mode)",
+        `last status ${String(status)}`
+      );
+  } catch (error) {
+    warn("deactivation failed", String(error));
+  }
+  try {
+    await deleteTestRestaurant(adminToken, restaurantId);
+  } catch (error) {
+    warn("delete failed", String(error));
+  }
+  return cancelled;
 }
 
 /** HQ's row for the Reservations add-on on this restaurant (with `trialed`). */
@@ -322,3 +368,54 @@ export const publicAvailabilityRaw = (
 /** A date N days from now, YYYY-MM-DD (UTC is fine: only open/closed is read). */
 export const dayFromNow = (days: number): string =>
   new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
+export interface InvoiceLine {
+  kind: string;
+  feature: string | null;
+  description: string;
+  detail: string | null;
+  amountUsd: number;
+  discountUsd: number;
+  discountNames: string[];
+  proration: boolean;
+}
+
+/**
+ * The restaurant's next RestauNax invoice, line by line, as Stripe would bill
+ * it now (`GET /api/subscriptions/restaurants/:id/invoice-lines/upcoming`, the
+ * owner's Billing read: subscription items with their coupons, pending invoice
+ * items such as a trial's remainder). Throws when the owner can't see it or
+ * there is no live subscription.
+ */
+export async function upcomingInvoiceLines(
+  ownerToken: string,
+  restaurantId: string
+): Promise<InvoiceLine[]> {
+  const res = await apiRequestRaw<{ data?: Rec }>(
+    "GET",
+    `/api/subscriptions/restaurants/${restaurantId}/invoice-lines/upcoming`,
+    undefined,
+    ownerToken
+  );
+  expect(res.status, JSON.stringify(res.data)).toBe(200);
+  expect(res.data?.data?.canView, "the owner can see billing").toBe(true);
+  const invoice = res.data?.data?.invoice as Rec | null;
+  expect(invoice, "an upcoming invoice exists").toBeTruthy();
+  return (invoice!.lines ?? []) as InvoiceLine[];
+}
+
+/** What a line charges after its discounts. */
+export const netUsd = (l: InvoiceLine): number =>
+  Math.round((l.amountUsd - l.discountUsd) * 100) / 100;
+
+/** The trial coupon's name on a line (api:invoiceLines.discounts.freeTrial). */
+export const FREE_TRIAL = "Free trial";
+
+/** The pending line the sweep adds for the rest of the period after a kept
+ *  trial (api:addonBilling.invoice.afterTrial, metadata addon_trial_remainder). */
+export const isTrialRemainder = (l: InvoiceLine): boolean =>
+  /\(after the free trial\)/.test(l.description);
+
+/** Reservations' recurring (not prorated) subscription line. */
+export const reservationsItem = (lines: InvoiceLine[]) =>
+  lines.find((l) => l.feature === RESERVATIONS && !l.proration);

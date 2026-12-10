@@ -40,7 +40,12 @@ import {
 } from "../../../utils/apiHelper";
 import {
   RESERVATIONS,
+  FREE_TRIAL,
   closeTenant,
+  isTrialRemainder,
+  netUsd,
+  reservationsItem,
+  upcomingInvoiceLines,
   dayFromNow,
   extendTrialRaw,
   featuresOf,
@@ -110,6 +115,39 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
     (ownerRow(await ownerAddonsPage(t.ownerToken, t.restaurantId), RESERVATIONS)
       ?.trial as Rec | null) ?? null;
 
+  // ── What Stripe will bill (the owner's upcoming invoice, line by line) ──
+  /** In the trial: Reservations is on the invoice at $0 under "Free trial". */
+  const expectFreeDuringTrial = async (t: LiveTenant) => {
+    const lines = await upcomingInvoiceLines(t.ownerToken, t.restaurantId);
+    const item = reservationsItem(lines);
+    expect(item, "Reservations is on the subscription").toBeTruthy();
+    expect(item!.discountNames).toContain(FREE_TRIAL);
+    for (const l of lines.filter((x) => x.feature === RESERVATIONS))
+      expect(netUsd(l), JSON.stringify(l)).toBe(0);
+    expect(lines.filter(isTrialRemainder)).toEqual([]);
+  };
+  /** Kept: the line bills without the trial coupon, and the rest of this
+   *  period is a pending "(after the free trial)" line. */
+  const expectBillingStarted = async (t: LiveTenant) => {
+    const lines = await upcomingInvoiceLines(t.ownerToken, t.restaurantId);
+    const item = reservationsItem(lines);
+    expect(item, "Reservations is still on the subscription").toBeTruthy();
+    expect(item!.discountNames).not.toContain(FREE_TRIAL);
+    expect(netUsd(item!)).toBeGreaterThan(0);
+    const remainder = lines.filter(isTrialRemainder);
+    expect(remainder, JSON.stringify(lines)).toHaveLength(1);
+    expect(remainder[0]!.amountUsd).toBeGreaterThan(0);
+  };
+  /** Not kept: Reservations is off the subscription and nothing is charged
+   *  for it (no remainder, no line that nets above $0). */
+  const expectNothingBilled = async (t: LiveTenant) => {
+    const lines = await upcomingInvoiceLines(t.ownerToken, t.restaurantId);
+    expect(reservationsItem(lines), JSON.stringify(lines)).toBeUndefined();
+    expect(lines.filter(isTrialRemainder)).toEqual([]);
+    for (const l of lines.filter((x) => x.feature === RESERVATIONS))
+      expect(netUsd(l), JSON.stringify(l)).toBeLessThanOrEqual(0);
+  };
+
   test.beforeAll(async () => {
     test.setTimeout(300_000);
     adminToken = (
@@ -117,11 +155,23 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
     ).accessToken;
     present = await probeAddonTrials(adminToken);
     if (!present) return;
-    [a, b, c] = await Promise.all([
-      liveSubscriptionTenant(adminToken, `${runId}a`),
-      liveSubscriptionTenant(adminToken, `${runId}b`),
-      liveSubscriptionTenant(adminToken, `${runId}c`),
-    ]);
+    // allSettled: a tenant that did go live is kept for afterAll's cleanup
+    // even when another one failed (a failed one cleans itself up).
+    const made = await Promise.allSettled(
+      ["a", "b", "c"].map((k) =>
+        liveSubscriptionTenant(adminToken, `${runId}${k}`)
+      )
+    );
+    const ok = (r: PromiseSettledResult<LiveTenant>) =>
+      r.status === "fulfilled" ? r.value : null;
+    a = ok(made[0]!);
+    b = ok(made[1]!);
+    c = ok(made[2]!);
+    const failed = made.find(
+      (r): r is PromiseRejectedResult => r.status === "rejected"
+    );
+    if (failed) throw failed.reason;
+    if (!a) throw new Error("[api-addon-trials] no tenant A");
     const stranger = await createSecondOwner(adminToken, `${runId}s`, {
       alwaysFresh: true,
     });
@@ -134,8 +184,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
 
   test.afterAll(async () => {
     test.setTimeout(180_000);
-    for (const t of [a, b, c])
-      if (t) await closeTenant(adminToken, t.restaurantId);
+    for (const t of [a, b, c]) if (t) await closeTenant(adminToken, t);
     if (strangerRestaurant)
       await deleteTestRestaurant(adminToken, strangerRestaurant).catch(
         () => {}
@@ -227,6 +276,8 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
     });
     expect(Date.parse(trial.endsAt)).toBe(endsAt);
     expect(trial.priceAfterUsd).toBeGreaterThan(0);
+
+    await expectFreeDuringTrial(t);
 
     // HQ: the row says it was tried, the trial is in Running.
     expect(await hqReservationsRow(adminToken, t.restaurantId)).toMatchObject({
@@ -345,6 +396,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       RESERVATIONS
     )!;
     expect(row).toMatchObject({ source: "ADDON", trial: null });
+    await expectBillingStarted(t);
     expect(await hqTrialOf(adminToken, "ended", t.restaurantId)).toMatchObject({
       outcome: "KEPT",
       decision: "KEEP",
@@ -416,6 +468,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       instanceId: String(trial.instanceId),
     };
 
+    await expectFreeDuringTrial(t);
     const ended = await endAddonTrial(trialOf.b.trialId);
     expect(ended).toMatchObject({
       endMode: "CONTINUE",
@@ -435,6 +488,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
     expect(await hqTrialOf(adminToken, "ended", t.restaurantId)).toMatchObject({
       outcome: "KEPT",
     });
+    await expectBillingStarted(t);
   });
 
   test("TC-2344: a trial ending soon emails the owner the reminder, with Keep it and Don't keep it links to their add-ons page @email", async () => {
@@ -498,6 +552,8 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       RESERVATIONS
     );
 
+    await expectFreeDuringTrial(t);
+
     const asked = new Date();
     const ended = await endAddonTrial(trialId);
     expect(ended).toMatchObject({ decision: "DONT_KEEP", endMode: "END" });
@@ -512,6 +568,7 @@ test.describe("Add-on trials HQ starts: start, extend, keep, don't keep, the end
       RESERVATIONS
     )!;
     expect(row).toMatchObject({ source: null, trial: null });
+    await expectNothingBilled(t);
     // It can be asked for again (Reservations stays on offer).
     expect(row.canRequestAdd).toBe(true);
 

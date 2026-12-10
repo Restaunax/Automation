@@ -98,7 +98,7 @@ test.describe("Add-on trials: the owner's trial card and HQ's Trials list (brows
 
   test.afterAll(async () => {
     test.setTimeout(120_000);
-    if (tenant) await closeTenant(adminToken, tenant.restaurantId);
+    if (tenant) await closeTenant(adminToken, tenant);
   });
 
   test.beforeEach(async () => {
