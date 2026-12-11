@@ -295,6 +295,15 @@ closed: false}` before it even generates candidate slots from the period —
   pulled at shift change, the next cashier on the same register, and the count from the
   dashboard $2 short. No Stripe and no entitlement needed.
 
+- **`30-big-party-tables.spec.ts` (TC-2353..2356)** — big parties across joined tables
+  (RestauNax feat/big-party-tables; gated `bigPartyTables`, `@big-party-tables`). Own
+  throwaway tenant with table service and Reservations. `POST /tables/:tableId/join-tables`
+  on a seated walk-in and on a check with nobody seated (409 `TABLE_NOT_SEATED`,
+  `RESERVATION_CONFLICT`), `PUT /reservations/:id/party-tables` add and remove (409
+  `PARTY_CHECK_TABLE_REQUIRED`), `POST /tables/seat-check` warning about a booking only
+  touching tables on the floor plan fit and saying nothing once it sits, and 403
+  `RESERVATIONS_NOT_ENABLED` for all three without the add-on.
+
 ## 09-dual-pricing.spec.ts
 
 Dual pricing v2 (per-item cash tier) at the API level, on its OWN throwaway

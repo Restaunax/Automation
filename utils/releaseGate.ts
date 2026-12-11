@@ -23,7 +23,8 @@
  * `--grep @receipt-storefront`, `--grep @deal-copies`, `--grep @how-to-links`,
  * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`,
  * `--grep @reservations-final-pass`,
- * `--grep @addon-trials`, `--grep @demo-copy-contact`.
+ * `--grep @addon-trials`, `--grep @demo-copy-contact`,
+ * `--grep @big-party-tables`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -354,6 +355,21 @@ export const RELEASED_ON_QA = {
   // On QA: RestauNax #1264 merged 2026-12-10 and TC-2349 passed there the
   // same day, so a miss now fails.
   demoCopyContact: true,
+  /** RestauNax feat/big-party-tables: tables a host pushes together for a big
+   *  party. The owner's suggestions from the floor plan
+   *  (`GET /restaurant/:id/table-combinations/suggestions`), and on the POS
+   *  "Add a table" for a seated party (`PUT /api/tablet/reservations/:id/
+   *  party-tables`), joining tables to a walk-in or check
+   *  (`POST /api/tablet/tables/:tableId/join-tables`) and the warning before
+   *  seating at a table an upcoming booking needs
+   *  (`POST /api/tablet/tables/seat-check`). Flip once it is on QA and
+   *  TC-2350..2356 are green there. */
+  bigPartyTables: false,
+  /** The dashboard half of feat/big-party-tables: Tables & Floor's "Tables
+   *  you push together" panel with "Suggested from your floor plan" and its
+   *  Add button. Deployed separately from the backend. Flip once it is on QA
+   *  and TC-2357 is green there. */
+  bigPartyTablesDashboard: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -464,6 +480,10 @@ const REASON: Record<ReleasePart, string> = {
     "One customer account (RestauNax feat/one-customer-account) is not on this environment yet: a non-member's website sign-in is refused or carries no isMember",
   howToLinks:
     "The portal's Watch how links (RestauNax fix/reservations-howto-pass) are not on this dashboard yet — locales/en/common.json has no help.watchHow",
+  bigPartyTables:
+    "Big parties across joined tables (RestauNax feat/big-party-tables) are not on this environment yet: GET /restaurant/:id/table-combinations/suggestions answers 404",
+  bigPartyTablesDashboard:
+    "The tables you push together panel (RestauNax feat/big-party-tables) is not on this dashboard yet: locales/en/tables.json has no combinations.suggestions block",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1248,6 +1268,46 @@ export async function probeAddonTrialsDashboard(): Promise<boolean> {
     if (!res.ok) return false;
     const json = (await res.json()) as { addonTrial?: { keep?: unknown } };
     return typeof json.addonTrial?.keep === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are big parties across joined tables deployed? The owner's
+ * `GET /restaurant/:id/table-combinations/suggestions` is a new route: 404
+ * before the change; with it, 200 with the add-on or 403
+ * RESERVATIONS_NOT_ENABLED without. Needs a restaurant the token may read.
+ * Read-only.
+ */
+export async function probeBigPartyTables(
+  token: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<unknown>(
+    "GET",
+    `/restaurant/${restaurantId}/table-combinations/suggestions`,
+    undefined,
+    token
+  );
+  return res.status === 200 || res.status === 403;
+}
+
+/**
+ * Is the dashboard's "Tables you push together" panel deployed? Its
+ * `locales/en/tables.json` has `combinations.suggestions.heading` only with
+ * the change. Read-only, no auth.
+ */
+export async function probeBigPartyTablesDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/tables.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      combinations?: { suggestions?: { heading?: unknown } };
+    };
+    return typeof json.combinations?.suggestions?.heading === "string";
   } catch {
     return false;
   }
