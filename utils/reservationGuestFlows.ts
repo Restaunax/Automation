@@ -335,6 +335,14 @@ export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
         timeout: 15_000,
       });
       expect((await managed(token)).partySize).toBe(2);
+      // The number to call reads as a phone number, and the refusal was
+      // about that one change: the booking can still be changed.
+      await expect(
+        page.getByRole("link", { name: /^\(\d{3}\) \d{3}-\d{4}$/ }).first()
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: /Change reservation/i }).first()
+      ).toBeVisible();
       await shot(page, "book-7-bigger-party-refused");
     });
 
