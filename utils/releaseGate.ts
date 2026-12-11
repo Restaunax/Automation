@@ -364,12 +364,12 @@ export const RELEASED_ON_QA = {
    *  seating at a table an upcoming booking needs
    *  (`POST /api/tablet/tables/seat-check`). Flip once it is on QA and
    *  TC-2350..2356 are green there. */
-  bigPartyTables: false,
+  bigPartyTables: true,
   /** The dashboard half of feat/big-party-tables: Tables & Floor's "Tables
    *  you push together" panel with "Suggested from your floor plan" and its
    *  Add button. Deployed separately from the backend. Flip once it is on QA
    *  and TC-2357 is green there. */
-  bigPartyTablesDashboard: false,
+  bigPartyTablesDashboard: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;

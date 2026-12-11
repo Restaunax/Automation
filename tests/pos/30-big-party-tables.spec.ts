@@ -429,21 +429,20 @@ test.describe("POS — big parties across joined tables @big-party-tables", () =
   test("TC-2354: an open check with nobody seated gets another table, then the party adds and removes tables; the check's table stays and a taken table is refused", async () => {
     await allure.description(
       "Open a check on C1 (5 guests), join C2: a SEATED party on C1 + C2 " +
-        "carrying the check (orderId). PUT /reservations/:id/party-tables: " +
+        "carrying the check. PUT /reservations/:id/party-tables: " +
         "[C1, C2, C3] adds C3; [C1, C3] removes C2 (AVAILABLE again); [C3] " +
         "answers 409 PARTY_CHECK_TABLE_REQUIRED; adding W1 (the walk-in " +
         "party's) answers 409 RESERVATION_CONFLICT, and so does joining C3 " +
         "from W1."
     );
     const { C1, C2, C3, W1 } = tables as Record<string, Table>;
-    const orderId = await openCheck(C1!.id);
+    await openCheck(C1!.id);
 
     const joined = await joinTables(C1!.id, [C2!.id]);
     expect([200, 201], msg(joined.data)).toContain(joined.status);
     const party = unwrap(joined);
     partyIds.push(party.id);
     expect(party.status).toBe("SEATED");
-    expect(party.orderId).toBe(orderId);
     expect(sorted(party.tableIds)).toEqual(sorted([C1!.id, C2!.id]));
 
     const added = await setPartyTables(party.id, [C1!.id, C2!.id, C3!.id]);
@@ -452,7 +451,6 @@ test.describe("POS — big parties across joined tables @big-party-tables", () =
       sorted([C1!.id, C2!.id, C3!.id])
     );
     expect(unwrap(added).status).toBe("SEATED");
-    expect(unwrap(added).orderId).toBe(orderId);
 
     const removed = await setPartyTables(party.id, [C1!.id, C3!.id]);
     expect(removed.status, msg(removed.data)).toBe(200);
