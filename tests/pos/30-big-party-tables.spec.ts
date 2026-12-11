@@ -508,6 +508,9 @@ test.describe("POS — big parties across joined tables @big-party-tables", () =
       { tableIds: [A1!.id, A2!.id] }
     );
     expect(seated.status, msg(seated.data)).toBe(201);
+    // Seated now: tidy completes it as a party instead of a refused cancel.
+    bookingIds.splice(bookingIds.indexOf(booking.id), 1);
+    partyIds.push(booking.id);
     expect(await atRisk({ tableIds: [A3!.id], partySize: 2 })).toEqual([]);
   });
 
