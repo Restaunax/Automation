@@ -232,7 +232,7 @@ test.describe("Owner — tables you push together: suggestions from the floor pl
     expect(bc!.suggestedCapacity).toBe(8);
     expect(abc!.suggestedCapacity).toBe(12);
     expect([...ab!.tableNames].sort()).toEqual([t.a.name, t.b.name].sort());
-    // The names follow tableIds' order, which is the ids' sort order.
+    // The name joins tableNames, which come in table-number order.
     expect(ab!.name).toBe(`Tables ${ab!.tableNames.join(" + ")}`);
     expect(abc!.name).toBe(`Tables ${abc!.tableNames.join(" + ")}`);
     // Two tables before three.

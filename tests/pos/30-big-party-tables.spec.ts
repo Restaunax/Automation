@@ -1,7 +1,7 @@
 /**
  * 30-big-party-tables.spec.ts — big parties across joined tables, tablet API
  * level (RestauNax feat/big-party-tables; docs/features/TABLE_RESERVATIONS.md).
- * TC-2353..2356. The owner's suggestions are
+ * TC-2353..2356 and TC-2358. The owner's suggestions are
  * dashboard/owner/api-table-combination-suggestions.spec.ts.
  *
  * The rules under test:
@@ -24,7 +24,8 @@
  *
  * Own throwaway tenant (always fresh) with table service and Reservations, a
  * REGISTER device and the owner's MANAGER PIN session. Tables: W1..W3 and
- * C1..C3 (4-tops, not placed) for joins; A1..A3 (4-tops in a row on the
+ * C1..C3 (4-tops, not placed) for joins; P1..P4 (not placed) for the
+ * permission check; A1..A3 (4-tops in a row on the
  * floor plan, 10 units apart) for the seat check. Every check is cancelled
  * and every party and booking closed before the add-on goes away; the
  * restaurant is deleted at the end.
@@ -68,6 +69,8 @@ import {
   reservationStatusTabletRaw,
   seatReservationTabletRaw,
   seatWalkInTabletRaw,
+  seatPartyTabletRaw,
+  createPinStaffTabletRaw,
   type TabletDevice,
   type ApiMenuItem,
 } from "../../utils/apiHelper";
@@ -289,7 +292,21 @@ test.describe("POS — big parties across joined tables @big-party-tables", () =
     if (section.status !== 201)
       throw new Error(`[big-party-tables] section: ${msg(section.data)}`);
     const sectionId = unwrap(section).id as string;
-    for (const key of ["W1", "W2", "W3", "C1", "C2", "C3", "A1", "A2", "A3"]) {
+    for (const key of [
+      "W1",
+      "W2",
+      "W3",
+      "C1",
+      "C2",
+      "C3",
+      "A1",
+      "A2",
+      "A3",
+      "P1",
+      "P2",
+      "P3",
+      "P4",
+    ]) {
       const name = `${key} ${runId}`;
       const created = await createTableOwnerRaw(token, restaurantId, {
         name,
@@ -512,6 +529,76 @@ test.describe("POS — big parties across joined tables @big-party-tables", () =
     bookingIds.splice(bookingIds.indexOf(booking.id), 1);
     partyIds.push(booking.id);
     expect(await atRisk({ tableIds: [A3!.id], partySize: 2 })).toEqual([]);
+  });
+
+  test("TC-2358: a staff member without host permission can't change a booking's tables but can add a table to a walk-in party", async () => {
+    await allure.description(
+      "Mint a STAFF-role member with HOST_MANAGE_RESERVATIONS revoked. A " +
+        "phone booking of 6 seated at P1 by the manager: the member's PUT " +
+        "/reservations/:id/party-tables [P1, P2] answers 403 AUTH_FORBIDDEN " +
+        "and the party keeps P1 only. A walk-in party of 6 the member seats " +
+        "at P3 (POST /tables/seat-party): the member's party-tables [P3, P4] " +
+        "answers 200 with both tables."
+    );
+    const { P1, P2, P3, P4 } = tables as Record<string, Table>;
+    const nonHostPin = "2468";
+    const minted = await createPinStaffTabletRaw(tabletToken, managerSession, {
+      firstName: "Auto",
+      lastName: `NoHost${runId}`,
+      pin: nonHostPin,
+      staffRole: "STAFF",
+      capabilityRevokes: ["HOST_MANAGE_RESERVATIONS"],
+    });
+    expect(minted.status, msg(minted.data)).toBe(201);
+    const nonHostSession = await tabletStaffSignIn(
+      tabletToken,
+      unwrap(minted).id,
+      nonHostPin
+    );
+    const nonHostPartyTables = (reservationId: string, tableIds: string[]) =>
+      tabletRaw<Rec>(
+        tabletToken,
+        "PUT",
+        `/reservations/${reservationId}/party-tables`,
+        { tableIds },
+        nonHostSession
+      );
+
+    const created = await createReservationOwnerRaw(token, restaurantId, {
+      partySize: 6,
+      scheduledAt: at(30),
+      guestName: `Jones ${runId}`,
+      guestPhone: generateGuestPhone(runId, 3002),
+    });
+    expect(created.status, msg(created.data)).toBe(201);
+    const booking = unwrap(created) as { id: string };
+    bookingIds.push(booking.id);
+    const seated = await seatReservationTabletRaw(
+      tabletToken,
+      managerSession,
+      booking.id,
+      { tableIds: [P1!.id] }
+    );
+    expect(seated.status, msg(seated.data)).toBe(201);
+    bookingIds.splice(bookingIds.indexOf(booking.id), 1);
+    partyIds.push(booking.id);
+
+    const denied = await nonHostPartyTables(booking.id, [P1!.id, P2!.id]);
+    expect(denied.status, msg(denied.data)).toBe(403);
+    expect(errorCode(denied.data)).toBe("AUTH_FORBIDDEN");
+    expect(await floorState(P2!.id)).toBe("AVAILABLE");
+
+    const walkIn = await seatPartyTabletRaw(tabletToken, nonHostSession, {
+      tableIds: [P3!.id],
+      guestCount: 6,
+    });
+    expect([200, 201], msg(walkIn.data)).toContain(walkIn.status);
+    const walkInId = unwrap(walkIn).id as string;
+    partyIds.push(walkInId);
+
+    const allowed = await nonHostPartyTables(walkInId, [P3!.id, P4!.id]);
+    expect(allowed.status, msg(allowed.data)).toBe(200);
+    expect(sorted(unwrap(allowed).tableIds)).toEqual(sorted([P3!.id, P4!.id]));
   });
 
   test("TC-2356: without the Reservations add-on, join-tables, party-tables and seat-check answer 403 RESERVATIONS_NOT_ENABLED", async () => {
