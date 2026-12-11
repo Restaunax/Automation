@@ -25,6 +25,10 @@
  * zooms and pans (RestauNax 85fbccfc6), so tables are placed and selected
  * through its own "All tables" browser (`pickTableInBrowser`) — the same
  * click path an owner uses — not by computed canvas coordinates.
+ *
+ * TC-2357 (`@big-party-tables`, gated `bigPartyTables` +
+ * `bigPartyTablesDashboard`): "Tables you push together" → "Suggested from
+ * your floor plan" → Add → Save puts the suggestion in the saved list.
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
@@ -45,8 +49,14 @@ import {
   createTableOwnerRaw,
   createTableSectionOwnerRaw,
   saveTableLayoutOwnerRaw,
+  listTableCombinationsOwnerRaw,
+  apiRequestRaw,
 } from "../../../utils/apiHelper";
-import { requireRelease } from "../../../utils/releaseGate";
+import {
+  probeBigPartyTables,
+  probeBigPartyTablesDashboard,
+  requireRelease,
+} from "../../../utils/releaseGate";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
@@ -73,6 +83,9 @@ test.describe("Owner — Tables & Floor", () => {
   let restaurantId = "";
   let session: UiLoginSession;
   let floorPage: OwnerTablesFloorPage;
+  /** feat/big-party-tables on the backend / the dashboard (TC-2357). */
+  let bigPartyBackend = false;
+  let bigPartyDashboard = false;
 
   const sectionName = `Main ${runId}`;
   const table1 = `T1 ${runId}`;
@@ -105,6 +118,9 @@ test.describe("Owner — Tables & Floor", () => {
       throw new Error(
         `[tables-floor] could not grant TABLE_RESERVATIONS: ${msg(grant.data)}`
       );
+
+    bigPartyBackend = await probeBigPartyTables(ownerToken, restaurantId);
+    bigPartyDashboard = await probeBigPartyTablesDashboard();
 
     session = await loginViaUi(browser, ownerEmail, ownerPassword);
     floorPage = createOwnerTablesFloorPage(session.page);
@@ -628,5 +644,108 @@ test.describe("Owner — Tables & Floor", () => {
     );
     expect(clusterZoom).toBeGreaterThan(100);
     expect(spreadZoom).toBeGreaterThanOrEqual(50);
+  });
+  // ── Tables you push together (RestauNax feat/big-party-tables) ──────────
+  test("TC-2357: a suggestion from the floor plan is added through the form and saved; it moves to the saved list @big-party-tables", async () => {
+    requireRelease("bigPartyTables", bigPartyBackend);
+    requireRelease("bigPartyTablesDashboard", bigPartyDashboard);
+    await allure.description(
+      "Two 2-tops placed side by side (API) in a new section. Sections & " +
+        "tables → 'Tables you push together' → 'Suggested from your floor " +
+        "plan' lists '<name> · about 4 seats'; its Add opens the form " +
+        "prefilled (name, 4 seats); Save → POST /table-combinations 201, " +
+        "the group is in the saved list and no longer suggested, and the " +
+        "API has it with both tables."
+    );
+    const section = await newSection("Big Party");
+    const ids: string[] = [];
+    for (const label of ["BP1", "BP2"]) {
+      const created = await createTableOwnerRaw(ownerToken, restaurantId, {
+        name: `${label} ${runId}`,
+        sectionId: section.id,
+        capacity: 2,
+      });
+      expect(created.status, msg(created.data)).toBe(201);
+      ids.push(unwrap(created).id as string);
+    }
+    const layout = await saveTableLayoutOwnerRaw(
+      ownerToken,
+      restaurantId,
+      ids.map((id, i) => ({
+        id,
+        posX: 300 + i * 110,
+        posY: 300,
+        width: 100,
+        height: 100,
+        rotation: 0,
+        shape: "SQUARE",
+        sectionId: section.id,
+      }))
+    );
+    expect(layout.status, msg(layout.data)).toBe(200);
+
+    const sameSet = (a: string[]) =>
+      [...a].sort().join("|") === [...ids].sort().join("|");
+    const suggested = await apiRequestRaw<{
+      data?: { suggestions?: { name: string; tableIds: string[] }[] };
+    }>(
+      "GET",
+      `/restaurant/${restaurantId}/table-combinations/suggestions`,
+      undefined,
+      ownerToken
+    );
+    expect(suggested.status, msg(suggested.data)).toBe(200);
+    const mine = suggested.data?.data?.suggestions?.find((s) =>
+      sameSet(s.tableIds)
+    );
+    expect(mine, JSON.stringify(suggested.data)).toBeTruthy();
+    const name = mine!.name;
+    const rowText = `${name} · about 4 seats`;
+
+    await floorPage.gotoTab(restaurantId, "manage");
+    await floorPage.assertLoaded();
+    const page = session.page;
+    await expect(
+      page.getByRole("heading", { name: "Tables you push together" })
+    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("Suggested from your floor plan")).toBeVisible({
+      timeout: 15_000,
+    });
+    const row = page.getByText(rowText, { exact: true });
+    await expect(row).toBeVisible({ timeout: 15_000 });
+    await row
+      .locator("xpath=..")
+      .getByRole("button", { name: "Add", exact: true })
+      .click();
+
+    const nameInput = page
+      .getByTestId("combination-form-name")
+      .locator("input");
+    await expect(nameInput).toHaveValue(name, { timeout: 5_000 });
+    await expect(page.locator("#combination-capacity")).toHaveValue("4");
+    const [saved] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          /\/table-combinations$/.test(r.url()) &&
+          r.request().method() === "POST",
+        { timeout: 15_000 }
+      ),
+      page.getByTestId("combination-form-save").click(),
+    ]);
+    expect(saved.status()).toBe(201);
+
+    await expect(page.getByRole("row").filter({ hasText: name })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByText(rowText, { exact: true })).toHaveCount(0, {
+      timeout: 10_000,
+    });
+
+    const list = (unwrap(
+      await listTableCombinationsOwnerRaw(ownerToken, restaurantId)
+    ) ?? []) as { name: string; capacity: number; tableIds?: string[] }[];
+    const stored = list.find((c) => c.name === name);
+    expect(stored?.capacity).toBe(4);
+    expect(sameSet(stored?.tableIds ?? [])).toBe(true);
   });
 });
