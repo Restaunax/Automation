@@ -110,6 +110,28 @@ export interface PromoCardMoneyOffer {
   endDate?: string | null;
 }
 
+/** "Use one of my coupons": the card prints a coupon the restaurant has. */
+export interface CardExistingCouponOffer {
+  kind: "COUPON";
+  couponId: string;
+}
+
+/** "Create a new coupon": made when the card goes into the cart. */
+export interface CardNewCouponOffer {
+  kind: "NEW_COUPON";
+  code: string;
+  type: "PERCENTAGE" | "FIXED_AMOUNT";
+  value: number;
+  /** "YYYY-MM-DD" on the restaurant's clock. A printed coupon needs one. */
+  endDate: string;
+}
+
+/** Any of the three offers a promo card or a business card can carry. */
+export type CardOffer =
+  | PromoCardMoneyOffer
+  | CardExistingCouponOffer
+  | CardNewCouponOffer;
+
 /**
  * POST /restaurant/:id/promo-card/cart — the builder's Add to cart. With a
  * money offer it creates the card's code at once (nothing is charged until
@@ -123,9 +145,16 @@ export function addPromoCardToCartRaw(
     quantity: number;
     design?: string;
     codes?: string;
-    offer?: PromoCardMoneyOffer | null;
+    offer?: CardOffer | null;
   }
-): Promise<RawResponse<PrintEnvelope<{ orderId: string }>>> {
+): Promise<
+  RawResponse<
+    PrintEnvelope<{ orderId: string }> & {
+      errorCode?: string;
+      message?: string;
+    }
+  >
+> {
   return apiRequestRaw(
     "POST",
     `/restaurant/${restaurantId}/promo-card/cart`,
@@ -428,4 +457,122 @@ export async function uploadRestaurantLogoRaw(
     /* leave as text */
   }
   return { status: res.status, ok: res.ok, data: data as { logoUrl?: string } };
+}
+
+/** GET /restaurant/:id/business-card — the business card builder's setup. */
+export function getBusinessCardSetupRaw(
+  token: string,
+  restaurantId: string
+): Promise<RawResponse<PrintEnvelope<Record<string, unknown>>>> {
+  return apiRequestRaw(
+    "GET",
+    `/restaurant/${restaurantId}/business-card`,
+    undefined,
+    token
+  );
+}
+
+/**
+ * POST /restaurant/:id/business-card/cart — the business card builder's Add
+ * to cart. The offer is the promo card's: a money offer creates the card's
+ * code at once, a new coupon is created at once.
+ */
+export function addBusinessCardToCartRaw(
+  token: string,
+  restaurantId: string,
+  body: {
+    variantId: string;
+    quantity: number;
+    design?: string;
+    codes?: string;
+    who?: "RESTAURANT" | "PERSON";
+    person?: { name: string; title?: string; phone?: string; email?: string };
+    contact?: {
+      phone?: string;
+      email?: string;
+      address?: string;
+      website?: string;
+    };
+    offer?: CardOffer | null;
+  }
+): Promise<
+  RawResponse<
+    PrintEnvelope<{ orderId: string }> & {
+      errorCode?: string;
+      message?: string;
+    }
+  >
+> {
+  return apiRequestRaw(
+    "POST",
+    `/restaurant/${restaurantId}/business-card/cart`,
+    body,
+    token
+  );
+}
+
+export interface PromoClaimBody {
+  success?: boolean;
+  message?: string;
+  data?: {
+    creditAdded?: number;
+    totalStoreCredit?: number;
+    token?: string;
+    customer?: { id: string };
+  };
+}
+
+/** POST /api/promo/otp/send — a customer asks for the code to claim a card. */
+export function sendPromoClaimCodeRaw(
+  restaurantId: string,
+  promoCode: string,
+  phone: string
+): Promise<RawResponse<{ success?: boolean; message?: string }>> {
+  return apiRequestRaw("POST", "/api/promo/otp/send", {
+    phone,
+    firstName: "AUTO",
+    lastName: "Card",
+    email: `auto-card-${phone}@restaunax-test.com`,
+    promoCode,
+    restaurantId,
+  });
+}
+
+/** POST /api/promo/otp/verify — enters the texted code; the claim itself. */
+export function verifyPromoClaimCodeRaw(
+  restaurantId: string,
+  promoCode: string,
+  phone: string,
+  otp: string
+): Promise<RawResponse<PromoClaimBody>> {
+  return apiRequestRaw("POST", "/api/promo/otp/verify", {
+    phone,
+    otp,
+    promoCode,
+    restaurantId,
+  });
+}
+
+/**
+ * POST /api/promo/redeem/:code — the mobile ordering app's Claim button, for
+ * the signed-in customer (`customerToken`). With no token it is refused.
+ */
+export function redeemPromoCardInAppRaw(
+  code: string,
+  restaurantId: string,
+  customerToken?: string
+): Promise<
+  RawResponse<{
+    success?: boolean;
+    message?: string;
+    creditAmount?: number;
+    newBalance?: number;
+  }>
+> {
+  return apiRequestRaw(
+    "POST",
+    `/api/promo/redeem/${code}`,
+    { phone: "5550000000", restaurantId },
+    customerToken
+  );
 }

@@ -24,7 +24,7 @@
  * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`,
  * `--grep @reservations-final-pass`,
  * `--grep @addon-trials`, `--grep @demo-copy-contact`,
- * `--grep @big-party-tables`.
+ * `--grep @big-party-tables`, `--grep @card-offers`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -296,6 +296,12 @@ export const RELEASED_ON_QA = {
    *  a `maxRedemptions` sent by an older page is ignored. Until it is on QA
    *  the card keeps the limit the request sent. Flip once green there. */
   promoCardLimitIsQuantity: true,
+  /** RestauNax feat/business-card-builder (PR #1272): the business card
+   *  builder, and the card-offer fixes that came with it (money claimed at
+   *  a chain location is spendable, the app's claim adds the money and
+   *  needs a sign-in, limits re-checked when the code is entered, a card
+   *  removed from the cart is turned off). Flip once on QA and green. */
+  cardOffersCheckout: false,
   /** RestauNax feat/menu-tv-pricing-terms: HQ chooses how one restaurant is
    *  charged for Menu TVs (per screen, a package, or flat), can change it,
    *  and the pairing dialog says what one more TV adds to the bill
@@ -391,6 +397,8 @@ const REASON: Record<ReleasePart, string> = {
     "Menu TVs pricing per restaurant (RestauNax feat/menu-tv-pricing-terms) is not on this environment yet: HQ's add-on rows carry no supportsTerms",
   promoCardLimitIsQuantity:
     "A promo card's limit follows the quantity ordered (RestauNax feat/promo-card-limit-follows-quantity) is not on this environment yet",
+  cardOffersCheckout:
+    "The business card builder and the card-offer fixes (RestauNax PR #1272, feat/business-card-builder) are not on this environment yet: POST /api/promo/redeem/:code still answers without a customer sign-in",
   promoCardsShopOnly:
     "Promo cards in the supply shop only (RestauNax feat/promo-cards-supply-shop-only) are not on this environment yet — /restaurant/:id/promo-card/cards does not answer",
   training:
@@ -1216,6 +1224,22 @@ export async function probePromoCardsShopOnly(
     accessToken
   );
   return res.status === 200 && Array.isArray(res.data?.data?.cards);
+}
+
+/**
+ * Are the card-offer fixes deployed? The app's claim
+ * (`POST /api/promo/redeem/:code`) needs a customer sign-in only with the
+ * change: with none it answers 401 before it looks the code up. Before, it
+ * answered 400/404 for a code that does not exist. Read-only: the code below
+ * is not a card.
+ */
+export async function probeCardOffersCheckout(): Promise<boolean> {
+  const res = await apiRequestRaw<unknown>(
+    "POST",
+    "/api/promo/redeem/PROMO-NOSUCHCARD",
+    { phone: "5550000000" }
+  );
+  return res.status === 401;
 }
 
 /**
