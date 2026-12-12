@@ -33,9 +33,9 @@
  *         Confirmed, and the marketplace was told exactly that (prepMinutes
  *         15) and never told "deny". Preparing → Ready (the marketplace is
  *         told ready for pickup) → Picked Up, and no further step is offered.
- *         ("Needs matching" is built but hidden for now
- *         (`MARKETPLACE_MATCHING_AVAILABLE = false` in the dashboard); assert
- *         it here once that is turned on.)
+ *         The injected items carry ids that match no menu item, so the
+ *         order is "Needs pairing": the mark on its row, and in the sheet the
+ *         explanation with a "Pair items" button.
  * TC-2370 Privacy: the eater's name and contact stay on the order and are
  *         never a customer. The owner's customer list (the route the
  *         dashboard's Customers tab calls) holds nothing for the order, by
@@ -251,6 +251,9 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         await market.gotoOrders(restaurantId);
         await market.assertHasUberEatsRowBadge();
         await expect(market.uberEatsRow()).toHaveCount(1);
+        // The e2e items' external ids match no menu item, so ingest sets
+        // hasUnmappedItems and the row carries the "Needs pairing" mark.
+        await expect(market.needsPairingChip()).toBeVisible();
       }
     );
 
@@ -263,6 +266,10 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         await expect(orders.statusChip()).toHaveText("Pending");
         await expect(sheet.getByText(/^Accept within /)).toBeVisible();
         await expect(sheet.getByText("From E2E Test Store")).toBeVisible();
+        await expect(market.pairingNotice()).toBeVisible();
+        await expect(market.pairItemsButton()).toBeVisible();
+        // Not clicked: it closes the sheet and leaves for Store Settings →
+        // Connections, which would cut the decision flow below.
         await expect(market.prepGroup()).toBeVisible();
         await expect(market.prepChip(15)).toBeVisible();
         await expect(

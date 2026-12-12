@@ -89,6 +89,23 @@ export const createMarketplacesPage = (page: Page) => {
       .click({ timeout: 25_000 });
   };
 
+  // "Needs pairing" (locales/en/orders.json marketplace.needsMatching) sits
+  // beside the source badge in the same Source column (Orders.tsx), so it is
+  // as inside the rendered columns as the badge is.
+  const needsPairingChip = (): Locator =>
+    uberEatsRow()
+      .first()
+      .locator(".MuiChip-label", { hasText: /^Needs pairing$/ });
+
+  // In the sheet (OrderDetailsDialog.tsx): a warning Alert with the help text
+  // (marketplace.needsMatchingHelp) and a "Pair items" action button.
+  const pairingNotice = (): Locator =>
+    page
+      .getByRole("alert")
+      .filter({ hasText: "not paired with your menu yet" });
+  const pairItemsButton = (): Locator =>
+    pairingNotice().getByRole("button", { name: "Pair items", exact: true });
+
   // ── The decision bar (inside the order's detail sheet) ───────────────────
   const prepGroup = (): Locator =>
     page.getByRole("radiogroup", { name: "Ready in" });
@@ -123,6 +140,9 @@ export const createMarketplacesPage = (page: Page) => {
     gotoOrders,
     uberEatsRow,
     openUberEatsOrder,
+    needsPairingChip,
+    pairingNotice,
+    pairItemsButton,
     assertHasUberEatsRowBadge,
     prepGroup,
     prepChip,
