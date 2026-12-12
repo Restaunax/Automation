@@ -67,6 +67,7 @@ import {
   getOrderByIdRaw,
   deleteTestRestaurant,
   ensureBusinessHours,
+  ensureTaxRate,
   setRestaurantPublishedApi,
   updateRestaurantSettingsApi,
 } from "../../../utils/apiHelper";
@@ -163,6 +164,9 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
     });
     await setRestaurantPublishedApi(adminToken, restaurantId, true);
     await ensureBusinessHours(ownerToken, restaurantId);
+    // A new restaurant has no tax rate, and the control order below is priced
+    // by the storefront endpoint, which refuses without one.
+    await ensureTaxRate(ownerToken, restaurantId);
 
     // Throws on a 409 or a stack that cannot take the order: a real finding.
     injected = await e2e<Injected>("marketplace-order", {
@@ -401,9 +405,11 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
           `search=${encodeURIComponent(control.lastName)}`
         );
         expect(
-          (found.customers ?? []).map((c) => c.email),
+          // By phone: the list answers a guest's email as null (the email
+          // stays on the order), so the phone is what identifies the row.
+          (found.customers ?? []).map((c) => c.phone),
           JSON.stringify(found)
-        ).toContain(control.email);
+        ).toContain(control.phone);
       }
     );
 
@@ -422,7 +428,7 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         // Unfiltered: the only customer at this restaurant is the control.
         const all = await list("limit=100");
         const customers = all.customers ?? [];
-        expect(customers.map((c) => c.email)).toEqual([control.email]);
+        expect(customers.map((c) => c.phone)).toEqual([control.phone]);
         expect(
           customers.some((c) =>
             [c.name, c.firstName, c.lastName, c.email, c.phone].some((v) =>
