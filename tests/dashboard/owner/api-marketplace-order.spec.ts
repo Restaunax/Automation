@@ -1,0 +1,440 @@
+/**
+ * api-marketplace-order.spec.ts — a restaurant's Uber Eats order, from
+ * arrival to handed over, without Uber (TC-2369, TC-2370; RestauNax
+ * feat/marketplace-stage-1).
+ *
+ * Uber gives no way to place a test order on demand, so the backend has a
+ * test-only action: `POST /api/e2e/marketplace-order` ({ restaurantId,
+ * platform?, fulfillment?, items? }) puts a CONNECTED fake Uber Eats store on
+ * the restaurant (ids all start `e2e-`; it answers 409
+ * REAL_MARKETPLACE_CONNECTION_EXISTS rather than touch a real connection) and
+ * ingests one order through the real code, returning { orderId, orderNumber,
+ * externalDisplayId }. Everything after that is the real product: Accept,
+ * Refuse, status changes and the customer-privacy rule all run unchanged;
+ * only the outbound call to Uber lands in a recording fake. `POST
+ * /api/e2e/marketplace-calls` ({ orderId? }) returns what that fake was told,
+ * newest last: [{ method, externalId, args, at }].
+ *
+ * Browser + API, on a throwaway tenant (fresh owner, one restaurant, deleted
+ * in afterAll), so no other run sees this order, the restaurant is never
+ * left with a live connection, and the next run's marketplace-order cannot
+ * answer 409. The order ends Picked Up.
+ *
+ * QA needs these settings for the action to work: UBER_EATS_ENABLED,
+ * UBER_EATS_PILOT_RESTAURANT_IDS (empty, or listing the restaurant; the action
+ * itself does not read it), RESTAUNAX_DASHBOARD_URL. The calls record is in
+ * the backend's memory, so a QA with several backend instances may not show a
+ * call made on another one.
+ *
+ * TC-2369 The order is in the owner's list with the Uber Eats badge and opens
+ *         on a decision: the accept clock, the store, "Ready in" choices from
+ *         the server with one preselected; Refuse needs a reason as a second
+ *         press and Back undoes it, sending nothing. Accept with 15 min →
+ *         Confirmed, and the marketplace was told exactly that (prepMinutes
+ *         15) and never told "deny". Preparing → Ready (the marketplace is
+ *         told ready for pickup) → Picked Up, and no further step is offered.
+ *         ("Needs matching" is built but hidden for now
+ *         (`MARKETPLACE_MATCHING_AVAILABLE = false` in the dashboard); assert
+ *         it here once that is turned on.)
+ * TC-2370 Privacy: the eater's name and contact stay on the order and are
+ *         never a customer. The owner's customer list (the route the
+ *         dashboard's Customers tab calls) holds nothing for the order, by
+ *         name, phone or email and unfiltered, while an ordinary order from
+ *         the same restaurant IS listed (so empty is not just "the list
+ *         broke"); no customer profile exists for the eater's email.
+ *
+ * Deploy gates: `RELEASED_ON_QA.marketplaceOrders` (backend) and
+ * `marketplaceOrdersDashboard` (Accept / Refuse bar), both off until RestauNax
+ * feat/marketplace-stage-1 is merged and deployed to QA. `@marketplace-orders`.
+ */
+import type { Page } from "@playwright/test";
+import * as allure from "allure-js-commons";
+import { test, expect } from "../../../fixtures/base";
+import { createOwnerOrdersPage } from "../../../pages/dashboard/owner/OwnerOrdersPage";
+import { createMarketplacesPage } from "../../../pages/dashboard/owner/MarketplacesPage";
+import { loginViaUi, type UiLoginSession } from "../../../utils/auth";
+import { e2e } from "../../../utils/e2eSupport";
+import { DESKTOP } from "../../../utils/humanQa";
+import {
+  generateRunId,
+  generateSeedPhone,
+  generateSeedSurname,
+} from "../../../utils/testData";
+import {
+  apiLogin,
+  apiRequestRaw,
+  createMenuGroupNamed,
+  createMenuItemFull,
+  createSecondOwner,
+  createSeededOrder,
+  deleteTestRestaurant,
+  ensureBusinessHours,
+  setRestaurantPublishedApi,
+  updateRestaurantSettingsApi,
+} from "../../../utils/apiHelper";
+import {
+  probeMarketplaceOrders,
+  probeMarketplaceOrdersDashboard,
+  requireRelease,
+} from "../../../utils/releaseGate";
+
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
+
+/** What the action's fixed eater is called (marketplaceOrderAction.ts). */
+const EATER = {
+  first: "E2E",
+  last: "Tester",
+  fullName: "E2E Tester",
+  phoneDigits: "5550100199",
+  email: "e2e.tester@relay.example.com",
+};
+
+interface Injected {
+  orderId: string;
+  orderNumber: string;
+  externalDisplayId: string;
+}
+interface FakeCall {
+  method: string;
+  externalId: string;
+  args: Record<string, unknown>;
+  at: string;
+}
+interface CustomerList {
+  success?: boolean;
+  customers?: Array<{
+    name?: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    email?: string | null;
+    phone?: string | null;
+  }>;
+  pagination?: { total?: number };
+  stats?: { total?: number };
+}
+
+test.describe.configure({ mode: "serial" });
+
+test.describe("Owner — an Uber Eats order, accepted and handed over, and its eater never a customer (UI + API) @marketplace-orders", () => {
+  test.skip(
+    !ADMIN_EMAIL || !ADMIN_PASSWORD,
+    "ADMIN_EMAIL / ADMIN_PASSWORD not set (the file mints its own tenant)"
+  );
+
+  const runId = generateRunId();
+  let adminToken = "";
+  let ownerToken = "";
+  let restaurantId = "";
+  let backendPresent = false;
+  let dashboardPresent = false;
+  let injected: Injected;
+  let control = { firstName: "", lastName: "", email: "", phone: "" };
+  let session: UiLoginSession | undefined;
+
+  const page = (): Page => {
+    if (!session) throw new Error("no browser session");
+    return session.page;
+  };
+  const callsFor = (orderId: string) =>
+    e2e<FakeCall[]>("marketplace-calls", { orderId });
+
+  test.beforeAll(async ({ browser }) => {
+    test.setTimeout(240_000);
+    if (!ADMIN_EMAIL || !ADMIN_PASSWORD) return;
+    adminToken = (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).accessToken;
+    // Probe before minting anything: nothing is created on a stack without it.
+    backendPresent = await probeMarketplaceOrders(adminToken);
+    dashboardPresent = await probeMarketplaceOrdersDashboard();
+    if (!backendPresent || !dashboardPresent) return;
+
+    const tenant = await createSecondOwner(adminToken, runId, {
+      alwaysFresh: true,
+    });
+    if (!tenant.restaurantId || !tenant.password)
+      throw new Error("[marketplace-order] no throwaway tenant");
+    restaurantId = tenant.restaurantId;
+    ownerToken = tenant.accessToken;
+    // An order is refused up front while the restaurant is not taking orders.
+    await updateRestaurantSettingsApi(ownerToken, restaurantId, {
+      acceptingOrders: true,
+    });
+    await setRestaurantPublishedApi(adminToken, restaurantId, true);
+    await ensureBusinessHours(ownerToken, restaurantId);
+
+    // Throws on a 409 or a stack that cannot take the order: a real finding.
+    injected = await e2e<Injected>("marketplace-order", {
+      restaurantId,
+      fulfillment: "PICKUP",
+    });
+
+    // An ordinary order, from a named customer, for TC-2370's control.
+    const food = await createMenuGroupNamed(ownerToken, `Food ${runId}`, {
+      restaurantId,
+    });
+    const burger = await createMenuItemFull(ownerToken, food.id, "Burger", 12);
+    control = {
+      firstName: "Control",
+      lastName: generateSeedSurname(runId),
+      email: `auto-control-${runId}@restaunax-test.com`,
+      phone: generateSeedPhone(),
+    };
+    await createSeededOrder(
+      ownerToken,
+      restaurantId,
+      { menuItemId: burger.id, name: "Burger", price: 12 },
+      {
+        firstName: control.firstName,
+        lastName: control.lastName,
+        customerEmail: control.email,
+        customerPhone: control.phone,
+      }
+    );
+
+    session = await loginViaUi(browser, tenant.email, tenant.password);
+  });
+
+  test.afterAll(async () => {
+    // Leave nothing connected: disconnect the fake store, then remove the
+    // tenant (which takes the connection and the order with it).
+    if (ownerToken && restaurantId) {
+      await apiRequestRaw<{ connections?: Array<{ id: string }> }>(
+        "GET",
+        `/api/marketplace/connections?restaurantId=${restaurantId}`,
+        undefined,
+        ownerToken
+      )
+        .then(async (res) => {
+          for (const c of res.data?.connections ?? [])
+            await apiRequestRaw(
+              "DELETE",
+              `/api/marketplace/connections/${c.id}`,
+              undefined,
+              ownerToken
+            );
+        })
+        .catch(() => {});
+    }
+    if (adminToken && restaurantId)
+      await deleteTestRestaurant(adminToken, restaurantId).catch((err) =>
+        console.warn(
+          `[marketplace-order] cleanup of restaurant ${restaurantId}:`,
+          err
+        )
+      );
+    if (session) await session.context.close().catch(() => {});
+  });
+
+  test.beforeEach(async () => {
+    requireRelease("marketplaceOrders", backendPresent);
+    requireRelease("marketplaceOrdersDashboard", dashboardPresent);
+    await allure.label("feature", "Marketplace orders");
+    await allure.label("severity", "critical");
+    await page().setViewportSize(DESKTOP);
+  });
+
+  test("TC-2369: an Uber Eats order arrives with its badge, is accepted with 15 minutes (the marketplace is told), and goes Preparing → Ready → Picked Up", async () => {
+    await allure.description(
+      "The injected order is in the owner's Orders list with the Uber Eats source badge. Its sheet " +
+        "shows the accept clock, 'From E2E Test Store', and the 'Ready in' choices with one chosen; " +
+        "Refuse then needs a reason before 'Refuse order' is enabled, and Back sends nothing. " +
+        "Accept with 15 min → Confirmed; the fake marketplace got acceptOrder with prepMinutes 15 and " +
+        "no denyOrder. Mark Preparing, then Ready (pushOrderStatus READY_FOR_PICKUP reaches the " +
+        "marketplace), then Picked Up; nothing is offered after that."
+    );
+    const market = createMarketplacesPage(page());
+    const orders = createOwnerOrdersPage(page());
+
+    await allure.step(
+      "The order is in the list with the Uber Eats badge",
+      async () => {
+        await market.gotoOrders(restaurantId);
+        await market.assertHasUberEatsRowBadge();
+        await expect(market.uberEatsRow()).toHaveCount(1);
+      }
+    );
+
+    await allure.step(
+      "It opens on a decision, with the choices from the server",
+      async () => {
+        await market.openUberEatsOrder();
+        const sheet = orders.detailSheet();
+        await expect(sheet).toBeVisible({ timeout: 20_000 });
+        await expect(orders.statusChip()).toHaveText("Pending");
+        await expect(sheet.getByText(/^Accept within /)).toBeVisible();
+        await expect(sheet.getByText("From E2E Test Store")).toBeVisible();
+        await expect(market.prepGroup()).toBeVisible();
+        await expect(market.prepChip(15)).toBeVisible();
+        await expect(
+          market.prepGroup().locator('[role="radio"][aria-checked="true"]')
+        ).toHaveCount(1);
+        await expect(market.acceptButton()).toBeEnabled();
+        // Before the decision there is no ordinary "Mark as" step.
+        await expect(orders.markAsNextButton()).toHaveCount(0);
+      }
+    );
+
+    await allure.step(
+      "Refuse takes two presses and a reason; Back sends nothing",
+      async () => {
+        await market.refuseButton().click();
+        await expect(market.refuseReasonGroup()).toBeVisible();
+        await expect(market.refuseOrderButton()).toBeDisabled();
+        await market.refuseReason("Too busy").click();
+        await expect(market.refuseOrderButton()).toBeEnabled();
+        await market.backButton().click();
+        await expect(market.prepGroup()).toBeVisible();
+        await expect(orders.statusChip()).toHaveText("Pending");
+        expect(
+          (await callsFor(injected.orderId)).filter(
+            (c) => c.method === "denyOrder"
+          )
+        ).toHaveLength(0);
+      }
+    );
+
+    await allure.step(
+      "Accept with 15 minutes → Confirmed, and the marketplace is told",
+      async () => {
+        await market.prepChip(15).click();
+        await expect(market.prepChip(15)).toHaveAttribute(
+          "aria-checked",
+          "true"
+        );
+        await market.acceptButton().click();
+        await expect(orders.statusChip()).toHaveText("Confirmed", {
+          timeout: 30_000,
+        });
+        await expect(market.acceptButton()).toHaveCount(0);
+        const calls = await callsFor(injected.orderId);
+        const accepts = calls.filter((c) => c.method === "acceptOrder");
+        expect(accepts, JSON.stringify(calls)).toHaveLength(1);
+        expect(accepts[0]?.args.prepMinutes).toBe(15);
+        expect(calls.filter((c) => c.method === "denyOrder")).toHaveLength(0);
+      }
+    );
+
+    await allure.step(
+      "Preparing, then Ready — the marketplace is told ready for pickup",
+      async () => {
+        await expect(orders.markAsNextButton()).toHaveText("Mark as Preparing");
+        await orders.clickMarkAsNext();
+        await expect(orders.statusChip()).toHaveText("Preparing", {
+          timeout: 30_000,
+        });
+        await expect(orders.markAsNextButton()).toHaveText("Mark as Ready");
+        await orders.clickMarkAsNext();
+        await expect(orders.statusChip()).toHaveText("Ready", {
+          timeout: 30_000,
+        });
+        // Told in the background after the status is saved.
+        await expect
+          .poll(
+            async () =>
+              (await callsFor(injected.orderId)).filter(
+                (c) =>
+                  c.method === "pushOrderStatus" &&
+                  c.args.status === "READY_FOR_PICKUP"
+              ).length,
+            { timeout: 30_000 }
+          )
+          .toBe(1);
+      }
+    );
+
+    await allure.step(
+      "Picked Up ends it: no further step is offered",
+      async () => {
+        await expect(orders.markAsNextButton()).toHaveText("Mark as Picked Up");
+        await orders.clickMarkAsNext();
+        await expect(orders.statusChip()).toHaveText("Picked Up", {
+          timeout: 30_000,
+        });
+        await expect(orders.markAsNextButton()).toHaveCount(0);
+      }
+    );
+  });
+
+  test("TC-2370: the eater's name and contact stay on the order and never become a customer", async () => {
+    await allure.description(
+      "The order's Customer Info tab shows the eater (the data is kept there). The owner's customer " +
+        "list, called as the Customers tab does, has nothing for the eater by name, phone or email, " +
+        "nor unfiltered, and no customer profile exists for their email; yet an ordinary order from the " +
+        "same restaurant is listed. Run after the order was handed over, when it counts everywhere."
+    );
+    const orders = createOwnerOrdersPage(page());
+
+    await allure.step("The eater is on the order itself", async () => {
+      await orders.gotoOrderDetail(restaurantId, injected.orderId);
+      await orders.openTab("Customer Info");
+      await expect(orders.customerInfoValue("Customer Name")).toHaveText(
+        EATER.fullName
+      );
+    });
+
+    const list = async (query: string) => {
+      const res = await apiRequestRaw<CustomerList>(
+        "GET",
+        `/api/customers/restaurant/${restaurantId}?${query}`,
+        undefined,
+        ownerToken
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return res.data;
+    };
+
+    await allure.step(
+      "An ordinary customer is listed (so an empty answer means something)",
+      async () => {
+        const found = await list(
+          `search=${encodeURIComponent(control.lastName)}`
+        );
+        expect(
+          (found.customers ?? []).map((c) => c.email),
+          JSON.stringify(found)
+        ).toContain(control.email);
+      }
+    );
+
+    await allure.step(
+      "The eater is not in the list, by any way of asking",
+      async () => {
+        for (const term of [
+          EATER.first,
+          EATER.last,
+          EATER.phoneDigits,
+          EATER.email,
+        ]) {
+          const found = await list(`search=${encodeURIComponent(term)}`);
+          expect(found.customers ?? [], `search "${term}"`).toEqual([]);
+        }
+        // Unfiltered: the only customer at this restaurant is the control.
+        const all = await list("limit=100");
+        const customers = all.customers ?? [];
+        expect(customers.map((c) => c.email)).toEqual([control.email]);
+        expect(
+          customers.some((c) =>
+            [c.name, c.firstName, c.lastName, c.email, c.phone].some((v) =>
+              /e2e|tester|5550100199/i.test(String(v ?? ""))
+            )
+          )
+        ).toBe(false);
+        expect(all.pagination?.total).toBe(1);
+        expect(all.stats?.total).toBe(1);
+      }
+    );
+
+    await allure.step(
+      "No customer profile exists for the eater's email",
+      async () => {
+        const profile = await apiRequestRaw(
+          "GET",
+          `/api/customers/restaurant/${restaurantId}/${encodeURIComponent(EATER.email)}`,
+          undefined,
+          ownerToken
+        );
+        expect(profile.status, JSON.stringify(profile.data)).toBe(404);
+      }
+    );
+  });
+});

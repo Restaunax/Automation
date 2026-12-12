@@ -1,0 +1,194 @@
+/**
+ * 45-marketplaces.spec.ts — Uber Eats on the Connections card and on the
+ * publish checklist (TC-2367, TC-2368; RestauNax feat/marketplace-stage-1).
+ *
+ * A restaurant's Uber Eats orders can arrive in RestauNax instead of on
+ * Uber's own tablet. Whether a restaurant may connect is decided by the
+ * server, per restaurant (`uberEats.available` on
+ * `GET /api/marketplace/connections`; QA's pilot list picks them), so the
+ * card has two honest states and this file passes in either:
+ *
+ *   - not open yet: the Uber Eats card says "Coming soon", explains it, and
+ *     offers no Connect button; the publish checklist has no marketplace row.
+ *   - open: the card describes the product and offers Connect; the checklist
+ *     gains the optional "Receive marketplace orders" row, never red, with a
+ *     Set up button that lands on this same card.
+ *
+ * The expectation in each case comes from the server's own answer, read with
+ * the owner's token, so the screen is checked against what it was told, and a
+ * screen that ignores the answer fails in one state or the other.
+ *
+ * Read-only: nothing is connected, paused or created here, and the Connect
+ * wizard (which needs Uber's sign-in) is never opened. The seed restaurant is
+ * used, as it has no marketplace connection; if it ever gets one the tests
+ * skip with that reason rather than assert a state they did not set up.
+ *
+ * TC-2367 Connections card: heading, what a marketplace is and how it differs
+ *         from Uber Direct, and the Uber Eats card in whichever state the
+ *         server says.
+ * TC-2368 Publish checklist (company staff see this page): the optional row
+ *         is there exactly when the server says Uber Eats is open, optional
+ *         and not red, and Set up opens the Connections card.
+ *
+ * Deploy gates: `RELEASED_ON_QA.marketplaceOrders` (backend) and
+ * `marketplaceOrdersDashboard` (the checklist row), both off until RestauNax
+ * feat/marketplace-stage-1 is merged and deployed to QA. `@marketplace-orders`.
+ */
+import * as allure from "allure-js-commons";
+import { test, expect } from "../../../fixtures/base";
+import { createMarketplacesPage } from "../../../pages/dashboard/owner/MarketplacesPage";
+import { apiLogin, apiRequestRaw } from "../../../utils/apiHelper";
+import { readSharedState } from "../../../utils/testData";
+import {
+  probeMarketplaceOrders,
+  probeMarketplaceOrdersDashboard,
+  requireRelease,
+} from "../../../utils/releaseGate";
+
+const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
+const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
+const EMPLOYEE_EMAIL = process.env.EMPLOYEE_EMAIL ?? "";
+const EMPLOYEE_PASSWORD = process.env.EMPLOYEE_PASSWORD ?? "";
+
+interface ConnectionsAnswer {
+  connections: Array<{ platform: string; status: string }>;
+  uberEats?: { available?: boolean };
+}
+
+test.describe("Owner — Uber Eats on the Connections card and the publish checklist (UI) @marketplace-orders", () => {
+  test.skip(
+    !OWNER_EMAIL || !OWNER_PASSWORD || !ADMIN_EMAIL || !ADMIN_PASSWORD,
+    "OWNER_* and ADMIN_* credentials are needed (the gate probe is an admin read)"
+  );
+
+  let backendPresent = false;
+  let dashboardPresent = false;
+  let restaurantId = "";
+  /** What the server told the screen for the seed restaurant. */
+  let answer: ConnectionsAnswer;
+
+  test.beforeAll(async () => {
+    if (!OWNER_EMAIL || !ADMIN_EMAIL) return;
+    const admin = await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
+    backendPresent = await probeMarketplaceOrders(admin.accessToken);
+    dashboardPresent = await probeMarketplaceOrdersDashboard();
+    if (!backendPresent || !dashboardPresent) return;
+    restaurantId = readSharedState().restaurantId;
+    const owner = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
+    const res = await apiRequestRaw<ConnectionsAnswer>(
+      "GET",
+      `/api/marketplace/connections?restaurantId=${restaurantId}`,
+      undefined,
+      owner.accessToken
+    );
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    answer = res.data;
+  });
+
+  test.beforeEach(async () => {
+    requireRelease("marketplaceOrders", backendPresent);
+    requireRelease("marketplaceOrdersDashboard", dashboardPresent);
+    await allure.label("feature", "Marketplace orders — Connections");
+    await allure.label("severity", "normal");
+    test.skip(
+      answer.connections.some((c) => c.platform === "UBER_EATS"),
+      "The seed restaurant has an Uber Eats connection; these cases cover a restaurant with none"
+    );
+  });
+
+  test("TC-2367: the Connections card explains marketplaces and shows Uber Eats as Coming soon, or with Connect, as the server says", async ({
+    ownerPage,
+  }) => {
+    await allure.description(
+      "Store Settings → Connections opens on 'Marketplaces' with its plain explanation and the note " +
+        "that this is not Uber Direct. The Uber Eats card then follows `uberEats.available` from the " +
+        "server: false → a 'Coming soon' chip, the coming-soon explanation and no Connect button; " +
+        "true → the product description, a 'Disconnected' chip and a Connect button."
+    );
+    const market = createMarketplacesPage(ownerPage);
+
+    await market.gotoConnections(restaurantId);
+    await expect(
+      ownerPage.getByText(
+        "Connect Uber Eats or DoorDash so their orders — delivery and pickup alike — arrive on this restaurant's POS instead of a separate tablet.",
+        { exact: false }
+      )
+    ).toBeVisible();
+    await expect(
+      ownerPage.getByText("Not Uber Direct.", { exact: false })
+    ).toBeVisible();
+
+    const card = market.uberCard();
+    await expect(card).toHaveCount(1);
+    if (answer.uberEats?.available === true) {
+      await expect(
+        card.getByText(
+          "Receive Uber Eats orders — delivery and pickup — directly on your POS. No extra tablet needed."
+        )
+      ).toBeVisible();
+      await expect(market.uberCardChip("Disconnected")).toBeVisible();
+      await expect(market.connectButton()).toBeVisible();
+      await expect(market.uberCardChip("Coming soon")).toHaveCount(0);
+    } else {
+      await expect(market.uberCardChip("Coming soon")).toBeVisible();
+      await expect(
+        card.getByText(
+          "Uber Eats connection is coming soon. Want early access? Contact support to join the early list."
+        )
+      ).toBeVisible();
+      await expect(market.connectButton()).toHaveCount(0);
+      await expect(market.uberCardChip("Disconnected")).toHaveCount(0);
+    }
+  });
+
+  test("TC-2368: the publish checklist has the optional 'Receive marketplace orders' row only when Uber Eats is open, and Set up opens the card", async ({
+    employeePage,
+  }) => {
+    test.skip(
+      !EMPLOYEE_EMAIL || !EMPLOYEE_PASSWORD,
+      "EMPLOYEE_EMAIL / EMPLOYEE_PASSWORD not set (the publish page is company staff only)"
+    );
+    await allure.description(
+      "The publish page lists 'Receive marketplace orders' only for a restaurant where the server says " +
+        "Uber Eats is open. It is optional: described as such, never marked red, and its Set up button " +
+        "opens Store Settings → Connections on the Marketplaces card."
+    );
+    const market = createMarketplacesPage(employeePage);
+
+    await market.gotoPublish(restaurantId);
+    // The list has loaded when an always-present row is on screen; only then
+    // is "no marketplace row" a finding rather than an unfinished load.
+    await expect(
+      employeePage.getByText("Menu Setup", { exact: true })
+    ).toBeVisible({ timeout: 20_000 });
+    const row = market.checklistRow();
+    if (answer.uberEats?.available === true) {
+      await expect(
+        employeePage.getByText(market.CHECKLIST_TITLE, { exact: true })
+      ).toBeVisible();
+      await expect(
+        row.getByText(
+          "Optional. Orders from Uber Eats arrive on your POS and print in your kitchen."
+        )
+      ).toBeVisible();
+      // Optional and not done is grey, never the red of a missing requirement.
+      await expect(row.locator(".MuiSvgIcon-colorError")).toHaveCount(0);
+      await expect(row.locator(".MuiSvgIcon-colorDisabled")).toBeVisible();
+      await row.getByRole("button", { name: "Set up", exact: true }).click();
+      await expect(employeePage).toHaveURL(/settingsTab=connections/);
+      await expect(
+        employeePage.getByRole("heading", {
+          name: "Marketplaces",
+          exact: true,
+        })
+      ).toBeVisible({ timeout: 20_000 });
+      await expect(market.uberCard()).toHaveCount(1);
+    } else {
+      await expect(
+        employeePage.getByText(market.CHECKLIST_TITLE, { exact: true })
+      ).toHaveCount(0);
+    }
+  });
+});

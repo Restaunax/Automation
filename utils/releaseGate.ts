@@ -24,7 +24,8 @@
  * `--grep @customer-account`, `--grep @menu-tv-pricing`, `--grep @card-photos`, `--grep @card-logo`,
  * `--grep @reservations-final-pass`,
  * `--grep @addon-trials`, `--grep @demo-copy-contact`,
- * `--grep @big-party-tables`, `--grep @card-offers`.
+ * `--grep @big-party-tables`, `--grep @card-offers`,
+ * `--grep @marketplace-orders`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -377,6 +378,20 @@ export const RELEASED_ON_QA = {
    *  Add button. Deployed separately from the backend. Flip once it is on QA
    *  and TC-2357 is green there. */
   bigPartyTablesDashboard: true,
+  /** RestauNax feat/marketplace-stage-1 (PR number goes here once it is
+   *  opened): a restaurant's Uber Eats orders arrive in RestauNax and are
+   *  accepted or refused there. The backend half: the Connections card's
+   *  `uberEats.available`, the publish checklist's `marketplaceOrders` step,
+   *  `POST /api/marketplace/orders/:id/accept|deny`, and the e2e actions
+   *  `marketplace-order` / `marketplace-calls` that make an order without
+   *  Uber. Flip once it is merged and deployed to QA and TC-2367..2370 are
+   *  green there. */
+  marketplaceOrders: false,
+  /** The dashboard half of feat/marketplace-stage-1: the "Receive
+   *  marketplace orders" checklist row and the Accept / Refuse bar on an
+   *  Uber Eats order. Deployed separately from the backend. Flip with
+   *  `marketplaceOrders`. */
+  marketplaceOrdersDashboard: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -493,6 +508,10 @@ const REASON: Record<ReleasePart, string> = {
     "Big parties across joined tables (RestauNax feat/big-party-tables) are not on this environment yet: GET /restaurant/:id/table-combinations/suggestions answers 404",
   bigPartyTablesDashboard:
     "The tables you push together panel (RestauNax feat/big-party-tables) is not on this dashboard yet: locales/en/tables.json has no combinations.suggestions block",
+  marketplaceOrders:
+    "Marketplace orders (RestauNax feat/marketplace-stage-1) are not on this environment yet: POST /api/e2e/marketplace-calls answers 404",
+  marketplaceOrdersDashboard:
+    "The marketplace order screens (RestauNax feat/marketplace-stage-1) are not on this dashboard yet: locales/en/orders.json has no marketplace.decision.accept",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1333,6 +1352,43 @@ export async function probeBigPartyTablesDashboard(): Promise<boolean> {
       combinations?: { suggestions?: { heading?: unknown } };
     };
     return typeof json.combinations?.suggestions?.heading === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are marketplace orders deployed? The e2e action `marketplace-calls` is new
+ * with the change: 404 before it (and on a stack with no test support); with
+ * it, 200 and the calls the fake marketplace has received (a list, possibly
+ * empty). A read that changes nothing. Needs an ADMIN token.
+ */
+export async function probeMarketplaceOrders(
+  adminToken: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ success?: boolean }>(
+    "POST",
+    "/api/e2e/marketplace-calls",
+    {},
+    adminToken
+  );
+  return res.status === 200 && res.data?.success === true;
+}
+
+/**
+ * Is the dashboard's Accept / Refuse bar deployed? `locales/en/orders.json`
+ * has `marketplace.decision.accept` only with the change. Read-only, no auth.
+ */
+export async function probeMarketplaceOrdersDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/orders.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      marketplace?: { decision?: { accept?: unknown } };
+    };
+    return typeof json.marketplace?.decision?.accept === "string";
   } catch {
     return false;
   }

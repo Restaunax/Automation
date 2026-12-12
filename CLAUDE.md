@@ -119,7 +119,7 @@ Restaunax is a SaaS platform that provides software for restaurants. It has five
 | Owner                  | `/restaurant/restaurantId/:id/subscription`         | Billing & plan      |
 | Employee, Admin        | `/restaurant/restaurantId/:id/publish`              | Menu publishing     |
 | Employee, Admin        | `/restaurant/restaurantId/:id/tax`                  | Tax settings        |
-| Owner, Employee, Admin | `/restaurant/restaurantId/:id/uber`                 | Uber Eats settings  |
+| Owner, Employee, Admin | `/restaurant/restaurantId/:id/uber`                 | Uber Direct config  |
 | Employee, Admin        | `/restaurant/loyalty`                               | Loyalty program     |
 | Admin                  | `/admin`                                            | Admin dashboard     |
 | Staff                  | `/staff`                                            | Staff portal        |
