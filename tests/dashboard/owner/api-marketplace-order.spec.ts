@@ -55,11 +55,7 @@ import { createMarketplacesPage } from "../../../pages/dashboard/owner/Marketpla
 import { loginViaUi, type UiLoginSession } from "../../../utils/auth";
 import { e2e } from "../../../utils/e2eSupport";
 import { DESKTOP } from "../../../utils/humanQa";
-import {
-  generateRunId,
-  generateSeedPhone,
-  generateSeedSurname,
-} from "../../../utils/testData";
+import { generateRunId, generateSeedPhone } from "../../../utils/testData";
 import {
   apiLogin,
   apiRequestRaw,
@@ -67,6 +63,7 @@ import {
   createMenuItemFull,
   createSecondOwner,
   createSeededOrder,
+  getOrderByIdRaw,
   deleteTestRestaurant,
   ensureBusinessHours,
   setRestaurantPublishedApi,
@@ -101,6 +98,7 @@ interface FakeCall {
   args: Record<string, unknown>;
   at: string;
 }
+type Rec = Record<string, unknown>;
 interface CustomerList {
   success?: boolean;
   customers?: Array<{
@@ -174,9 +172,11 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
     });
     const burger = await createMenuItemFull(ownerToken, food.id, "Burger", 12);
     control = {
+      // Fixed, letters only: none of it can contain "e2e", "tester" or the
+      // eater's digits whatever the run id is (it is hex, so it could).
       firstName: "Control",
-      lastName: generateSeedSurname(runId),
-      email: `auto-control-${runId}@restaunax-test.com`,
+      lastName: "Hollyhock",
+      email: "control.hollyhock@restaunax-test.com",
       phone: generateSeedPhone(),
     };
     await createSeededOrder(
@@ -421,6 +421,42 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         ).toBe(false);
         expect(all.pagination?.total).toBe(1);
         expect(all.stats?.total).toBe(1);
+      }
+    );
+
+    await allure.step(
+      "The order's own customer record (the restaurant's walk-in guest) holds none of the eater's details",
+      async () => {
+        // GET /api/order/:id with an owner token returns the full row
+        // (orderController.getOrderById: `...found`), i.e. `customerId` and the
+        // linked `customer { firstName, lastName, email, phone }`. For a
+        // marketplace order that record is the walk-in sentinel, which the
+        // customer list excludes by design, so this is the only way to see it.
+        const order = await getOrderByIdRaw(ownerToken, injected.orderId);
+        expect(order.status, JSON.stringify(order.data)).toBe(200);
+        const row = order.data as {
+          customerId?: string;
+          customer?: Rec;
+        };
+        expect(
+          row.customerId,
+          "the order names its customer record"
+        ).toBeTruthy();
+        const none = (v: unknown, what: string) =>
+          expect(String(v ?? ""), what).not.toMatch(/e2e|tester|5550100199/i);
+        for (const k of ["firstName", "lastName", "email", "phone"])
+          none(row.customer?.[k], `order.customer.${k}`);
+        // The same record through the owner's profile route, by id.
+        const profile = await apiRequestRaw<{ customer?: Rec }>(
+          "GET",
+          `/api/customers/restaurant/${restaurantId}/${row.customerId}`,
+          undefined,
+          ownerToken
+        );
+        expect(profile.status, JSON.stringify(profile.data)).toBe(200);
+        expect(profile.data.customer?.id).toBe(row.customerId);
+        for (const k of ["firstName", "lastName", "name", "email", "phone"])
+          none(profile.data.customer?.[k], `profile.customer.${k}`);
       }
     );
 

@@ -78,10 +78,14 @@ export const createMarketplacesPage = (page: Page) => {
       has: page.locator(".MuiChip-label", { hasText: /^Uber Eats$/ }),
     });
 
+  // Click the row itself (the grid's onRowClick opens the sheet), on a cell
+  // that is always rendered. The "View Details" icon sits in the last column,
+  // which the grid does not render at a 1280px viewport. The Source column
+  // (where the badge is) is the 5th, well inside the viewport.
   const openUberEatsOrder = async () => {
-    const row = uberEatsRow().first();
-    await row
-      .getByRole("button", { name: "View Details" })
+    await uberEatsRow()
+      .first()
+      .locator(".MuiChip-label", { hasText: /^Uber Eats$/ })
       .click({ timeout: 25_000 });
   };
 
