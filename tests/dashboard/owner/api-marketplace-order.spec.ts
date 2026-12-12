@@ -9,7 +9,8 @@
  * the restaurant (ids all start `e2e-`; it answers 409
  * REAL_MARKETPLACE_CONNECTION_EXISTS rather than touch a real connection) and
  * ingests one order through the real code, returning { orderId, orderNumber,
- * externalDisplayId }. Everything after that is the real product: Accept,
+ * receiptNumber, externalDisplayId }, where `orderNumber` is the DAILY number
+ * (the list's "Order #") and `receiptNumber` the permanent one ("Receipt #"). Everything after that is the real product: Accept,
  * Refuse, status changes and the customer-privacy rule all run unchanged;
  * only the outbound call to Uber lands in a recording fake. `POST
  * /api/e2e/marketplace-calls` ({ orderId? }) returns what that fake was told,
@@ -89,7 +90,10 @@ const EATER = {
 
 interface Injected {
   orderId: string;
-  orderNumber: string;
+  /** The DAILY order number, shown as "Order #". */
+  orderNumber: number | null;
+  /** The permanent number, shown as "Receipt #". */
+  receiptNumber: string;
   externalDisplayId: string;
 }
 interface FakeCall {
