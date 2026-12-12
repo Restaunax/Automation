@@ -300,8 +300,9 @@ export const RELEASED_ON_QA = {
    *  builder, and the card-offer fixes that came with it (money claimed at
    *  a chain location is spendable, the app's claim adds the money and
    *  needs a sign-in, limits re-checked when the code is entered, a card
-   *  removed from the cart is turned off). Flip once on QA and green. */
-  cardOffersCheckout: false,
+   *  removed from the cart is turned off). On QA since 2026-12-12; flipped
+   *  once TC-2359..2366 were green there. */
+  cardOffersCheckout: true,
   /** RestauNax feat/menu-tv-pricing-terms: HQ chooses how one restaurant is
    *  charged for Menu TVs (per screen, a package, or flat), can change it,
    *  and the pairing dialog says what one more TV adds to the bill
