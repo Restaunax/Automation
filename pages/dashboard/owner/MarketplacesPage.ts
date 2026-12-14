@@ -14,9 +14,18 @@ import { type Locator, type Page, expect } from "@playwright/test";
  *      sheet (`MarketplaceDecisionBar.tsx`, locales/en/orders.json
  *      `marketplace.decision.*`).
  *
- * Roles and accessible names only: none of these screens has a data-testid.
- * The order list and the sheet's own controls (status chip, "Mark as …",
- * Customer Info tab) are reused from OwnerOrdersPage, not copied.
+ *   4. RestauNax running the Uber Eats menu (feat/marketplace-menu-stage):
+ *      the matching panel in the card's settings ("Match your Uber Eats
+ *      menu", `MenuMatchingPanel.tsx`), the "Manage my Uber Eats menu from
+ *      RestauNax" steps and review (`ManageMenuDialog.tsx`,
+ *      data-testid manage-menu-dialog), and the managed card's status line
+ *      and Send now (`ManagedMenuSection.tsx`). Strings in
+ *      locales/en/restaurant.json `settings.marketplaces.{matching,takeover,
+ *      managed}.*`.
+ *
+ * Roles and accessible names first (the takeover dialog is the one place with
+ * a data-testid). The order list and the sheet's own controls (status chip,
+ * "Mark as …", Customer Info tab) are reused from OwnerOrdersPage, not copied.
  */
 export const createMarketplacesPage = (page: Page) => {
   // ── Store Settings → Connections ─────────────────────────────────────────
@@ -129,6 +138,133 @@ export const createMarketplacesPage = (page: Page) => {
   const assertHasUberEatsRowBadge = () =>
     expect(uberEatsRow().first()).toBeVisible({ timeout: 30_000 });
 
+  // ── The Uber Eats menu: matching ─────────────────────────────────────────
+  // The card's settings open as a region below the cards. The trigger is an
+  // icon button whose name flips ("Uber Eats settings" / "Hide Uber Eats
+  // settings"); the region keeps the first name.
+  const uberSettings = (): Locator =>
+    page.getByRole("region", { name: "Uber Eats settings", exact: true });
+  const openUberSettings = async () => {
+    if (await uberSettings().isVisible()) return;
+    await page
+      .getByRole("button", { name: "Uber Eats settings", exact: true })
+      .click();
+    await expect(uberSettings()).toBeVisible({ timeout: 10_000 });
+  };
+
+  /** Connections, with the Uber Eats settings open on the matching list. */
+  const openMatching = async (restaurantId: string) => {
+    await gotoConnections(restaurantId);
+    await expect(uberCard()).toHaveCount(1);
+    await openUberSettings();
+    await expect(
+      uberSettings().getByRole("heading", {
+        name: "Match your Uber Eats menu",
+        exact: true,
+      })
+    ).toBeVisible({ timeout: 20_000 });
+  };
+
+  // "We found N items on your Uber Eats menu. …" (or one of its other
+  // forms): the line right under the panel's title.
+  const matchingHeadline = (): Locator =>
+    uberSettings().getByText(
+      /^(We found \d+ items? on your Uber Eats menu\.|We have not read your Uber Eats menu yet\.|Uber Eats did not let us read)/
+    );
+  const matchingNotSent = (): Locator =>
+    uberSettings().getByText("Nothing here is sent to Uber Eats.", {
+      exact: true,
+    });
+  /** "Check my Uber Eats menu" (never read) or "… again". */
+  const checkMenuButton = (): Locator =>
+    uberSettings().getByRole("button", {
+      name: /^Check my Uber Eats menu( again)?$/,
+    });
+  /** The filter button "To check (N)". */
+  const toCheckFilter = (): Locator =>
+    uberSettings().getByRole("button", { name: /^To check \(\d+\)$/ });
+  const toCheckCount = async (): Promise<number> =>
+    Number(/\((\d+)\)/.exec((await toCheckFilter().textContent()) ?? "")?.[1]);
+
+  /** One row of the list: their name, its state chip, our picker, buttons. */
+  const matchRow = (theirName: string): Locator =>
+    uberSettings()
+      .locator(".MuiPaper-root")
+      .filter({
+        has: page.locator(".MuiTypography-subtitle2", {
+          hasText: new RegExp(`^${theirName}$`),
+        }),
+      })
+      .filter({ has: page.getByRole("button", { name: "Confirm" }) });
+
+  /**
+   * Confirm the dish the matcher suggested, and wait until the list read after
+   * the save no longer asks about it (under "To check" the row then leaves
+   * the list; under "All" it reads "Matches").
+   */
+  const confirmSuggestion = async (theirName: string) => {
+    const row = matchRow(theirName);
+    await expect(
+      row.getByText("Check this match", { exact: true })
+    ).toBeVisible();
+    await row.getByRole("button", { name: "Confirm", exact: true }).click();
+    await expect(
+      row.getByText("Check this match", { exact: true })
+    ).toHaveCount(0, { timeout: 20_000 });
+    await expect(
+      uberSettings().getByText(/^(Saving…|Waiting to save)$/)
+    ).toHaveCount(0, { timeout: 20_000 });
+  };
+
+  // ── The Uber Eats menu: "Manage my Uber Eats menu from RestauNax" ─────────
+  const manageMenuButton = (): Locator =>
+    uberCard().getByRole("button", {
+      name: "Manage my Uber Eats menu from RestauNax",
+      exact: true,
+    });
+  const manageDialog = (): Locator => page.getByTestId("manage-menu-dialog");
+  const openManageMenu = async () => {
+    await expect(manageMenuButton()).toBeEnabled({ timeout: 20_000 });
+    await manageMenuButton().click();
+    await expect(manageDialog()).toBeVisible({ timeout: 10_000 });
+  };
+  const dialogButton = (name: string): Locator =>
+    manageDialog().getByRole("button", { name, exact: true });
+  /** Steps 1 and 2 with their defaults, to the review. */
+  const goToReview = async () => {
+    const dialog = manageDialog();
+    await expect(dialog.getByText(/^Step 1 of 3: What changes$/)).toBeVisible();
+    await dialogButton("Next").click();
+    // Next on step 1 reads their menu: give it a moment.
+    await expect(
+      dialog.getByText(/^Step 2 of 3: Prices on Uber Eats$/)
+    ).toBeVisible({ timeout: 60_000 });
+    await dialogButton("Next").click();
+    await expect(dialog.getByText(/^Step 3 of 3: Review$/)).toBeVisible({
+      timeout: 30_000,
+    });
+  };
+  /** A row of the review, by its headline ("3 items will be added to …"). */
+  const reviewRow = (headline: string | RegExp): Locator =>
+    manageDialog().getByText(headline);
+  const sendMenuButton = (): Locator =>
+    dialogButton("Replace my Uber Eats menu with this one");
+  const sendMenu = async () => {
+    await expect(sendMenuButton()).toBeEnabled({ timeout: 20_000 });
+    await sendMenuButton().click();
+  };
+
+  // ── The Uber Eats menu: the managed card ─────────────────────────────────
+  /**
+   * "Uber Eats menu up to date · sent 2:14 PM", "Changes waiting · …". The
+   * card has a second status (the store's own, StorefrontStatusStrip); the
+   * menu's is the live one (MenuSyncStatusLine, aria-live polite).
+   */
+  const syncStatus = (): Locator =>
+    uberCard().locator('[role="status"][aria-live="polite"]');
+  const sendNowButton = (): Locator =>
+    uberCard().getByRole("button", { name: "Send now", exact: true });
+
   return {
     gotoConnections,
     uberCard,
@@ -152,6 +288,26 @@ export const createMarketplacesPage = (page: Page) => {
     refuseReason,
     refuseOrderButton,
     backButton,
+    uberSettings,
+    openUberSettings,
+    openMatching,
+    matchingHeadline,
+    matchingNotSent,
+    checkMenuButton,
+    toCheckFilter,
+    toCheckCount,
+    matchRow,
+    confirmSuggestion,
+    manageMenuButton,
+    manageDialog,
+    openManageMenu,
+    dialogButton,
+    goToReview,
+    reviewRow,
+    sendMenuButton,
+    sendMenu,
+    syncStatus,
+    sendNowButton,
   };
 };
 

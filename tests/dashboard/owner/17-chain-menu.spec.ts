@@ -391,7 +391,8 @@ test.describe("Owner — Chain menu (per-location overrides, shared vs local)", 
       timeout: 15_000,
     });
     await wizard.fillBasics({ name: newName });
-    // finish() drives to Review (auto-submit); handle the optional fan-out dialog meanwhile.
+    // finish() drives to Review and presses Save Item; the optional fan-out
+    // dialog opens on that press and is answered meanwhile.
     const fanOut = wizard.fanOutDialog();
     const finishing = wizard.finish();
     const guarded = await fanOut

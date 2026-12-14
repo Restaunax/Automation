@@ -25,7 +25,7 @@
  * `--grep @reservations-final-pass`,
  * `--grep @addon-trials`, `--grep @demo-copy-contact`,
  * `--grep @big-party-tables`, `--grep @card-offers`,
- * `--grep @marketplace-orders`.
+ * `--grep @marketplace-orders`, `--grep @marketplace-menu`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -392,6 +392,20 @@ export const RELEASED_ON_QA = {
    *  Uber Eats order. Deployed separately from the backend. Flip with
    *  `marketplaceOrders`. */
   marketplaceOrdersDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage: RestauNax runs a restaurant's
+   *  Uber Eats menu. The backend half: matching (`POST …/menu/read`,
+   *  `…/menu/matches`), the takeover (`…/menu/takeover` and its send), "send
+   *  now", where an item is sold (`/api/marketplace/menu-settings`), and the
+   *  e2e actions `marketplace-menu-fixture` / `marketplace-menu-sent`. Flip
+   *  once it is merged and deployed to QA and TC-2371..2375 are green there.
+   *  QA must also offer the menu tools (MARKETPLACE_MENU_ENABLED); where it
+   *  does not, the specs skip on the server's own `menu.offered`. */
+  marketplaceMenu: false,
+  /** The dashboard half of feat/marketplace-menu-stage: the matching panel,
+   *  "Manage my Uber Eats menu from RestauNax", the managed card and the item
+   *  editor's "Where it's sold". Deployed separately from the backend. Flip
+   *  with `marketplaceMenu`, once TC-2376..2379 are green on QA. */
+  marketplaceMenuDashboard: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -512,6 +526,10 @@ const REASON: Record<ReleasePart, string> = {
     "Marketplace orders (RestauNax feat/marketplace-stage-1) are not on this environment yet: POST /api/e2e/marketplace-calls answers 404",
   marketplaceOrdersDashboard:
     "The marketplace order screens (RestauNax feat/marketplace-stage-1) are not on this dashboard yet: locales/en/orders.json has no marketplace.decision.accept",
+  marketplaceMenu:
+    "Marketplace menus run from RestauNax (RestauNax feat/marketplace-menu-stage) are not on this environment yet: POST /api/e2e/marketplace-menu-sent answers 404",
+  marketplaceMenuDashboard:
+    "The marketplace menu screens (RestauNax feat/marketplace-menu-stage) are not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.matching.headline_one",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1389,6 +1407,56 @@ export async function probeMarketplaceOrdersDashboard(): Promise<boolean> {
       marketplace?: { decision?: { accept?: unknown } };
     };
     return typeof json.marketplace?.decision?.accept === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are marketplace menus deployed? The e2e action `marketplace-menu-sent` is
+ * new with the change: 404 before it (and on a stack with no test support);
+ * with it, 200 and the menus the fake store of that restaurant was sent (none
+ * for a made-up id). A read that changes nothing. Needs an ADMIN token.
+ */
+export async function probeMarketplaceMenu(
+  adminToken: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{
+    success?: boolean;
+    data?: { menus?: unknown };
+  }>(
+    "POST",
+    "/api/e2e/marketplace-menu-sent",
+    { restaurantId: "release-gate-probe" },
+    adminToken
+  );
+  return (
+    res.status === 200 &&
+    res.data?.success === true &&
+    Array.isArray(res.data.data?.menus)
+  );
+}
+
+/**
+ * Are the marketplace menu screens deployed? `locales/en/restaurant.json` has
+ * `settings.marketplaces.matching.headline_one` (the matching panel's
+ * headline; the key is plural-suffixed) only with the change. Read-only, no
+ * auth.
+ */
+export async function probeMarketplaceMenuDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/restaurant.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      settings?: {
+        marketplaces?: { matching?: { headline_one?: unknown } };
+      };
+    };
+    return (
+      typeof json.settings?.marketplaces?.matching?.headline_one === "string"
+    );
   } catch {
     return false;
   }

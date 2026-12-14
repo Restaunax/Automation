@@ -1,0 +1,296 @@
+/**
+ * marketplaceMenuApi.ts — RestauNax running a restaurant's Uber Eats menu
+ * (RestauNax feat/marketplace-menu-stage), over the API, for the specs that
+ * need it set up or checked: `api-marketplace-menu.spec.ts` and
+ * `46-marketplace-menu.spec.ts`.
+ *
+ * The marketplace is the backend's fake store `e2e-<restaurantId>`, given a
+ * menu by the e2e action `marketplace-menu-fixture` (RestauNax
+ * docs/features/E2E_TEST_SUPPORT.md). The fixture's dishes, in Uber's own
+ * format: Mains (Burger $12.99, Salad $8.99 sold out there, Fries $4.50),
+ * Drinks (Beer $6.00, Water $3.00, and Fries again), Breakfast (Tostada
+ * $5.00, shown 7 to 11 only). Every call RestauNax makes to that store is
+ * recorded in the backend's memory; `marketplace-menu-sent` reads back the
+ * menus it was sent, oldest first. Compare with the count before a step, never
+ * with a fixed number: the record is per process and keeps the last 500 calls
+ * of every store.
+ */
+import { apiRequestRaw, type RawResponse } from "./apiHelper";
+import { e2e } from "./e2eSupport";
+
+/** The fixture's dishes as Uber has them: name → price in cents. */
+export const FIXTURE_DISHES: Readonly<Record<string, number>> = {
+  Burger: 1299,
+  Salad: 899,
+  Fries: 450,
+  Beer: 600,
+  Water: 300,
+  Tostada: 500,
+};
+/** The fixture's dishes no menu of ours has: a takeover brings them in. */
+export const FIXTURE_ONLY_THERE = ["Beer", "Water", "Tostada"] as const;
+
+export interface MenuCounts {
+  matched: number;
+  suggested: number;
+  noMatch: number;
+  notOnMenu: number;
+}
+
+export interface MatchEntry {
+  id: string;
+  kind: "ITEM" | "GROUP" | "OPTION";
+  externalId: string;
+  externalName: string | null;
+  externalPriceCents: number | null;
+  state: "MATCHED" | "SUGGESTED" | "NO_MATCH" | "NOT_ON_MENU";
+  ourId: string | null;
+  ourName: string | null;
+}
+
+export interface MenuView {
+  offered: boolean;
+  managed: boolean;
+  counts: MenuCounts | null;
+  sync: { state: string; lastSentAt: string | null } | null;
+  canStopManaging: boolean;
+}
+
+export interface Connection {
+  id: string;
+  platform: string;
+  status: string;
+  menu?: MenuView;
+}
+
+export interface Takeover {
+  status: "DRAFT" | "SENDING" | "ACCEPTED" | "REFUSED" | string;
+  fingerprint: string;
+  unreadable: boolean;
+  unconfirmed: number;
+  problems: { code: string; text: string }[];
+  refused: { text: string } | null;
+  review: {
+    broughtIn: { name: string; cents: number | null }[];
+    priceChanges: unknown[];
+    names: { ours: string; theirs: string; pick: string }[];
+  };
+}
+
+/** One dish of a menu RestauNax sent, as the fake store got it. */
+export interface SentItem {
+  id: string;
+  name: string;
+  priceCents: number;
+}
+export interface SentMenu {
+  categories: { id: string; name: string; itemIds: string[] }[];
+  items: Record<string, SentItem>;
+}
+
+const menuPath = (connectionId: string) =>
+  `/api/marketplace/connections/${connectionId}/menu`;
+
+export const connectionsRaw = (token: string, restaurantId: string) =>
+  apiRequestRaw<{ connections?: Connection[] }>(
+    "GET",
+    `/api/marketplace/connections?restaurantId=${restaurantId}`,
+    undefined,
+    token
+  );
+
+/** The restaurant's Uber Eats connection, or null. */
+export async function uberConnectionOf(
+  token: string,
+  restaurantId: string
+): Promise<Connection | null> {
+  const res = await connectionsRaw(token, restaurantId);
+  if (res.status !== 200)
+    throw new Error(
+      `GET connections → ${res.status}: ${JSON.stringify(res.data)}`
+    );
+  return (
+    (res.data.connections ?? []).find((c) => c.platform === "UBER_EATS") ?? null
+  );
+}
+
+export const readMenuRaw = (token: string, connectionId: string) =>
+  apiRequestRaw<{ readable?: boolean; counts?: MenuCounts }>(
+    "POST",
+    `${menuPath(connectionId)}/read`,
+    {},
+    token
+  );
+
+export const matchesRaw = (token: string, connectionId: string) =>
+  apiRequestRaw<{ counts?: MenuCounts; entries?: MatchEntry[] }>(
+    "GET",
+    `${menuPath(connectionId)}/matches`,
+    undefined,
+    token
+  );
+
+export const answerMatchRaw = (
+  token: string,
+  connectionId: string,
+  entryId: string,
+  body: { action: "CONFIRM" | "SET" | "NOT_ON_MENU" | "CLEAR"; ourId?: string }
+) =>
+  apiRequestRaw<{ ok?: boolean; counts?: MenuCounts }>(
+    "POST",
+    `${menuPath(connectionId)}/matches/${entryId}`,
+    body,
+    token
+  );
+
+export const startTakeoverRaw = (token: string, connectionId: string) =>
+  apiRequestRaw<{ takeover?: Takeover }>(
+    "POST",
+    `${menuPath(connectionId)}/takeover`,
+    undefined,
+    token
+  );
+
+export const getTakeoverRaw = (token: string, connectionId: string) =>
+  apiRequestRaw<{ takeover?: Takeover | null }>(
+    "GET",
+    `${menuPath(connectionId)}/takeover`,
+    undefined,
+    token
+  );
+
+export const sendTakeoverRaw = (
+  token: string,
+  connectionId: string,
+  body: { fingerprint: string; confirmedUnreadable?: boolean }
+) =>
+  apiRequestRaw<
+    { takeover?: Takeover } & { errorCode?: string; message?: string }
+  >("POST", `${menuPath(connectionId)}/takeover/send`, body, token);
+
+export const cancelTakeoverRaw = (token: string, connectionId: string) =>
+  apiRequestRaw(
+    "POST",
+    `${menuPath(connectionId)}/takeover/cancel`,
+    undefined,
+    token
+  );
+
+export const sendMenuNowRaw = (token: string, connectionId: string) =>
+  apiRequestRaw<{ sync?: { state: string } | null }>(
+    "POST",
+    `${menuPath(connectionId)}/send-now`,
+    undefined,
+    token
+  );
+
+export const stopManagingRaw = (token: string, connectionId: string) =>
+  apiRequestRaw(
+    "POST",
+    `${menuPath(connectionId)}/stop-managing`,
+    undefined,
+    token
+  );
+
+/** Where one item is sold, and its marketplace prices (the item editor's read). */
+export const menuSettingsRaw = (
+  token: string,
+  restaurantId: string,
+  menuItemId: string
+) =>
+  apiRequestRaw<{
+    notOnOwnMenu?: boolean;
+    marketplaces?: {
+      platform: string;
+      managed: boolean;
+      /** Dollars; `ownPrice` null = the price rule's `rulePrice`. */
+      item: { isSold: boolean; ownPrice: number | null; rulePrice: number };
+    }[];
+  }>(
+    "GET",
+    `/api/marketplace/menu-settings?restaurantId=${restaurantId}&menuItemId=${menuItemId}`,
+    undefined,
+    token
+  );
+
+/** Every menu the restaurant's fake store was sent, oldest first. */
+export const menusSentTo = async (restaurantId: string): Promise<SentMenu[]> =>
+  (await e2e<{ menus: SentMenu[] }>("marketplace-menu-sent", { restaurantId }))
+    .menus;
+
+/** A sent menu's dishes as name → price in cents. */
+export const pricesIn = (menu: SentMenu): Record<string, number> =>
+  Object.fromEntries(
+    Object.values(menu.items).map((i) => [i.name, i.priceCents])
+  );
+
+/**
+ * Put the fixture's menu on the restaurant's fake store and answer the
+ * connection's id, from any state a run may have left behind: a menu
+ * RestauNax manages is let go first (a fixture call does not undo a
+ * takeover), and a review still open is cancelled. So a run that died half
+ * way never blocks the next one.
+ */
+export async function freshMarketplaceMenu(
+  token: string,
+  restaurantId: string,
+  variant: "default" | "empty" = "default"
+): Promise<string> {
+  const before = await uberConnectionOf(token, restaurantId);
+  if (before) {
+    if (before.menu?.managed || before.menu?.canStopManaging) {
+      const res = await stopManagingRaw(token, before.id);
+      if (res.status !== 200)
+        throw new Error(
+          `stop-managing → ${res.status}: ${JSON.stringify(res.data)}`
+        );
+    }
+    const open = await getTakeoverRaw(token, before.id);
+    const status = open.data?.takeover?.status;
+    if (status === "DRAFT" || status === "REFUSED")
+      await cancelTakeoverRaw(token, before.id);
+  }
+  return (
+    await e2e<{ connectionId: string }>("marketplace-menu-fixture", {
+      restaurantId,
+      variant,
+    })
+  ).connectionId;
+}
+
+/** Wait while a send is on its way; answers the takeover as it ends. */
+export async function takeoverOutcome(
+  token: string,
+  connectionId: string,
+  timeoutMs = 60_000
+): Promise<Takeover | null> {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    const res = await getTakeoverRaw(token, connectionId);
+    const takeover = res.data?.takeover ?? null;
+    if (takeover?.status !== "SENDING" || Date.now() > until) return takeover;
+    await new Promise((r) => setTimeout(r, 1_000));
+  }
+}
+
+/**
+ * Leave nothing running: let the menu go (so no send is queued for a
+ * restaurant about to be removed), then disconnect. Never throws.
+ */
+export async function leaveMarketplace(
+  token: string,
+  restaurantId: string
+): Promise<void> {
+  const c = await uberConnectionOf(token, restaurantId).catch(() => null);
+  if (!c) return;
+  if (c.menu?.managed || c.menu?.canStopManaging)
+    await stopManagingRaw(token, c.id).catch(() => undefined);
+  await apiRequestRaw(
+    "DELETE",
+    `/api/marketplace/connections/${c.id}`,
+    undefined,
+    token
+  ).catch(() => undefined);
+}
+
+export type { RawResponse };
