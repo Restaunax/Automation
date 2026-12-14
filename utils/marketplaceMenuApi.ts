@@ -15,6 +15,8 @@
  * with a fixed number: the record is per process and keeps the last 500 calls
  * of every store.
  */
+import { expect } from "@playwright/test";
+
 import { apiRequestRaw, type RawResponse } from "./apiHelper";
 import { e2e } from "./e2eSupport";
 
@@ -258,19 +260,26 @@ export async function freshMarketplaceMenu(
   ).connectionId;
 }
 
-/** Wait while a send is on its way; answers the takeover as it ends. */
+/** Wait while a send is on its way; answers the takeover as it ends. Polled
+ *  with expect.poll (no sleep of our own); still SENDING after `timeoutMs`
+ *  fails there. */
 export async function takeoverOutcome(
   token: string,
   connectionId: string,
   timeoutMs = 60_000
 ): Promise<Takeover | null> {
-  const until = Date.now() + timeoutMs;
-  for (;;) {
-    const res = await getTakeoverRaw(token, connectionId);
-    const takeover = res.data?.takeover ?? null;
-    if (takeover?.status !== "SENDING" || Date.now() > until) return takeover;
-    await new Promise((r) => setTimeout(r, 1_000));
-  }
+  let takeover: Takeover | null = null;
+  await expect
+    .poll(
+      async () => {
+        const res = await getTakeoverRaw(token, connectionId);
+        takeover = res.data?.takeover ?? null;
+        return takeover?.status;
+      },
+      { message: "the takeover is still being sent", timeout: timeoutMs }
+    )
+    .not.toBe("SENDING");
+  return takeover;
 }
 
 /**
