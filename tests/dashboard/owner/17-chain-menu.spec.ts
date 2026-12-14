@@ -379,8 +379,9 @@ test.describe("Owner — Chain menu (per-location overrides, shared vs local)", 
   }) => {
     await allure.description(
       "At A, edit the shared item's name in the wizard and save → PUT …/changes; the new name shows on BOTH " +
-        "locations' Menu tabs (shared row = one MenuItem). If the build shows the 'Heads up — chain-wide " +
-        "change' fan-out confirm it is accepted (Continue) — the QA build at the time of writing did not."
+        "locations' Menu tabs (shared row = one MenuItem). The editor says the item is shared with the chain, " +
+        "and the Save Item press opens the 'Heads up — chain-wide change' fan-out confirm, which is accepted " +
+        "(Continue)."
     );
     const wizard = createMenuItemWizardPage(ownerPage);
     const tab = createMenuAvailabilityPage(ownerPage);
@@ -390,17 +391,12 @@ test.describe("Owner — Chain menu (per-location overrides, shared vs local)", 
     await expect(wizard.nameInput()).toHaveValue(shared.name, {
       timeout: 15_000,
     });
+    await expect(wizard.sharedItemBanner()).toBeVisible();
     await wizard.fillBasics({ name: newName });
-    // finish() drives to Review and presses Save Item; the optional fan-out
-    // dialog opens on that press and is answered meanwhile.
-    const fanOut = wizard.fanOutDialog();
-    const finishing = wizard.finish();
-    const guarded = await fanOut
-      .waitFor({ state: "visible", timeout: 6_000 })
-      .then(() => true)
-      .catch(() => false);
-    if (guarded) await fanOut.getByRole("button", { name: "Continue" }).click();
-    const { status } = await finishing;
+    // finish() drives to Review and presses Save Item; the fan-out dialog
+    // opens on that press and is answered from there, not from the start of
+    // the step walk.
+    const { status } = await wizard.finish({ answerFanOut: true });
     expect(status).toBe(200);
     shared = { ...shared, name: newName };
     for (const rid of [locA, locB]) {

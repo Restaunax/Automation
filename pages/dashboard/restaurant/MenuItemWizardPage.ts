@@ -254,8 +254,15 @@ export const createMenuItemWizardPage = (page: Page) => {
    * (POST /menu/item/new | PUT …/changes) so the caller can grab the item id.
    * Fails if the item was saved before Save Item was pressed: Next must never
    * save.
+   *
+   * `answerFanOut`: a shared chain item edited at a location opens the
+   * "Heads up — chain-wide change" dialog on the Save Item press, and the save
+   * waits for Continue. Waited for from that press, against the save itself,
+   * so the steps before it never eat into the time.
    */
-  const finish = async (): Promise<{ status: number; itemId?: string }> => {
+  const finish = async (
+    opts: { answerFanOut?: boolean } = {}
+  ): Promise<{ status: number; itemId?: string }> => {
     const early: string[] = [];
     const onRequest = (r: { method(): string; url(): string }) => {
       if (isItemSave(r.method(), r.url())) early.push(r.url());
@@ -276,12 +283,25 @@ export const createMenuItemWizardPage = (page: Page) => {
     expect(early, "the item was saved before Save Item was pressed").toEqual(
       []
     );
-    const [res] = await Promise.all([
-      page.waitForResponse((r) => isItemSave(r.request().method(), r.url()), {
-        timeout: 30_000,
-      }),
-      saveItemButton().click(),
-    ]);
+    const saved = page.waitForResponse(
+      (r) => isItemSave(r.request().method(), r.url()),
+      { timeout: 30_000 }
+    );
+    await saveItemButton().click();
+    if (opts.answerFanOut) {
+      const dialog = fanOutDialog();
+      const first = await Promise.race([
+        dialog
+          .waitFor({ state: "visible", timeout: 30_000 })
+          .then(() => "dialog" as const)
+          .catch(() => "none" as const),
+        saved.then(() => "saved" as const),
+      ]);
+      if (first === "dialog") {
+        await dialog.getByRole("button", { name: "Continue" }).click();
+      }
+    }
+    const res = await saved;
     let itemId: string | undefined;
     if (res.request().method() === "POST") {
       const json = (await res.json().catch(() => ({}))) as {
