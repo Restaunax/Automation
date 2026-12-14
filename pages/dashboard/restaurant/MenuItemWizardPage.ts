@@ -333,7 +333,7 @@ export const createMenuItemWizardPage = (page: Page) => {
 
   // ── Chain banners ──────────────────────────────────────────────────────
   const sharedItemBanner = () =>
-    page.getByText(/Shared chain menu item — changes to its name/);
+    page.getByText(/This item is shared with the chain: a change to its name/);
   const locationOnlyBanner = () =>
     page.getByText(/This item is for this location only/);
   const fanOutDialog = () =>
