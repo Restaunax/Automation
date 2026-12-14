@@ -29,6 +29,7 @@
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
+import { offeredGate } from "./offeredGate";
 import { FRONTEND_URL } from "./testData";
 
 export const RELEASED_ON_QA = {
@@ -546,6 +547,21 @@ export function requireRelease(
     return;
   }
   test.skip(!present, reason);
+}
+
+/**
+ * For a switch the environment must turn on beside the deploy (the
+ * marketplace menu tools): skip while the part is not released, fail with
+ * `reason` once it is (offeredGate).
+ */
+export function requireOffered(
+  part: ReleasePart,
+  offered: boolean,
+  reason: string
+): void {
+  const gate = offeredGate(RELEASED_ON_QA[part], offered);
+  if (gate === "FAIL") expect(offered, reason).toBe(true);
+  test.skip(gate === "SKIP", reason);
 }
 
 /**

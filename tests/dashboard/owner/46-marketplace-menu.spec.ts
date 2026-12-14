@@ -41,7 +41,8 @@
  * Deploy gates: `RELEASED_ON_QA.marketplaceMenu` (backend) and
  * `marketplaceMenuDashboard` (the screens), both off until RestauNax
  * feat/marketplace-menu-stage is on QA. Where the server does not offer the
- * menu tools to the tenant (`menu.offered` false) the tests skip and say so.
+ * menu tools to the tenant (`menu.offered` false) the tests skip and say so
+ * until `marketplaceMenu` is flipped; then they fail with that reason.
  * `@marketplace-menu`.
  */
 import type { Page } from "@playwright/test";
@@ -74,6 +75,7 @@ import {
 import {
   probeMarketplaceMenu,
   probeMarketplaceMenuDashboard,
+  requireOffered,
   requireRelease,
 } from "../../../utils/releaseGate";
 
@@ -153,8 +155,9 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   test.beforeEach(async () => {
     requireRelease("marketplaceMenu", backendPresent);
     requireRelease("marketplaceMenuDashboard", dashboardPresent);
-    test.skip(
-      !offered,
+    requireOffered(
+      "marketplaceMenu",
+      offered,
       "This environment does not offer the marketplace menu tools to the tenant (MARKETPLACE_MENU_ENABLED off, or MARKETPLACE_MENU_PILOT_RESTAURANT_IDS without it)"
     );
     await allure.label("feature", "Marketplace menu");
