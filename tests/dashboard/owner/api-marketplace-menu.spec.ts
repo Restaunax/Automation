@@ -1,6 +1,7 @@
 /**
  * api-marketplace-menu.spec.ts — RestauNax runs a restaurant's Uber Eats menu
- * (TC-2371 → TC-2375; RestauNax feat/marketplace-menu-stage), over the API.
+ * (TC-2371 → TC-2375, TC-2380 → TC-2383; RestauNax feat/marketplace-menu-stage
+ * and its follow-up of 2026-12-15), over the API.
  *
  * The marketplace is the backend's fake store, given the fixture menu by the
  * e2e action `marketplace-menu-fixture` (see utils/marketplaceMenuApi.ts for
@@ -37,11 +38,27 @@
  * TC-2375 After a price edit and "send now", the menu the store gets carries
  *         the new price, by the rule (Burger $13.00 + 10%, up to .99 =
  *         $14.99), and nothing else moves.
+ * TC-2380 Before the hand-over (two menus), the item read says which dishes
+ *         are matched: Burger and Fries yes, the suggested Salad no (the
+ *         editor's "Changes here don't reach Uber Eats" line).
+ * TC-2381 After it (one shared menu), the Burger and the Beer read managed
+ *         and sold there (the "Changes here also go to your Uber Eats menu"
+ *         line, and the delete / option-removal questions).
+ * TC-2382 Who may: the owner reads canConnect; RestauNax staff read
+ *         canConnect false, canManage true, are refused the takeover, Stop
+ *         managing, Disconnect (and the Uber sign-in) with 403
+ *         NOT_RESTAURANT_OWNER, nothing changes, Send now still works; the
+ *         Change store routes are gone (404).
+ * TC-2383 A co-owner (canConnect true) stops managing, starts and cancels a
+ *         takeover and disconnects; a manager (both flags false) is refused
+ *         all three. Needs Mailpit (the two are invited by email); it runs
+ *         last, as it lets the menu go and disconnects the store.
  *
  * Deploy gate: `RELEASED_ON_QA.marketplaceMenu`, off until RestauNax
  * feat/marketplace-menu-stage is on QA. Where the server does not offer the
- * menu tools to the tenant (`menu.offered` false: MARKETPLACE_MENU_ENABLED
- * off, or a pilot list without it) the tests skip and say so until
+ * menu tools to the tenant (`menu.offered` false: a production backend,
+ * where RestauNax's release check keeps the marketplace off) the tests skip
+ * and say so until
  * `marketplaceMenu` is flipped; then they fail with that reason.
  * `@marketplace-menu`.
  */
@@ -70,20 +87,30 @@ import {
   FIXTURE_ONLY_THERE,
   answerMatchRaw,
   cancelTakeoverRaw,
+  changeStoreRoutesRaw,
+  connectStartRaw,
+  connectionsRaw,
+  disconnectRaw,
   freshMarketplaceMenu,
   getTakeoverRaw,
   leaveMarketplace,
   matchesRaw,
+  menuSettingsRaw,
   menusSentTo,
   pricesIn,
   readMenuRaw,
   sendMenuNowRaw,
   sendTakeoverRaw,
   startTakeoverRaw,
+  stopManagingRaw,
   takeoverOutcome,
   uberConnectionOf,
   type SentMenu,
 } from "../../../utils/marketplaceMenuApi";
+import {
+  createRestaurantCoOwner,
+  createRestaurantManager,
+} from "../../../utils/managerApi";
 import {
   probeMarketplaceMenu,
   requireOffered,
@@ -93,6 +120,8 @@ import {
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 const TAX_PERCENT = 8;
+const MAILPIT = !!process.env.MAILPIT_BASE_URL;
+const EMAIL_DOMAIN = process.env.TEST_EMAIL_DOMAIN ?? "demomailtrap.co";
 
 interface OwnerMenuItem {
   id: string;
@@ -192,7 +221,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     requireOffered(
       "marketplaceMenu",
       offered,
-      "This environment does not offer the marketplace menu tools to the tenant (MARKETPLACE_MENU_ENABLED off, or MARKETPLACE_MENU_PILOT_RESTAURANT_IDS without it)"
+      "This environment does not offer the marketplace menu tools to the tenant (`menu.offered` false: a production backend, where RestauNax's release check keeps the marketplace off)"
     );
     await allure.label("feature", "Marketplace menu");
     await allure.label("severity", "critical");
@@ -245,6 +274,34 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
       });
 
     expect(await sentCount(), "nothing is sent while matching").toBe(before);
+  });
+
+  test("TC-2380: before the menu is handed over, the item read says which dishes are matched (the two-menus line)", async () => {
+    await allure.description(
+      "GET /api/marketplace/menu-settings for our dishes while Uber Eats keeps its own menu: the Uber " +
+        "Eats entry is not managed and names the platform ('Uber Eats'); the Burger and the Fries are " +
+        "matched (the editor says 'Changes here don't reach Uber Eats. Change it there too.'), the " +
+        "Garden Salad, only suggested so far, is not (no line)."
+    );
+    const uberOf = async (menuItemId: string) => {
+      const res = await menuSettingsRaw(token, restaurantId, menuItemId);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const uber = res.data.marketplaces?.find(
+        (m) => m.platform === "UBER_EATS"
+      );
+      expect(uber, JSON.stringify(res.data)).toBeTruthy();
+      return uber!;
+    };
+    const burger = await uberOf(ours.burger);
+    expect(burger).toMatchObject({
+      displayName: "Uber Eats",
+      managed: false,
+      matched: true,
+    });
+    expect((await uberOf(ours.fries)).matched).toBe(true);
+    const salad = await uberOf(ours.salad);
+    expect(salad.managed).toBe(false);
+    expect(salad.matched, "a suggestion is not a match").toBe(false);
   });
 
   test("TC-2372: their menu changes between the review and the send: 409, the review is read again, nothing is sent", async () => {
@@ -366,6 +423,28 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     );
   });
 
+  test("TC-2381: once the menu is handed over, the item read says it is one shared menu (the shared-menu line)", async () => {
+    await allure.description(
+      "After the takeover, GET /api/marketplace/menu-settings for the Burger and for the Beer brought " +
+        "in: the Uber Eats entry is managed and the item is sold there, which is what makes the editor " +
+        "say 'Changes here also go to your Uber Eats menu.' and ask before a delete or an option removal."
+    );
+    const beer = (await ownerMenu()).find((i) => i.name === "Beer");
+    expect(beer).toBeTruthy();
+    for (const [name, id] of [
+      ["Burger", ours.burger],
+      ["Beer", beer!.id],
+    ] as const) {
+      const res = await menuSettingsRaw(token, restaurantId, id);
+      expect(res.status, `${name}: ${JSON.stringify(res.data)}`).toBe(200);
+      const uber = res.data.marketplaces?.find(
+        (m) => m.platform === "UBER_EATS"
+      );
+      expect(uber?.managed, name).toBe(true);
+      expect(uber?.item.isSold, name).toBe(true);
+    }
+  });
+
   test("TC-2374: a dish brought in is sold on Uber Eats only: not on the storefront, refused on the website, ordered on Uber by our id", async () => {
     await allure.description(
       "After the takeover, Beer, Water and Tostada are on the owner's menu marked notOnOwnMenu and " +
@@ -452,5 +531,152 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
       )
       .toBe(1499);
     expect(pricesIn(newest!)).toEqual({ ...pricesIn(last), Burger: 1499 });
+  });
+
+  test("TC-2382: owner-level: the owner may connect and hand over; RestauNax staff may do the everyday work only, and Change store is gone", async () => {
+    await allure.description(
+      "GET /api/marketplace/connections says who may do what: the owner reads canConnect and canManage " +
+        "true; RestauNax staff (ADMIN) read canConnect false and canManage true. As staff, starting a " +
+        "takeover and stopping the managed menu answer 403 NOT_RESTAURANT_OWNER with 'Only the " +
+        "restaurant's owner or a co-owner can do this.', disconnecting answers 403 NOT_RESTAURANT_OWNER, " +
+        "and (where Uber Eats can be connected here) so does starting the Uber sign-in. Nothing changed: " +
+        "the menu is still managed and the store still connected. Send now, everyday work, still answers " +
+        "200 for staff. The Change store routes answer 404."
+    );
+    const NOT_OWNER = "Only the restaurant's owner or a co-owner can do this.";
+    const owner = await connectionsRaw(token, restaurantId);
+    expect(owner.status, JSON.stringify(owner.data)).toBe(200);
+    expect(owner.data).toMatchObject({ canConnect: true, canManage: true });
+    const staff = await connectionsRaw(adminToken, restaurantId);
+    expect(staff.status, JSON.stringify(staff.data)).toBe(200);
+    expect(staff.data).toMatchObject({ canConnect: false, canManage: true });
+
+    const before = await uberConnectionOf(token, restaurantId);
+    expect(before?.menu?.managed).toBe(true);
+
+    const start = await startTakeoverRaw(adminToken, connectionId);
+    expect(start.status, JSON.stringify(start.data)).toBe(403);
+    expect(start.data).toMatchObject({
+      code: "NOT_RESTAURANT_OWNER",
+      message: NOT_OWNER,
+    });
+    const stop = await stopManagingRaw(adminToken, connectionId);
+    expect(stop.status, JSON.stringify(stop.data)).toBe(403);
+    expect(stop.data).toMatchObject({
+      code: "NOT_RESTAURANT_OWNER",
+      message: NOT_OWNER,
+    });
+    const disconnect = await disconnectRaw(adminToken, connectionId);
+    expect(disconnect.status, JSON.stringify(disconnect.data)).toBe(403);
+    expect(disconnect.data.code).toBe("NOT_RESTAURANT_OWNER");
+    if (owner.data.uberEats?.available === true) {
+      const connect = await connectStartRaw(adminToken, restaurantId);
+      expect(connect.status, JSON.stringify(connect.data)).toBe(403);
+      expect(connect.data.code).toBe("NOT_RESTAURANT_OWNER");
+      expect(connect.data.authorizeUrl).toBeUndefined();
+    }
+
+    const after = await uberConnectionOf(token, restaurantId);
+    expect(after?.status, "the store is still connected").toBe(before?.status);
+    expect(after?.menu?.managed, "the menu is still managed").toBe(true);
+
+    const now = await sendMenuNowRaw(adminToken, connectionId);
+    expect(now.status, JSON.stringify(now.data)).toBe(200);
+
+    const [stores, change] = await changeStoreRoutesRaw(token, connectionId);
+    expect(stores.status, "GET …/stores is gone").toBe(404);
+    expect(change.status, "POST …/change-store is gone").toBe(404);
+  });
+
+  test("TC-2383: a co-owner may hand the menu over, stop managing it and disconnect; a manager may do none of it", async () => {
+    test.skip(
+      !MAILPIT,
+      "MAILPIT_BASE_URL not set: the co-owner and the manager are invited by email"
+    );
+    test.setTimeout(300_000);
+    await allure.description(
+      "Two team members with their own accounts (invite → Mailpit → register): one made a co-owner, " +
+        "one a manager. The manager reads canConnect and canManage false and is refused stopping the " +
+        "managed menu, starting a takeover and disconnecting (403 or 404; nothing changes). The " +
+        "co-owner reads canConnect true; where Uber Eats can be connected here, starting the Uber " +
+        "sign-in gives them an authorize URL. The co-owner stops managing (200, the menu is no longer " +
+        "managed), starts a takeover (200, a DRAFT) and cancels it, then disconnects (200, the store " +
+        "is DISCONNECTED)."
+    );
+    const coOwnerEmail = `auto-mkco-${runId}@${EMAIL_DOMAIN}`;
+    const coOwnerPassword = `Automation!Co-${runId}`;
+    const managerEmail = `auto-mkmgr-${runId}@${EMAIL_DOMAIN}`;
+    const managerPassword = `Automation!Mgr-${runId}`;
+    await createRestaurantCoOwner({
+      adminToken,
+      ownerToken: token,
+      restaurantId,
+      email: coOwnerEmail,
+      password: coOwnerPassword,
+      firstName: "Cora",
+      lastName: "Coowner",
+      tag: "[marketplace-menu]",
+    });
+    await createRestaurantManager({
+      adminToken,
+      ownerToken: token,
+      restaurantId,
+      email: managerEmail,
+      password: managerPassword,
+      firstName: "Milo",
+      lastName: "Manager",
+      tag: "[marketplace-menu]",
+    });
+    const coOwner = (await apiLogin(coOwnerEmail, coOwnerPassword)).accessToken;
+    const manager = (await apiLogin(managerEmail, managerPassword)).accessToken;
+
+    await allure.step("A manager may do none of it", async () => {
+      const list = await connectionsRaw(manager, restaurantId);
+      expect(list.status, JSON.stringify(list.data)).toBe(200);
+      expect(list.data).toMatchObject({ canConnect: false, canManage: false });
+      for (const [what, call] of [
+        ["stop managing", () => stopManagingRaw(manager, connectionId)],
+        ["start a takeover", () => startTakeoverRaw(manager, connectionId)],
+        ["disconnect", () => disconnectRaw(manager, connectionId)],
+      ] as const) {
+        const res = await call();
+        expect(
+          [403, 404],
+          `${what}: ${res.status} ${JSON.stringify(res.data)}`
+        ).toContain(res.status);
+      }
+      const still = await uberConnectionOf(token, restaurantId);
+      expect(still?.menu?.managed, "the menu is still managed").toBe(true);
+      expect(still?.status).not.toBe("DISCONNECTED");
+    });
+
+    await allure.step("A co-owner is owner-level", async () => {
+      const list = await connectionsRaw(coOwner, restaurantId);
+      expect(list.status, JSON.stringify(list.data)).toBe(200);
+      expect(list.data).toMatchObject({ canConnect: true, canManage: true });
+      if (list.data.uberEats?.available === true) {
+        const connect = await connectStartRaw(coOwner, restaurantId);
+        expect(connect.status, JSON.stringify(connect.data)).toBe(200);
+        expect(connect.data.authorizeUrl).toBeTruthy();
+      }
+
+      const stop = await stopManagingRaw(coOwner, connectionId);
+      expect(stop.status, JSON.stringify(stop.data)).toBe(200);
+      expect((await uberConnectionOf(token, restaurantId))?.menu?.managed).toBe(
+        false
+      );
+
+      const review = await startTakeoverRaw(coOwner, connectionId);
+      expect(review.status, JSON.stringify(review.data)).toBe(200);
+      expect(review.data.takeover?.status).toBe("DRAFT");
+      const cancel = await cancelTakeoverRaw(coOwner, connectionId);
+      expect(cancel.status, JSON.stringify(cancel.data)).toBe(200);
+
+      const gone = await disconnectRaw(coOwner, connectionId);
+      expect(gone.status, JSON.stringify(gone.data)).toBe(200);
+      expect((await uberConnectionOf(token, restaurantId))?.status).toBe(
+        "DISCONNECTED"
+      );
+    });
   });
 });

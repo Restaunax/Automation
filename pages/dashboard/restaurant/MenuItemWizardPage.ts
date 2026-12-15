@@ -352,6 +352,13 @@ export const createMenuItemWizardPage = (page: Page) => {
   };
 
   // ── Chain banners ──────────────────────────────────────────────────────
+  /** The editor's line(s) about where an edit goes on a marketplace (D5),
+   *  above the form on every step: "Changes here don't reach Uber Eats.
+   *  Change it there too." (two menus) or "Changes here also go to your Uber
+   *  Eats menu." (one shared menu). */
+  const marketplaceEditLines = (): Locator =>
+    page.getByTestId("marketplace-edit-line");
+
   const sharedItemBanner = () =>
     page.getByText(/This item is shared with the chain: a change to its name/);
   const locationOnlyBanner = () =>
@@ -400,6 +407,7 @@ export const createMenuItemWizardPage = (page: Page) => {
     marketplaceRow,
     marketplacePriceLine,
     setMarketplacePrice,
+    marketplaceEditLines,
     sharedItemBanner,
     locationOnlyBanner,
     fanOutDialog,

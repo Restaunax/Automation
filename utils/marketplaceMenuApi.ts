@@ -93,13 +93,69 @@ export interface SentMenu {
 const menuPath = (connectionId: string) =>
   `/api/marketplace/connections/${connectionId}/menu`;
 
+/** The connections list, with what the caller may do (decision 2026-12-15):
+ *  `canConnect` = owner-level (connect, reconnect, disconnect, hand the menu
+ *  over, stop managing); `canManage` = everyday menu work. */
+export interface ConnectionsList {
+  connections?: Connection[];
+  uberEats?: { available?: boolean };
+  canManage?: boolean;
+  canConnect?: boolean;
+}
+
 export const connectionsRaw = (token: string, restaurantId: string) =>
-  apiRequestRaw<{ connections?: Connection[] }>(
+  apiRequestRaw<ConnectionsList>(
     "GET",
     `/api/marketplace/connections?restaurantId=${restaurantId}`,
     undefined,
     token
   );
+
+/** A refusal of an owner-level action: 403 with this code (and, on the
+ *  takeover and stop routes, the server's own words in `message`). */
+export interface NotOwnerAnswer {
+  error?: string;
+  code?: string;
+  message?: string;
+  ownerName?: string;
+}
+
+/** Start the Uber sign-in (owner-level). 503 where Uber Eats can't be
+ *  connected on this server; nothing is stored either way. */
+export const connectStartRaw = (token: string, restaurantId: string) =>
+  apiRequestRaw<NotOwnerAnswer & { authorizeUrl?: string }>(
+    "GET",
+    `/api/marketplace/uber/connect?restaurantId=${restaurantId}`,
+    undefined,
+    token
+  );
+
+/** Disconnect (owner-level). The menu stays on the marketplace as it is. */
+export const disconnectRaw = (token: string, connectionId: string) =>
+  apiRequestRaw<NotOwnerAnswer & { ok?: boolean }>(
+    "DELETE",
+    `/api/marketplace/connections/${connectionId}?menu=KEEP`,
+    undefined,
+    token
+  );
+
+/** The two Change store routes, removed on 2026-12-15 (a wrong store is
+ *  Disconnect, then Connect): both must answer 404. */
+export const changeStoreRoutesRaw = (token: string, connectionId: string) =>
+  Promise.all([
+    apiRequestRaw(
+      "GET",
+      `/api/marketplace/connections/${connectionId}/stores`,
+      undefined,
+      token
+    ),
+    apiRequestRaw(
+      "POST",
+      `/api/marketplace/connections/${connectionId}/change-store`,
+      { storeId: "e2e-another-store" },
+      token
+    ),
+  ]);
 
 /** The restaurant's Uber Eats connection, or null. */
 export async function uberConnectionOf(
@@ -146,7 +202,7 @@ export const answerMatchRaw = (
   );
 
 export const startTakeoverRaw = (token: string, connectionId: string) =>
-  apiRequestRaw<{ takeover?: Takeover }>(
+  apiRequestRaw<{ takeover?: Takeover } & NotOwnerAnswer>(
     "POST",
     `${menuPath(connectionId)}/takeover`,
     undefined,
@@ -187,7 +243,7 @@ export const sendMenuNowRaw = (token: string, connectionId: string) =>
   );
 
 export const stopManagingRaw = (token: string, connectionId: string) =>
-  apiRequestRaw(
+  apiRequestRaw<NotOwnerAnswer>(
     "POST",
     `${menuPath(connectionId)}/stop-managing`,
     undefined,
@@ -204,7 +260,13 @@ export const menuSettingsRaw = (
     notOnOwnMenu?: boolean;
     marketplaces?: {
       platform: string;
+      /** The platform's name for the editor's line, e.g. "Uber Eats". */
+      displayName?: string;
+      /** RestauNax manages this marketplace's menu (one shared menu). */
       managed: boolean;
+      /** The item is matched to a dish there, as the Matches screen shows it
+       *  (the two-menus line: "Changes here don't reach …"). */
+      matched?: boolean;
       /** Dollars; `ownPrice` null = the price rule's `rulePrice`. */
       item: { isSold: boolean; ownPrice: number | null; rulePrice: number };
     }[];

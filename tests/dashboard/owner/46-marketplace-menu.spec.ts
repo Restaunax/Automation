@@ -1,6 +1,7 @@
 /**
  * 46-marketplace-menu.spec.ts — RestauNax runs a restaurant's Uber Eats menu,
- * in the dashboard (TC-2376 → TC-2379; RestauNax feat/marketplace-menu-stage).
+ * in the dashboard (TC-2376 → TC-2379, TC-2384 → TC-2386; RestauNax
+ * feat/marketplace-menu-stage and its follow-up of 2026-12-15).
  *
  * Store Settings → Connections → the Uber Eats card: its settings hold
  * "Match your Uber Eats menu", the card offers "Manage my Uber Eats menu from
@@ -37,6 +38,14 @@
  *         Eats at the rule's price; an own price of $15.50 saves at once
  *         (without Save Item) and is still there after a reload; Send now on
  *         the card puts $15.50 on Uber Eats.
+ * TC-2384 Two menus (before the hand-over): the matched Burger's editor says
+ *         "Changes here don't reach Uber Eats. Change it there too."
+ * TC-2385 One shared menu: the Burger's editor says "Changes here also go to
+ *         your Uber Eats menu.", and Delete asks with "It is also deleted
+ *         from your Uber Eats menu." (Cancel deletes nothing).
+ * TC-2386 RestauNax staff: Stop managing, Disconnect (and Reconnect) are
+ *         greyed out with "Only the owner or a co-owner can do this.";
+ *         Send now stays enabled.
  *
  * Deploy gates: `RELEASED_ON_QA.marketplaceMenu` (backend) and
  * `marketplaceMenuDashboard` (the screens), both off until RestauNax
@@ -158,7 +167,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     requireOffered(
       "marketplaceMenu",
       offered,
-      "This environment does not offer the marketplace menu tools to the tenant (MARKETPLACE_MENU_ENABLED off, or MARKETPLACE_MENU_PILOT_RESTAURANT_IDS without it)"
+      "This environment does not offer the marketplace menu tools to the tenant (`menu.offered` false: a production backend, where RestauNax's release check keeps the marketplace off)"
     );
     await allure.label("feature", "Marketplace menu");
     await allure.label("severity", "critical");
@@ -212,6 +221,21 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     );
 
     expect(await sentCount(), "nothing is sent while matching").toBe(before);
+  });
+
+  test("TC-2384: two menus: a matched item's editor says changes don't reach Uber Eats", async () => {
+    await allure.description(
+      "Before the menu is handed over, Uber Eats keeps its own menu. The Burger, matched to their " +
+        "Burger, opens in the item editor with one line above the form: 'Changes here don't reach Uber " +
+        "Eats. Change it there too.' The line names the platform from the server's answer."
+    );
+    const wizard = createMenuItemWizardPage(page());
+    await wizard.gotoEdit(restaurantId, mainsId, burgerId);
+    await wizard.waitForStep0();
+    await expect(wizard.marketplaceEditLines()).toHaveText(
+      ["Changes here don't reach Uber Eats. Change it there too."],
+      { timeout: 20_000 }
+    );
   });
 
   test("TC-2377: their menu changes between the review and the send: the server's words and the review again", async () => {
@@ -440,5 +464,62 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
         { timeout: 60_000 }
       );
     });
+  });
+
+  test("TC-2385: one shared menu: the editor says changes also go to Uber Eats, and Delete asks with that line", async () => {
+    await allure.description(
+      "Once RestauNax manages the Uber Eats menu, the Burger's editor says 'Changes here also go to " +
+        "your Uber Eats menu.' (and no longer the two-menus line). Deleting it (the item page's " +
+        "?action=delete, as the Menu panel's 'Delete this item' opens it) asks first, and the question " +
+        "adds 'It is also deleted from your Uber Eats menu.'; Cancel deletes nothing."
+    );
+    const wizard = createMenuItemWizardPage(page());
+    await wizard.gotoEdit(restaurantId, mainsId, burgerId);
+    await wizard.waitForStep0();
+    await expect(wizard.marketplaceEditLines()).toHaveText(
+      ["Changes here also go to your Uber Eats menu."],
+      { timeout: 20_000 }
+    );
+
+    await page().goto(
+      `/restaurant/restaurantId/${restaurantId}/groupId/${mainsId}/itemId/${burgerId}?action=delete`,
+      { waitUntil: "domcontentloaded" }
+    );
+    const confirm = page()
+      .getByRole("dialog")
+      .filter({ hasText: "Delete Burger?" });
+    await expect(confirm).toBeVisible({ timeout: 20_000 });
+    await expect(
+      confirm.getByText("It is also deleted from your Uber Eats menu.", {
+        exact: true,
+      })
+    ).toBeVisible();
+    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(confirm).toBeHidden();
+    const still = await menuSettingsRaw(token, restaurantId, burgerId);
+    expect(still.status, "the Burger was not deleted").toBe(200);
+  });
+
+  test("TC-2386: RestauNax staff see the owner-level buttons greyed out with the reason, and keep Send now", async ({
+    adminPage,
+  }) => {
+    await allure.description(
+      "RestauNax staff (ADMIN) open the tenant's Connections. The server says canConnect false, so on " +
+        "the managed Uber Eats card 'Stop managing from RestauNax' and 'Disconnect' (and 'Reconnect' " +
+        "where it is offered) are disabled, with 'Only the owner or a co-owner can do this.' under " +
+        "them. 'Send now' is everyday menu work and stays enabled."
+    );
+    await adminPage.setViewportSize(DESKTOP);
+    const market = createMarketplacesPage(adminPage);
+    await market.gotoConnections(restaurantId);
+    await expect(market.uberCard()).toHaveCount(1);
+    await expect(market.stopManagingButton()).toBeDisabled({
+      timeout: 20_000,
+    });
+    await expect(market.disconnectButton()).toBeDisabled();
+    if ((await market.reconnectButton().count()) > 0)
+      await expect(market.reconnectButton()).toBeDisabled();
+    await expect(market.ownerOnlyReason().first()).toBeVisible();
+    await expect(market.sendNowButton()).toBeEnabled();
   });
 });
