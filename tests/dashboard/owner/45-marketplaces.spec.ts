@@ -4,13 +4,18 @@
  *
  * A restaurant's Uber Eats orders can arrive in RestauNax instead of on
  * Uber's own tablet. Whether a restaurant may connect is decided by the
- * server, per restaurant (`uberEats.available` on
- * `GET /api/marketplace/connections`; QA's pilot list picks them), so the
- * card has two honest states and this file passes in either:
+ * server (`uberEats.available` on `GET /api/marketplace/connections`: one
+ * release check, live everywhere but production, plus Uber's credentials;
+ * RestauNax marketplaceRelease.ts), so the card has two honest states and
+ * this file passes in either:
  *
- *   - not open yet: the Uber Eats card says "Coming soon", explains it, and
- *     offers no Connect button; the publish checklist has no marketplace row.
- *   - open: the card describes the product and offers Connect; the checklist
+ *   - Connect not offered: the Uber Eats card reads "Not connected" and asks
+ *     the owner to ask us ("Want Uber Eats orders on your POS? Ask us to set
+ *     it up.") with an "Email support" link, and offers no Connect button. No
+ *     rollout words ("coming soon", "early access") anywhere on the card. The
+ *     publish checklist has no marketplace row.
+ *   - Connect offered: the card describes the product, reads "Not connected"
+ *     and offers Connect, enabled for the owner (`canConnect`); the checklist
  *     gains the optional "Receive marketplace orders" row, never red, with a
  *     Set up button that lands on this same card.
  *
@@ -55,6 +60,7 @@ const EMPLOYEE_PASSWORD = process.env.EMPLOYEE_PASSWORD ?? "";
 interface ConnectionsAnswer {
   connections: Array<{ platform: string; status: string }>;
   uberEats?: { available?: boolean };
+  canConnect?: boolean;
 }
 
 test.describe("Owner — Uber Eats on the Connections card and the publish checklist (UI) @marketplace-orders", () => {
@@ -98,14 +104,15 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     );
   });
 
-  test("TC-2367: the Connections card explains marketplaces and shows Uber Eats as Coming soon, or with Connect, as the server says", async ({
+  test("TC-2367: the Connections card explains marketplaces and shows Uber Eats with Connect, or asks the owner to ask us, as the server says", async ({
     ownerPage,
   }) => {
     await allure.description(
       "Store Settings → Connections opens on 'Marketplaces' with its plain explanation and the note " +
-        "that this is not Uber Direct. The Uber Eats card then follows `uberEats.available` from the " +
-        "server: false → a 'Coming soon' chip, the coming-soon explanation and no Connect button; " +
-        "true → the product description, a 'Disconnected' chip and a Connect button."
+        "that this is not Uber Direct. The Uber Eats card reads 'Not connected' and follows " +
+        "`uberEats.available` from the server: false → 'Want Uber Eats orders on your POS? Ask us to " +
+        "set it up.' with an 'Email support' mailto link and no Connect button; true → the product " +
+        "description and a Connect button, enabled for the owner. Never a rollout word on the card."
     );
     const market = createMarketplacesPage(ownerPage);
 
@@ -122,25 +129,34 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
 
     const card = market.uberCard();
     await expect(card).toHaveCount(1);
+    // No connection at all: "Not connected", never "Disconnected" (which
+    // would say the owner once connected) and never "Coming soon".
+    await expect(market.uberCardChip("Not connected")).toBeVisible();
+    await expect(market.uberCardChip("Disconnected")).toHaveCount(0);
     if (answer.uberEats?.available === true) {
       await expect(
         card.getByText(
           "Receive Uber Eats orders — delivery and pickup — directly on your POS. No extra tablet needed."
         )
       ).toBeVisible();
-      await expect(market.uberCardChip("Disconnected")).toBeVisible();
       await expect(market.connectButton()).toBeVisible();
-      await expect(market.uberCardChip("Coming soon")).toHaveCount(0);
+      // The seed owner is the owner: the server says so, and the button is live.
+      expect(answer.canConnect).toBe(true);
+      await expect(market.connectButton()).toBeEnabled();
+      await expect(market.ownerOnlyReason()).toHaveCount(0);
+      await expect(market.askUsNotice()).toHaveCount(0);
     } else {
-      await expect(market.uberCardChip("Coming soon")).toBeVisible();
-      await expect(
-        card.getByText(
-          "Uber Eats connection is coming soon. Want early access? Contact support to join the early list."
-        )
-      ).toBeVisible();
+      await expect(market.askUsNotice()).toBeVisible();
+      await expect(market.emailSupportLink()).toHaveAttribute(
+        "href",
+        /^mailto:.+\?subject=Uber%20Eats%20setup$/
+      );
       await expect(market.connectButton()).toHaveCount(0);
-      await expect(market.uberCardChip("Disconnected")).toHaveCount(0);
     }
+    // Owners never learn where we are in building it.
+    await expect(
+      card.getByText(/coming soon|early access|early list|beta/i)
+    ).toHaveCount(0);
   });
 
   test("TC-2368: the publish checklist has the optional 'Receive marketplace orders' row only when Uber Eats is open, and Set up opens the card", async ({

@@ -21,9 +21,10 @@
  * left with a live connection, and the next run's marketplace-order cannot
  * answer 409. The order ends Picked Up.
  *
- * QA needs these settings for the action to work: UBER_EATS_ENABLED,
- * UBER_EATS_PILOT_RESTAURANT_IDS (empty, or listing the restaurant; the action
- * itself does not read it), RESTAUNAX_DASHBOARD_URL. The calls record is in
+ * QA needs RESTAUNAX_DASHBOARD_URL for the action to work. Nothing is switched
+ * on for it: RestauNax's one release check (marketplaceRelease.ts) makes the
+ * marketplace live on QA and every local backend, and off in production only;
+ * there is no env switch or pilot list. The calls record is in
  * the backend's memory, so a QA with several backend instances may not show a
  * call made on another one.
  *

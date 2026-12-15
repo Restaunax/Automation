@@ -47,13 +47,34 @@ export const createMarketplacesPage = (page: Page) => {
       has: page.getByRole("heading", { name: "Uber Eats", exact: true }),
     });
 
-  // The status chip beside the title: "Coming soon" while connecting is not
-  // open for this restaurant, otherwise Live / Paused / Error / Disconnected.
+  // The status chip beside the title: "Not connected" with no connection at
+  // all (never "Coming soon": owners are not told about a rollout), otherwise
+  // Live / Paused / Error / Disconnected.
   const uberCardChip = (label: string): Locator =>
     uberCard().locator(".MuiChip-label").filter({ hasText: label });
 
   const connectButton = (): Locator =>
     uberCard().getByRole("button", { name: "Connect", exact: true });
+  const reconnectButton = (): Locator =>
+    uberCard().getByRole("button", { name: "Reconnect", exact: true });
+  const disconnectButton = (): Locator =>
+    uberCard().getByRole("button", { name: "Disconnect", exact: true });
+
+  // Where Uber Eats cannot be connected here, the card asks the owner to ask
+  // us, with a mailto "Email support" (AskUsNotice in MarketplacesTab.tsx).
+  const ASK_US =
+    "Want Uber Eats orders on your POS? Ask us to set it up." as const;
+  const askUsNotice = (): Locator =>
+    uberCard().getByText(ASK_US, { exact: true });
+  const emailSupportLink = (): Locator =>
+    uberCard().getByRole("link", { name: "Email support", exact: true });
+
+  // Owner-level buttons (connect, reconnect, disconnect, hand the menu over,
+  // stop managing) are greyed out for anyone the server says is not
+  // owner-level (`canConnect: false`), with this reason under them.
+  const OWNER_ONLY = "Only the owner or a co-owner can do this." as const;
+  const ownerOnlyReason = (): Locator =>
+    uberCard().getByText(OWNER_ONLY, { exact: true });
 
   // ── Publish checklist ────────────────────────────────────────────────────
   const gotoPublish = async (restaurantId: string) => {
@@ -264,12 +285,24 @@ export const createMarketplacesPage = (page: Page) => {
     uberCard().locator('[role="status"][aria-live="polite"]');
   const sendNowButton = (): Locator =>
     uberCard().getByRole("button", { name: "Send now", exact: true });
+  const stopManagingButton = (): Locator =>
+    uberCard().getByRole("button", {
+      name: "Stop managing from RestauNax",
+      exact: true,
+    });
 
   return {
     gotoConnections,
     uberCard,
     uberCardChip,
     connectButton,
+    reconnectButton,
+    disconnectButton,
+    ASK_US,
+    askUsNotice,
+    emailSupportLink,
+    OWNER_ONLY,
+    ownerOnlyReason,
     gotoPublish,
     checklistRow,
     CHECKLIST_TITLE,
@@ -308,6 +341,7 @@ export const createMarketplacesPage = (page: Page) => {
     sendMenu,
     syncStatus,
     sendNowButton,
+    stopManagingButton,
   };
 };
 

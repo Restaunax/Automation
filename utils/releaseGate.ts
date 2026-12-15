@@ -397,15 +397,20 @@ export const RELEASED_ON_QA = {
    *  Uber Eats menu. The backend half: matching (`POST …/menu/read`,
    *  `…/menu/matches`), the takeover (`…/menu/takeover` and its send), "send
    *  now", where an item is sold (`/api/marketplace/menu-settings`), and the
-   *  e2e actions `marketplace-menu-fixture` / `marketplace-menu-sent`. Flip
-   *  once it is merged and deployed to QA and TC-2371..2375 are green there.
-   *  QA must also offer the menu tools (MARKETPLACE_MENU_ENABLED); where it
-   *  does not, the specs skip on the server's own `menu.offered`. */
+   *  e2e actions `marketplace-menu-fixture` / `marketplace-menu-sent`; and
+   *  the follow-up of 2026-12-15 (owner-level `canConnect`, no Change store,
+   *  the editor's `matched`). Flip once it is merged and deployed to QA and
+   *  TC-2371..2375 and TC-2380..2383 are green there. QA offers the menu tools
+   *  by itself (one release check, live everywhere but production; no env
+   *  switch); where a server does not, the specs skip on its own
+   *  `menu.offered`. */
   marketplaceMenu: false,
   /** The dashboard half of feat/marketplace-menu-stage: the matching panel,
    *  "Manage my Uber Eats menu from RestauNax", the managed card and the item
-   *  editor's "Where it's sold". Deployed separately from the backend. Flip
-   *  with `marketplaceMenu`, once TC-2376..2379 are green on QA. */
+   *  editor's "Where it's sold", its line about where an edit goes, and the
+   *  greyed owner-level buttons. Deployed separately from the backend. Flip
+   *  with `marketplaceMenu`, once TC-2376..2379 and TC-2384..2386 are green on
+   *  QA. */
   marketplaceMenuDashboard: false,
 };
 
