@@ -342,6 +342,34 @@ export const groupNamesOf = (menu: SentMenu, dishName: string): string[] => {
 };
 
 /**
+ * Let nothing that was asked for earlier land during a step: a managed menu
+ * with a send waiting (the takeover asks for one more of its own, which goes
+ * MARKETPLACE_MENU_SEND_DELAY_MS later, two minutes by default) is sent now,
+ * and this waits until the card says it is up to date. Answers how many
+ * menus the store has got, for a step to count from.
+ */
+export async function settledMenuSends(
+  token: string,
+  restaurantId: string,
+  connectionId: string
+): Promise<number> {
+  const state = async () =>
+    (await uberConnectionOf(token, restaurantId))?.menu?.sync?.state;
+  if ((await state()) !== "UP_TO_DATE") {
+    const now = await sendMenuNowRaw(token, connectionId);
+    expect(now.status, JSON.stringify(now.data)).toBe(200);
+  }
+  await expect
+    .poll(state, {
+      message: "a send is still waiting or on its way",
+      timeout: 60_000,
+      intervals: [1_000],
+    })
+    .toBe("UP_TO_DATE");
+  return (await menusSentTo(restaurantId)).length;
+}
+
+/**
  * The menu the store gets after an edit of a menu RestauNax manages. The edit
  * must ask for a send (the card's state WAITING, or already on its way or
  * there): it goes out MARKETPLACE_MENU_SEND_DELAY_MS later, two minutes by
@@ -364,26 +392,47 @@ export async function menuSentAfterEdit(
       { message: "the edit asked for no send", timeout: 20_000 }
     )
     .toMatch(/^(SENT|WAITING|SENDING|AWAITING_MARKETPLACE)$/);
-  const now = await sendMenuNowRaw(token, connectionId);
-  expect(now.status, JSON.stringify(now.data)).toBe(200);
+  // An edit's save announces its change more than once (the item, then its
+  // allergens), a moment apart. One that lands just after Send now puts the
+  // send back by the whole delay (seen 2026-12-15: Send now answered WAITING
+  // with sendsAt two minutes out), so while the card still says a send is due
+  // later, Send now is pressed again, as an owner would.
+  const sendNow = async () => {
+    const res = await sendMenuNowRaw(token, connectionId);
+    expect(res.status, JSON.stringify(res.data)).toBe(200);
+    return res.data;
+  };
+  const presses = [await sendNow()];
   let sent: SentMenu[] = [];
   try {
     await expect
       .poll(
         async () => {
           sent = await menusSentTo(restaurantId);
+          if (sent.length > sentBefore) return sent.length;
+          const sync = (await uberConnectionOf(token, restaurantId))?.menu
+            ?.sync as { state?: string; sendsAt?: string | null } | undefined;
+          const later =
+            sync?.state === "WAITING" &&
+            !!sync.sendsAt &&
+            Date.parse(sync.sendsAt) > Date.now() + 5_000;
+          if (later && presses.length < 5) presses.push(await sendNow());
           return sent.length;
         },
-        { timeout: 60_000, intervals: [1_000] }
+        { timeout: 60_000, intervals: [2_000] }
       )
       .toBeGreaterThan(sentBefore);
   } catch {
     // Say why: the card's state and reason (NOT_SENT says what is wrong).
     const sync = (await uberConnectionOf(token, restaurantId))?.menu?.sync;
     throw new Error(
-      `nothing was sent after Send now (${JSON.stringify(now.data)}); the menu's state now: ${JSON.stringify(sync)}`
+      `nothing was sent after Send now (${JSON.stringify(presses)}); the menu's state now: ${JSON.stringify(sync)}`
     );
   }
+  if (presses.length > 1)
+    console.warn(
+      `[menuSentAfterEdit] Send now was pressed ${presses.length} times: a change announced after it put the send back`
+    );
   return sent.at(-1)!;
 }
 
