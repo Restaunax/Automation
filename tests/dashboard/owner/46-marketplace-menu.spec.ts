@@ -96,6 +96,7 @@ import {
   menuSentAfterEdit,
   menuSettingsRaw,
   menusSentTo,
+  settledMenuSends,
   pricesIn,
   takeoverOutcome,
   uberConnectionOf,
@@ -655,7 +656,13 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     await wizard.removeModifierGroup(sauce);
     await wizard.goToReview();
 
-    const sentBefore = await sentCount();
+    // Nothing asked for earlier (the takeover's own follow-up send) may land
+    // inside this count.
+    const sentBefore = await settledMenuSends(
+      token,
+      restaurantId,
+      connectionId
+    );
     const saves: string[] = [];
     const onRequest = (r: { method(): string; url(): string }) => {
       if (
@@ -793,7 +800,13 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
       `Cheese is matched: ${JSON.stringify(matchesBefore)}`
     ).toBe(true);
 
-    const sentBefore = await sentCount();
+    // Nothing asked for earlier (the takeover's own follow-up send) may land
+    // inside this count.
+    const sentBefore = await settledMenuSends(
+      token,
+      restaurantId,
+      connectionId
+    );
     await allure.step(
       "Rename Cheese to Cheddar in the editor and save",
       async () => {
@@ -801,20 +814,21 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
         await wizard.waitForStep0();
         await wizard.next();
         const option = await subOptionInput("Extras", "Cheese");
-        // Typed and left, a saved option's new name snaps back to the old one
-        // as soon as the name search answers (AutocompleteField, a product bug
-        // outside this feature: see TEST_CASES TC-2389). "Add" (Enter) on the
-        // typed name keeps it, so that is how the rename is made here. The
-        // search that opening the field starts can still undo it: try again.
-        // The save's own body is checked below, so a name that snapped back
-        // after this cannot pass unseen.
-        await expect(async () => {
-          await option.click();
-          await option.fill("Cheddar");
-          await option.press("Enter");
-          await option.press("Tab");
-          await expect(option).toHaveValue("Cheddar", { timeout: 1_000 });
-        }).toPass({ timeout: 30_000 });
+        // Typed and left with Tab, as an owner does. The name search answers
+        // while the field still holds "Cheddar": before RestauNax 0b34ad41f
+        // that answer put the old name back, and Tab saved nothing new.
+        const searched = page().waitForResponse(
+          (r) =>
+            /\/menu\/modifier\/search/.test(r.url()) &&
+            r.url().endsWith("searchTerm=Cheddar"),
+          { timeout: 15_000 }
+        );
+        await option.click();
+        await option.fill("Cheddar");
+        await searched;
+        await expect(option).toHaveValue("Cheddar");
+        await option.press("Tab");
+        await expect(option).toHaveValue("Cheddar");
 
         let body = "";
         const onRequest = (r: {
