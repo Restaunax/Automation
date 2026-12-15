@@ -54,7 +54,12 @@ export interface MenuView {
   offered: boolean;
   managed: boolean;
   counts: MenuCounts | null;
-  sync: { state: string; lastSentAt: string | null } | null;
+  sync: {
+    state: string;
+    lastSentAt: string | null;
+    /** With NOT_SENT: what is wrong, in words. */
+    reason?: string | null;
+  } | null;
   canStopManaging: boolean;
 }
 
@@ -84,10 +89,27 @@ export interface SentItem {
   id: string;
   name: string;
   priceCents: number;
+  /** Our option group ids, as keys of `optionGroups`. */
+  optionGroupIds?: string[];
+}
+/** One option of a sent option group: our modifier's id and name, the price
+ *  there, and the ids of the sub-groups shown when it is picked. */
+export interface SentOption {
+  id: string;
+  name: string;
+  priceCents: number;
+  optionGroupIds: string[];
+}
+export interface SentOptionGroup {
+  id: string;
+  name: string;
+  options: SentOption[];
 }
 export interface SentMenu {
   categories: { id: string; name: string; itemIds: string[] }[];
   items: Record<string, SentItem>;
+  /** Every option group of every dish, nested ones too, by our group id. */
+  optionGroups?: Record<string, SentOptionGroup>;
 }
 
 const menuPath = (connectionId: string) =>
@@ -250,6 +272,23 @@ export const stopManagingRaw = (token: string, connectionId: string) =>
     token
   );
 
+export interface MenuSettingsGroup {
+  modifierGroupId: string;
+  parentModifierId: string | null;
+  name: string;
+  notOnOwnMenu: boolean;
+  isSold: boolean;
+}
+export interface MenuSettingsOption {
+  modifierId: string;
+  modifierGroupId: string;
+  name: string;
+  notOnOwnMenu: boolean;
+  isSold: boolean;
+  ownPrice: number | null;
+  rulePrice: number;
+}
+
 /** Where one item is sold, and its marketplace prices (the item editor's read). */
 export const menuSettingsRaw = (
   token: string,
@@ -269,6 +308,11 @@ export const menuSettingsRaw = (
       matched?: boolean;
       /** Dollars; `ownPrice` null = the price rule's `rulePrice`. */
       item: { isSold: boolean; ownPrice: number | null; rulePrice: number };
+      /** Every option group of the item, each followed by the sub-groups
+       *  under its options (`parentModifierId` = the option). */
+      groups?: MenuSettingsGroup[];
+      /** Every option of those groups, with its price and on/off there. */
+      options?: MenuSettingsOption[];
     }[];
   }>(
     "GET",
@@ -287,6 +331,61 @@ export const pricesIn = (menu: SentMenu): Record<string, number> =>
   Object.fromEntries(
     Object.values(menu.items).map((i) => [i.name, i.priceCents])
   );
+
+/** The names of a sent dish's own option groups (not the sub-groups). */
+export const groupNamesOf = (menu: SentMenu, dishName: string): string[] => {
+  const dish = Object.values(menu.items).find((i) => i.name === dishName);
+  if (!dish) throw new Error(`no ${dishName} in the menu sent`);
+  return (dish.optionGroupIds ?? []).map(
+    (id) => menu.optionGroups?.[id]?.name ?? `?${id}`
+  );
+};
+
+/**
+ * The menu the store gets after an edit of a menu RestauNax manages. The edit
+ * must ask for a send (the card's state WAITING, or already on its way or
+ * there): it goes out MARKETPLACE_MENU_SEND_DELAY_MS later, two minutes by
+ * default, so instead of waiting Send now sends it at once. Answers the newest
+ * menu the store got.
+ */
+export async function menuSentAfterEdit(
+  token: string,
+  restaurantId: string,
+  connectionId: string,
+  sentBefore: number
+): Promise<SentMenu> {
+  await expect
+    .poll(
+      async () => {
+        if ((await menusSentTo(restaurantId)).length > sentBefore)
+          return "SENT";
+        return (await uberConnectionOf(token, restaurantId))?.menu?.sync?.state;
+      },
+      { message: "the edit asked for no send", timeout: 20_000 }
+    )
+    .toMatch(/^(SENT|WAITING|SENDING|AWAITING_MARKETPLACE)$/);
+  const now = await sendMenuNowRaw(token, connectionId);
+  expect(now.status, JSON.stringify(now.data)).toBe(200);
+  let sent: SentMenu[] = [];
+  try {
+    await expect
+      .poll(
+        async () => {
+          sent = await menusSentTo(restaurantId);
+          return sent.length;
+        },
+        { timeout: 60_000, intervals: [1_000] }
+      )
+      .toBeGreaterThan(sentBefore);
+  } catch {
+    // Say why: the card's state and reason (NOT_SENT says what is wrong).
+    const sync = (await uberConnectionOf(token, restaurantId))?.menu?.sync;
+    throw new Error(
+      `nothing was sent after Send now (${JSON.stringify(now.data)}); the menu's state now: ${JSON.stringify(sync)}`
+    );
+  }
+  return sent.at(-1)!;
+}
 
 /**
  * Put the fixture's menu on the restaurant's fake store and answer the
