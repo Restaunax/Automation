@@ -16,6 +16,8 @@ results.json
 
 # Local environment — never commit credentials
 .env
+# playwright.local.config.ts reads its secrets from here
+.env.local
 
 # OS / editor cruft
 .DS_Store
