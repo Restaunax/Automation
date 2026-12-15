@@ -57,6 +57,8 @@ export interface MenuView {
   sync: {
     state: string;
     lastSentAt: string | null;
+    /** With WAITING: when the waiting change goes out. */
+    sendsAt?: string | null;
     /** With NOT_SENT: what is wrong, in words. */
     reason?: string | null;
   } | null;
@@ -375,6 +377,18 @@ export async function settledMenuSends(
  * there): it goes out MARKETPLACE_MENU_SEND_DELAY_MS later, two minutes by
  * default, so instead of waiting Send now sends it at once. Answers the newest
  * menu the store got.
+ *
+ * One press is enough. An edit's save announces its change more than once
+ * (the item, then its allergens), a moment apart, and none of them may put a
+ * Send now off (RestauNax 1e2211643; before it, one landing just after the
+ * press moved the send two minutes out). So when the card says WAITING with
+ * `sendsAt` well in the future and no menu has come since the press, this
+ * fails at once with the card's state, instead of pressing again.
+ *
+ * Not a failure: a change that lands while the send Send now asked for is
+ * running waits its own two minutes, and the card shows exactly that. But that
+ * send's menu has already reached the store by then, and the store is read
+ * AFTER the card on every look, so a menu that came counts first.
  */
 export async function menuSentAfterEdit(
   token: string,
@@ -392,48 +406,27 @@ export async function menuSentAfterEdit(
       { message: "the edit asked for no send", timeout: 20_000 }
     )
     .toMatch(/^(SENT|WAITING|SENDING|AWAITING_MARKETPLACE)$/);
-  // An edit's save announces its change more than once (the item, then its
-  // allergens), a moment apart. One that lands just after Send now puts the
-  // send back by the whole delay (seen 2026-12-15: Send now answered WAITING
-  // with sendsAt two minutes out), so while the card still says a send is due
-  // later, Send now is pressed again, as an owner would.
-  const sendNow = async () => {
-    const res = await sendMenuNowRaw(token, connectionId);
-    expect(res.status, JSON.stringify(res.data)).toBe(200);
-    return res.data;
-  };
-  const presses = [await sendNow()];
-  let sent: SentMenu[] = [];
-  try {
-    await expect
-      .poll(
-        async () => {
-          sent = await menusSentTo(restaurantId);
-          if (sent.length > sentBefore) return sent.length;
-          const sync = (await uberConnectionOf(token, restaurantId))?.menu
-            ?.sync as { state?: string; sendsAt?: string | null } | undefined;
-          const later =
-            sync?.state === "WAITING" &&
-            !!sync.sendsAt &&
-            Date.parse(sync.sendsAt) > Date.now() + 5_000;
-          if (later && presses.length < 5) presses.push(await sendNow());
-          return sent.length;
-        },
-        { timeout: 60_000, intervals: [2_000] }
-      )
-      .toBeGreaterThan(sentBefore);
-  } catch {
-    // Say why: the card's state and reason (NOT_SENT says what is wrong).
-    const sync = (await uberConnectionOf(token, restaurantId))?.menu?.sync;
-    throw new Error(
-      `nothing was sent after Send now (${JSON.stringify(presses)}); the menu's state now: ${JSON.stringify(sync)}`
-    );
+  const press = await sendMenuNowRaw(token, connectionId);
+  expect(press.status, JSON.stringify(press.data)).toBe(200);
+  const deadline = Date.now() + 60_000;
+  let sync: MenuView["sync"] | undefined;
+  for (;;) {
+    // The card first, then the store: see above.
+    sync = (await uberConnectionOf(token, restaurantId))?.menu?.sync;
+    const sent = await menusSentTo(restaurantId);
+    if (sent.length > sentBefore) return sent.at(-1)!;
+    const isPutOff =
+      sync?.state === "WAITING" &&
+      !!sync.sendsAt &&
+      Date.parse(sync.sendsAt) > Date.now() + 5_000;
+    if (isPutOff || Date.now() > deadline) {
+      throw new Error(
+        `${isPutOff ? "Send now was put off: the card says the send is due later" : "nothing was sent within 60 s of Send now"}. ` +
+          `Send now answered ${JSON.stringify(press.data)}; the menu's state now: ${JSON.stringify(sync)}`
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
-  if (presses.length > 1)
-    console.warn(
-      `[menuSentAfterEdit] Send now was pressed ${presses.length} times: a change announced after it put the send back`
-    );
-  return sent.at(-1)!;
 }
 
 /**
