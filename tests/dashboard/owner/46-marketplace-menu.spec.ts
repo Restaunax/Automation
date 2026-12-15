@@ -1,6 +1,6 @@
 /**
  * 46-marketplace-menu.spec.ts — RestauNax runs a restaurant's Uber Eats menu,
- * in the dashboard (TC-2376 → TC-2379, TC-2384 → TC-2387; RestauNax
+ * in the dashboard (TC-2376 → TC-2379, TC-2384 → TC-2387, TC-2389; RestauNax
  * feat/marketplace-menu-stage and its follow-up of 2026-12-15).
  *
  * Store Settings → Connections → the Uber Eats card: its settings hold
@@ -56,6 +56,11 @@
  *         Uber Eats menu" first; Cancel saves nothing (the group is still on
  *         the item and sold there, nothing sent), Save saves, and the group
  *         is gone from the item and from the next menu sent.
+ * TC-2389 One shared menu: renaming an option inside a sub-group (their
+ *         Large's "Extras" sub-group, "Cheese" at Uber's $1.00) keeps the
+ *         sub-group and its options under their ids, with their Uber Eats
+ *         price, on/off and match rows, and the next menu sent has the new
+ *         name by the same id (RestauNax 370264538).
  *
  * Deploy gates: `RELEASED_ON_QA.marketplaceMenu` (backend) and
  * `marketplaceMenuDashboard` (the screens), both off until RestauNax
@@ -87,6 +92,7 @@ import {
   getTakeoverRaw,
   groupNamesOf,
   leaveMarketplace,
+  matchesRaw,
   menuSentAfterEdit,
   menuSettingsRaw,
   menusSentTo,
@@ -140,6 +146,29 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     const g = names.indexOf(name);
     if (g < 0) throw new Error(`no option group ${name}: ${names.join(", ")}`);
     return g;
+  };
+  /** A sub-group's card on the Modifiers step: the innermost block with the
+   *  "Free sub-group" badge and the sub-group's name in its header. */
+  const subGroupCard = (name: string) =>
+    page()
+      .locator("div")
+      .filter({ has: page().getByText("Free sub-group", { exact: true }) })
+      .filter({ has: page().getByText(name, { exact: true }) })
+      .filter({ has: page().getByPlaceholder("e.g., 2 Sauces Free") })
+      .last();
+  /** The name field of a sub-group's option, found by the name it has now. */
+  const subOptionInput = async (subGroup: string, option: string) => {
+    const inputs = subGroupCard(subGroup).getByPlaceholder(
+      "Option name (e.g., Large, Extra Cheese)"
+    );
+    await expect(inputs.first()).toBeVisible({ timeout: 20_000 });
+    const values = await inputs.evaluateAll((els) =>
+      els.map((e) => (e as HTMLInputElement).value)
+    );
+    const i = values.indexOf(option);
+    if (i < 0)
+      throw new Error(`no ${option} in ${subGroup}: ${values.join(", ")}`);
+    return inputs.nth(i);
   };
 
   test.beforeAll(async ({ browser }) => {
@@ -690,6 +719,187 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
         const groups = groupNamesOf(menu, "Burger");
         expect(groups).not.toContain("Sauce");
         expect(groups).toContain("Size");
+      }
+    );
+  });
+
+  test("TC-2389: one shared menu: renaming an option inside a sub-group keeps the sub-group and its options, their Uber Eats price and on/off, and their matches", async () => {
+    await allure.description(
+      "The takeover brought their Burger's Size group in, and under its Large option the sub-group " +
+        "'Extras' with 'Cheese' at Uber's $1.00 (a sub-group is free on our menu, so that is Cheese's own " +
+        "price there). In the item editor, Modifiers → the sub-group's 'Cheese' is renamed 'Cheddar' and " +
+        "the item saved. Afterwards, over the API: the sub-group and its options keep their ids (before " +
+        "RestauNax 370264538 any edit inside a sub-group deleted every sub-group of the option and added " +
+        "it back under new ids); Cheddar keeps its own Uber Eats price and is still sold there, and so is " +
+        "the sub-group; their match rows still point at the same ids; and the next menu the store gets has " +
+        "Cheddar under Large, by the same id, at $1.00."
+    );
+    const wizard = createMenuItemWizardPage(page());
+    const uber = async () => {
+      const res = await menuSettingsRaw(token, restaurantId, burgerId);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      const m = res.data.marketplaces?.find((x) => x.platform === "UBER_EATS");
+      if (!m) throw new Error("the Burger has no Uber Eats row");
+      return m;
+    };
+    /** The sub-groups of the Burger and their options, as Uber Eats sells them. */
+    const subTree = async () => {
+      const m = await uber();
+      const subs = (m.groups ?? []).filter((g) => g.parentModifierId !== null);
+      return subs.map((g) => ({
+        id: g.modifierGroupId,
+        parent: g.parentModifierId,
+        name: g.name,
+        isSold: g.isSold,
+        options: (m.options ?? [])
+          .filter((o) => o.modifierGroupId === g.modifierGroupId)
+          .map((o) => ({
+            id: o.modifierId,
+            name: o.name,
+            isSold: o.isSold,
+            ownPrice: o.ownPrice,
+          })),
+      }));
+    };
+    const matchedTo = async (ids: string[]) => {
+      const res = await matchesRaw(token, connectionId);
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+      return (res.data.entries ?? [])
+        .filter((e) => e.ourId !== null && ids.includes(e.ourId))
+        .map((e) => `${e.kind}:${e.externalId}->${e.ourId}:${e.state}`)
+        .sort();
+    };
+
+    const before = await subTree();
+    const extras = before.find((g) => g.name === "Extras");
+    const cheese = extras?.options.find((o) => o.name === "Cheese");
+    await allure.step(
+      "Before: Large's sub-group Extras, with Cheese at its own Uber Eats price",
+      async () => {
+        expect(extras, JSON.stringify(before)).toBeDefined();
+        expect(extras!.isSold).toBe(true);
+        expect(cheese, JSON.stringify(extras)).toBeDefined();
+        expect(cheese!.isSold).toBe(true);
+        expect(cheese!.ownPrice, "Uber's $1.00 for Cheese").toBe(1);
+      }
+    );
+    const ids = [
+      ...before.map((g) => g.id),
+      ...before.flatMap((g) => g.options.map((o) => o.id)),
+    ];
+    const matchesBefore = await matchedTo(ids);
+    expect(
+      matchesBefore.some((m) => m.endsWith(`->${cheese!.id}:MATCHED`)),
+      `Cheese is matched: ${JSON.stringify(matchesBefore)}`
+    ).toBe(true);
+
+    const sentBefore = await sentCount();
+    await allure.step(
+      "Rename Cheese to Cheddar in the editor and save",
+      async () => {
+        await wizard.gotoEdit(restaurantId, mainsId, burgerId);
+        await wizard.waitForStep0();
+        await wizard.next();
+        const option = await subOptionInput("Extras", "Cheese");
+        // Typed and left, a saved option's new name snaps back to the old one
+        // as soon as the name search answers (AutocompleteField, a product bug
+        // outside this feature: see TEST_CASES TC-2389). "Add" (Enter) on the
+        // typed name keeps it, so that is how the rename is made here. The
+        // search that opening the field starts can still undo it: try again.
+        // The save's own body is checked below, so a name that snapped back
+        // after this cannot pass unseen.
+        await expect(async () => {
+          await option.click();
+          await option.fill("Cheddar");
+          await option.press("Enter");
+          await option.press("Tab");
+          await expect(option).toHaveValue("Cheddar", { timeout: 1_000 });
+        }).toPass({ timeout: 30_000 });
+
+        let body = "";
+        const onRequest = (r: {
+          method(): string;
+          url(): string;
+          postData(): string | null;
+        }) => {
+          if (
+            r.method() === "PUT" &&
+            /\/menu\/menu-items\/[^/]+\/changes/.test(r.url())
+          )
+            body = r.postData() ?? "";
+        };
+        page().on("request", onRequest);
+        try {
+          const saved = await wizard.finish();
+          expect(saved.status).toBe(200);
+        } finally {
+          page().off("request", onRequest);
+        }
+        // The save names the option by its id, and touches no group: before
+        // 370264538 it deleted the sub-group and added it back.
+        const changes = JSON.parse(body) as {
+          modifierGroups?: unknown;
+          modifiers?: { modified?: { id: string; name?: string }[] };
+        };
+        expect(changes.modifierGroups, body).toBeUndefined();
+        expect(changes.modifiers, body).toEqual({
+          modified: [{ id: cheese!.id, name: "Cheddar" }],
+        });
+      }
+    );
+
+    await allure.step(
+      "The sub-group and its options keep their ids, Uber Eats price and on/off",
+      async () => {
+        await expect
+          .poll(
+            async () =>
+              (await subTree())
+                .flatMap((g) => g.options)
+                .find((o) => o.id === cheese!.id)?.name,
+            { timeout: 20_000 }
+          )
+          .toBe("Cheddar");
+        const after = await subTree();
+        const renamed = (g: (typeof before)[number]) => ({
+          ...g,
+          options: g.options.map((o) =>
+            o.id === cheese!.id ? { ...o, name: "Cheddar" } : o
+          ),
+        });
+        expect(after).toEqual(before.map(renamed));
+      }
+    );
+
+    await allure.step("Their match rows survive", async () => {
+      expect(await matchedTo(ids)).toEqual(matchesBefore);
+    });
+
+    await allure.step(
+      "The change went to Uber Eats: Cheddar under Large, by the same id, at $1.00",
+      async () => {
+        const menu = await menuSentAfterEdit(
+          token,
+          restaurantId,
+          connectionId,
+          sentBefore
+        );
+        const sub = menu.optionGroups?.[extras!.id];
+        expect(sub?.name, JSON.stringify(menu.optionGroups)).toBe("Extras");
+        expect(sub!.options.map((o) => [o.id, o.name, o.priceCents])).toEqual(
+          extras!.options.map((o) => [
+            o.id,
+            o.id === cheese!.id ? "Cheddar" : o.name,
+            o.id === cheese!.id ? 100 : expect.any(Number),
+          ])
+        );
+        const parentGroup = Object.values(menu.optionGroups ?? {}).find((g) =>
+          g.options.some((o) => o.id === extras!.parent)
+        );
+        expect(
+          parentGroup?.options.find((o) => o.id === extras!.parent)
+            ?.optionGroupIds
+        ).toContain(extras!.id);
       }
     );
   });
