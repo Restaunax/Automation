@@ -197,7 +197,7 @@ Automation/
 │   │   │   ├── 42-deal-limit-per-order-ui.spec.ts # ✅ "Limit per order" in the promotion form saves, reloads, clears (TC-2118); gated on dealCopies + dealCopiesDashboard
 │   │   │   ├── 45-marketplaces.spec.ts       # ⏳ Uber Eats on the Connections card and the publish checklist, browser (TC-2367, TC-2368): Connect, or "ask us to set it up" with Email support, as the server says, never "Coming soon"; the optional "Receive marketplace orders" row; gated on marketplaceOrders + marketplaceOrdersDashboard
 │   │   │   ├── api-marketplace-order.spec.ts # ⏳ an Uber Eats order without Uber (e2e `marketplace-order`), browser + API (TC-2369, TC-2370): badge, "Needs pairing", Accept with 15 min (the fake marketplace is told), Preparing → Ready → Picked Up; the eater is never a customer; gated on marketplaceOrders + marketplaceOrdersDashboard
-│   │   │   ├── 46-marketplace-menu.spec.ts    # ⏳ the Uber Eats menu run from RestauNax, browser (TC-2376 → TC-2379, TC-2384 → TC-2387): matching panel, a stale review (409), the takeover with a refused send and Try again, the managed card, "Where it's sold" own price + Send now, the editor's line (two menus / shared) and the delete question, owner-level buttons greyed for RestauNax staff, the question before an option group leaves the shared menu; gated on marketplaceMenu + marketplaceMenuDashboard
+│   │   │   ├── 46-marketplace-menu.spec.ts    # ⏳ the Uber Eats menu run from RestauNax, browser (TC-2376 → TC-2379, TC-2384 → TC-2387, TC-2389): matching panel, a stale review (409), the takeover with a refused send and Try again, the managed card, "Where it's sold" own price + Send now, the editor's line (two menus / shared) and the delete question, owner-level buttons greyed for RestauNax staff, the question before an option group leaves the shared menu, a rename inside a sub-group that keeps ids, Uber Eats price and matches; gated on marketplaceMenu + marketplaceMenuDashboard
 │   │   │   ├── api-marketplace-menu.spec.ts  # ⏳ the same over the API (TC-2371 → TC-2375, TC-2380 → TC-2383): menu read counts, 409 on a changed store, a takeover with defaults, dishes sold on Uber Eats only, send now after a price edit, the item read's managed/matched, who may (canConnect: owner + co-owner yes, RestauNax staff + manager no), Change store gone; gated on marketplaceMenu
 │   │   │   ├── 08-payment-settings.spec.ts   # ✅ real (route mocks Stripe status/create for pre-connection + failure states)
 │   │   │   ├── 09-uber-settings.spec.ts      # ✅ real — Uber Direct delivery settings (owner-reachable, unlike publish/tax/loyalty)
@@ -786,6 +786,7 @@ switch, no pilot list); where a server does not, the tests skip on its own
 | TC-2386 | RestauNax staff: Stop managing, Disconnect (Reconnect) greyed out with "Only the owner or a co-owner can do this."; Send now on  | Browser       |
 | TC-2387 | Shared menu: taking an option group out asks "This also changes your Uber Eats menu" first; Cancel saves nothing, Save does      | Browser + API |
 | TC-2388 | Chain lines (shared / two menus with counts, removal count, general words): needs a chain tenant, not automated yet              | (manual)      |
+| TC-2389 | Shared menu: a rename inside a sub-group keeps ids, Uber Eats price, on/off and matches; the store gets it                       | Browser + API |
 
 ---
 
