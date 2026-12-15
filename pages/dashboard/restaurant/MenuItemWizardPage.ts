@@ -170,6 +170,20 @@ export const createMenuItemWizardPage = (page: Page) => {
       .locator("input[type=checkbox]");
   const addOptionButton = (g: number) =>
     groupPanel(g).getByRole("button", { name: /^Add (First )?Option$/ });
+  /** Remove group g: the bin in its header (no accessible name; it is the
+   *  panel's first Delete icon, the options' bins come after it), then
+   *  "Yes, Delete" in "Delete Modifier Group?". */
+  const removeModifierGroup = async (g: number) => {
+    await groupPanel(g)
+      .locator('button:has(svg[data-testid="DeleteIcon"])')
+      .first()
+      .click();
+    const ask = page
+      .getByRole("dialog")
+      .filter({ hasText: "Delete Modifier Group?" });
+    await ask.getByRole("button", { name: "Yes, Delete", exact: true }).click();
+    await expect(ask).toBeHidden();
+  };
 
   const selectPricing = async (g: number, mode: PricingModeLabel) => {
     await groupPricingSelect(g).click();
@@ -232,6 +246,18 @@ export const createMenuItemWizardPage = (page: Page) => {
     for (const [i, name] of STEPS.entries())
       if (await stepHeading(name).isVisible()) return i;
     return -1;
+  };
+
+  /** Next until the Review step shows (Next never saves). */
+  const goToReview = async () => {
+    for (let i = 0; i < STEPS.length - 1; i++) {
+      if (await stepHeading("Review and Save").isVisible()) break;
+      await next();
+    }
+    await expect(stepHeading("Review and Save")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(saveItemButton()).toBeEnabled({ timeout: 10_000 });
   };
 
   /** Next, and wait for the step after this one. */
@@ -358,6 +384,12 @@ export const createMenuItemWizardPage = (page: Page) => {
    *  Eats menu." (one shared menu). */
   const marketplaceEditLines = (): Locator =>
     page.getByTestId("marketplace-edit-line");
+  /** Save Item's question before options leave a shared marketplace menu
+   *  (D5): "This also changes your <platform> menu", Save / Cancel. */
+  const marketplaceRemovalConfirm = (platform: string): Locator =>
+    page
+      .getByRole("dialog")
+      .filter({ hasText: `This also changes your ${platform} menu` });
 
   const sharedItemBanner = () =>
     page.getByText(/This item is shared with the chain: a change to its name/);
@@ -395,12 +427,14 @@ export const createMenuItemWizardPage = (page: Page) => {
     optionPriceInput,
     optionCheckbox,
     addOptionButton,
+    removeModifierGroup,
     selectPricing,
     addModifierGroup,
     fileInput,
     uploadImage,
     replaceImageButton,
     next,
+    goToReview,
     finish,
     successToast,
     whereItsSold,
@@ -408,6 +442,7 @@ export const createMenuItemWizardPage = (page: Page) => {
     marketplacePriceLine,
     setMarketplacePrice,
     marketplaceEditLines,
+    marketplaceRemovalConfirm,
     sharedItemBanner,
     locationOnlyBanner,
     fanOutDialog,

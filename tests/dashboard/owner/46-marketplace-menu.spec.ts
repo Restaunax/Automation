@@ -1,6 +1,6 @@
 /**
  * 46-marketplace-menu.spec.ts — RestauNax runs a restaurant's Uber Eats menu,
- * in the dashboard (TC-2376 → TC-2379, TC-2384 → TC-2386; RestauNax
+ * in the dashboard (TC-2376 → TC-2379, TC-2384 → TC-2387; RestauNax
  * feat/marketplace-menu-stage and its follow-up of 2026-12-15).
  *
  * Store Settings → Connections → the Uber Eats card: its settings hold
@@ -13,8 +13,9 @@
  * e2e action `marketplace-menu-fixture` (dishes in utils/marketplaceMenuApi.ts).
  * One throwaway tenant (fresh owner, one restaurant with hours), signed in
  * through the UI and removed in afterAll after the menu is let go and the
- * store disconnected. Our menu: Mains = Burger $11.29, Garden Salad $7.50,
- * Fries $3.90 — so their Salad is only a suggested match, and Beer, Water and
+ * store disconnected. Our menu: Mains = Burger $11.29 (with an "Extras" option
+ * group: Bacon +$1.50, Cheese +$1.00), Garden Salad $7.50, Fries $3.90 — so
+ * their Salad is only a suggested match, and Beer, Water and
  * Tostada are brought in by the takeover. The file starts clean from any
  * state (freshMarketplaceMenu: a managed menu is let go and an open review
  * cancelled before the fixture is loaded).
@@ -46,6 +47,10 @@
  * TC-2386 RestauNax staff: Stop managing, Disconnect (and Reconnect) are
  *         greyed out with "Only the owner or a co-owner can do this.";
  *         Send now stays enabled.
+ * TC-2387 One shared menu: taking the Burger's "Extras" group out and
+ *         pressing Save Item asks "This also changes your Uber Eats menu"
+ *         first; Cancel saves nothing (the group is still on the item), Save
+ *         saves and the group is gone.
  *
  * Deploy gates: `RELEASED_ON_QA.marketplaceMenu` (backend) and
  * `marketplaceMenuDashboard` (the screens), both off until RestauNax
@@ -70,6 +75,7 @@ import {
   createSecondOwner,
   deleteTestRestaurant,
   ensureBusinessHours,
+  getMenuItemApi,
 } from "../../../utils/apiHelper";
 import {
   FIXTURE_ONLY_THERE,
@@ -139,7 +145,24 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
       restaurantId,
     });
     mainsId = mains.id;
-    burgerId = (await createMenuItemFull(token, mainsId, "Burger", 11.29)).id;
+    // An option group sold on Uber Eats after the takeover, for TC-2387 to
+    // take out of a shared menu.
+    burgerId = (
+      await createMenuItemFull(token, mainsId, "Burger", 11.29, {
+        modifierGroups: [
+          {
+            name: "Extras",
+            pricingMode: "ADJUSTS_PRICE",
+            minSelections: 0,
+            maxSelections: null,
+            modifiers: [
+              { name: "Bacon", price: 1.5 },
+              { name: "Cheese", price: 1 },
+            ],
+          },
+        ],
+      })
+    ).id;
     await createMenuItemFull(token, mainsId, "Garden Salad", 7.5);
     await createMenuItemFull(token, mainsId, "Fries", 3.9);
 
@@ -521,5 +544,85 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
       await expect(market.reconnectButton()).toBeDisabled();
     await expect(market.ownerOnlyReason().first()).toBeVisible();
     await expect(market.sendNowButton()).toBeEnabled();
+  });
+
+  test("TC-2387: one shared menu: taking an option group out asks first; Cancel saves nothing, Save takes it off", async () => {
+    await allure.description(
+      "The Burger's 'Extras' group is sold on Uber Eats since the takeover. In its editor, Modifiers → " +
+        "the group's bin → 'Yes, Delete', then Review → Save Item: before anything is saved the dashboard " +
+        "asks 'This also changes your Uber Eats menu' ('You took options out of this item. When you save, " +
+        "they are also taken off your Uber Eats menu.'). Cancel saves nothing and the item still has " +
+        "Extras; Save Item → Save saves, and the item no longer has it."
+    );
+    const wizard = createMenuItemWizardPage(page());
+    const groupNames = async () =>
+      ((await getMenuItemApi(token, burgerId)).modifierGroups ?? []).map(
+        (g) => g.name
+      );
+    expect(await groupNames()).toContain("Extras");
+
+    await wizard.gotoEdit(restaurantId, mainsId, burgerId);
+    await wizard.waitForStep0();
+    await expect(wizard.marketplaceEditLines()).toHaveText(
+      ["Changes here also go to your Uber Eats menu."],
+      { timeout: 20_000 }
+    );
+    await wizard.next();
+    await expect(wizard.groupNameInput(0)).toHaveValue("Extras");
+    await wizard.removeModifierGroup(0);
+    await wizard.goToReview();
+
+    const saves: string[] = [];
+    const onRequest = (r: { method(): string; url(): string }) => {
+      if (
+        r.method() === "PUT" &&
+        /\/menu\/menu-items\/[^/]+\/changes/.test(r.url())
+      )
+        saves.push(r.url());
+    };
+    page().on("request", onRequest);
+    try {
+      await allure.step(
+        "Save Item asks first; Cancel saves nothing",
+        async () => {
+          await wizard.saveItemButton().click();
+          const ask = wizard.marketplaceRemovalConfirm("Uber Eats");
+          await expect(ask).toBeVisible({ timeout: 20_000 });
+          await expect(
+            ask.getByText(
+              "You took options out of this item. When you save, they are also taken off your Uber Eats menu.",
+              { exact: true }
+            )
+          ).toBeVisible();
+          await ask
+            .getByRole("button", { name: "Cancel", exact: true })
+            .click();
+          await expect(ask).toBeHidden();
+          expect(saves, "Cancel saved nothing").toEqual([]);
+          expect(await groupNames()).toContain("Extras");
+        }
+      );
+    } finally {
+      page().off("request", onRequest);
+    }
+
+    await allure.step("Save takes the group off", async () => {
+      await wizard.saveItemButton().click();
+      const ask = wizard.marketplaceRemovalConfirm("Uber Eats");
+      await expect(ask).toBeVisible({ timeout: 20_000 });
+      const [res] = await Promise.all([
+        page().waitForResponse(
+          (r) =>
+            r.request().method() === "PUT" &&
+            /\/menu\/menu-items\/[^/]+\/changes/.test(r.url()),
+          { timeout: 30_000 }
+        ),
+        ask.getByRole("button", { name: "Save", exact: true }).click(),
+      ]);
+      expect(res.status()).toBe(200);
+      await expect
+        .poll(groupNames, { timeout: 20_000 })
+        .not.toContain("Extras");
+    });
   });
 });
