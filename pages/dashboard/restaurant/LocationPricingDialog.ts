@@ -44,6 +44,28 @@ export const createLocationPricingDialog = (page: Page) => {
 
   const waitFor = () => expect(dialog()).toBeVisible({ timeout: 10_000 });
 
+  /**
+   * "Adjust all by" in `$` or `%`, then Apply. The mode is a toggle
+   * (aria-pressed) that starts at `$`, and a click that lands while the
+   * reopened dialog is still settling is lost: Apply then adds 10 dollars
+   * instead of 10 percent. So the mode is checked pressed, after the value is
+   * typed too, before Apply is pressed; until then it is simply done again.
+   */
+  const quickAdjust = async (mode: "$" | "%", value: string) => {
+    const pressed = (m: "$" | "%") =>
+      expect(adjustModeButton(m)).toHaveAttribute("aria-pressed", "true", {
+        timeout: 1_000,
+      });
+    await expect(async () => {
+      await adjustModeButton(mode).click();
+      await pressed(mode);
+      await adjustInput().fill(value);
+      await expect(adjustInput()).toHaveValue(value, { timeout: 1_000 });
+      await pressed(mode);
+    }).toPass({ timeout: 15_000 });
+    await applyButton().click();
+  };
+
   /** Save → resolves with the PATCH status and body. */
   const save = async () => {
     const [res] = await Promise.all([
@@ -84,6 +106,7 @@ export const createLocationPricingDialog = (page: Page) => {
     adjustModeButton,
     adjustInput,
     applyButton,
+    quickAdjust,
     saveButton,
     cancelButton,
     save,

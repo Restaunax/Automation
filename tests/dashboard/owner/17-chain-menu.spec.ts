@@ -656,9 +656,7 @@ test.describe("Owner — Chain menu (per-location overrides, shared vs local)", 
       await tab.expandCategory(CATEGORY);
       await tab.priceOverrideButton(CATEGORY, shared.name).click();
       await dlg.waitFor();
-      await dlg.adjustModeButton("%").click();
-      await dlg.adjustInput().fill("10");
-      await dlg.applyButton().click();
+      await dlg.quickAdjust("%", "10");
       // "Adjust all by" is relative to the SHARED price (12 / 15), not the
       // current override — 12 × 1.1 = 13.20, 15 × 1.1 = 16.50.
       await expect(dlg.basePriceInput()).toHaveValue(/^13\.2/);
