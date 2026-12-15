@@ -1434,6 +1434,29 @@ export async function probeMarketplaceOrdersDashboard(): Promise<boolean> {
 }
 
 /**
+ * Is the Uber Eats card's ask-us wording deployed (the owner-level and
+ * no-rollout-words follow-up on RestauNax feat/marketplace-menu-stage)?
+ * `locales/en/restaurant.json` has `settings.marketplaces.uberAskUs` only with
+ * the change; stage 1 alone still shows "Coming soon". Not a release gate of
+ * its own: TC-2367 reads it so stage 1 reaching QA by itself can't turn the
+ * new copy assertions red. Read-only, no auth.
+ */
+export async function probeMarketplaceAskUsDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/restaurant.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      settings?: { marketplaces?: { uberAskUs?: unknown } };
+    };
+    return typeof json.settings?.marketplaces?.uberAskUs === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Are marketplace menus deployed? The e2e action `marketplace-menu-sent` is
  * new with the change: 404 before it (and on a stack with no test support);
  * with it, 200 and the menus the fake store of that restaurant was sent (none

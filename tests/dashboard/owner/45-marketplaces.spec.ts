@@ -38,6 +38,10 @@
  * Deploy gates: `RELEASED_ON_QA.marketplaceOrders` (backend) and
  * `marketplaceOrdersDashboard` (the checklist row), both off until RestauNax
  * feat/marketplace-stage-1 is merged and deployed to QA. `@marketplace-orders`.
+ * TC-2367's "Not connected" / ask-us / owner-level / no-rollout-words checks
+ * ship with feat/marketplace-menu-stage, not stage 1: they run only where the
+ * dashboard has that copy (`probeMarketplaceAskUsDashboard`), so stage 1
+ * reaching QA on its own (still "Coming soon") can't turn TC-2367 red.
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
@@ -45,6 +49,7 @@ import { createMarketplacesPage } from "../../../pages/dashboard/owner/Marketpla
 import { apiLogin, apiRequestRaw } from "../../../utils/apiHelper";
 import { readSharedState } from "../../../utils/testData";
 import {
+  probeMarketplaceAskUsDashboard,
   probeMarketplaceOrders,
   probeMarketplaceOrdersDashboard,
   requireRelease,
@@ -71,6 +76,8 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
 
   let backendPresent = false;
   let dashboardPresent = false;
+  /** The ask-us card copy (menu-stage follow-up) is on this dashboard. */
+  let askUsCopyPresent = false;
   let restaurantId = "";
   /** What the server told the screen for the seed restaurant. */
   let answer: ConnectionsAnswer;
@@ -80,6 +87,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     const admin = await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
     backendPresent = await probeMarketplaceOrders(admin.accessToken);
     dashboardPresent = await probeMarketplaceOrdersDashboard();
+    askUsCopyPresent = await probeMarketplaceAskUsDashboard();
     if (!backendPresent || !dashboardPresent) return;
     restaurantId = readSharedState().restaurantId;
     const owner = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
@@ -129,6 +137,16 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
 
     const card = market.uberCard();
     await expect(card).toHaveCount(1);
+    if (!askUsCopyPresent) {
+      // Stage 1 without the menu-stage follow-up: the card's words are not
+      // the ones below yet. What stage 1 itself owns was checked above.
+      test.info().annotations.push({
+        type: "note",
+        description:
+          "The Uber Eats card's ask-us copy (RestauNax feat/marketplace-menu-stage) is not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.uberAskUs",
+      });
+      return;
+    }
     // No connection at all: "Not connected", never "Disconnected" (which
     // would say the owner once connected) and never "Coming soon".
     await expect(market.uberCardChip("Not connected")).toBeVisible();
