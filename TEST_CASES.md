@@ -4622,3 +4622,26 @@ customers; QA sends no SMS, so the texted code is the fixed test code.
 | **TC-2364** | A promo card carrying one of the restaurant's existing coupons is accepted and the coupon takes its percentage off a quote; another restaurant's coupon is refused 400.                                                                                                                                                                                          |
 | **TC-2365** | A business card with money creates one money offer (amount, limit = cards ordered) and a customer's claim lands on their balance; a business card with a new coupon: the code takes its amount off a quote; a business card with no offer is added and lists no new money offer.                                                                                 |
 | **TC-2366** | A promo card added to the cart scans as valid; once its line is removed from the cart it is listed OFF, the public scan no longer accepts it and a claim code is refused.                                                                                                                                                                                        |
+
+## TC-2367 → TC-2377 — Who cancels a booking, and closing a day (RestauNax #1292)
+
+### `pos/31-who-cancels-and-close-day.spec.ts`
+
+| TC          | What it checks                                                                                                                                                                   |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2367** | The restaurant cancels past the deadline: the deposit is refunded in full even when the request asks to keep it, and the guest's text says the restaurant cancelled.             |
+| **TC-2368** | A guest asks to cancel in time: refunded whatever the old keep flag says; the text says they asked.                                                                              |
+| **TC-2369** | On the POS, a guest asks late: the deposit is kept; with Refund anyway it is refunded.                                                                                           |
+| **TC-2370** | An unknown canceller is refused (400) and the booking stays.                                                                                                                     |
+| **TC-2371** | Close a day: the preview counts bookings and money, closing cancels them all and refunds every deposit, doing it twice changes nothing, other days stay, a past date is refused. |
+| **TC-2372** | Online ordering paused: the website is refused and the register keeps selling; a closed day stops both.                                                                          |
+| **TC-2373** | The Reservations add-on can't be removed while a later booking holds a deposit (409 `RESERVATION_DEPOSITS_HELD`); once settled, it can.                                          |
+
+### `dashboard/owner/45-who-cancels-and-close-day-ui.spec.ts`
+
+| TC          | What it checks                                                                                                                          |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2374** | Dashboard, late booking: "We are (the restaurant)" promises a refund, "The guest asked" keeps the deposit, Refund anyway gives it back. |
+| **TC-2375** | Dashboard: a late guest cancel without Refund anyway keeps the deposit.                                                                 |
+| **TC-2376** | Dashboard, Close this day: the dialog counts bookings and money, then cancels and refunds them all.                                     |
+| **TC-2377** | Dashboard: closing a date with bookings on it offers to settle them; saying no leaves them, the row's button does it later.             |
