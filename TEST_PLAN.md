@@ -693,6 +693,29 @@ token answers 401 once the server fix is deployed).
 
 ---
 
+## Who cancels a booking, and closing a day (RestauNax #1292)
+
+The restaurant cancelling always refunds the deposit; a guest cancelling late
+loses it unless the restaurant refunds it anyway. "Close this day" cancels and
+refunds a whole day. Pausing online ordering stops the website, not the register.
+Deposits are paid and refunded in Stripe test mode on throwaway restaurants.
+
+| TC      | Case                                                                                                                                                                            | Layer   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| TC-2367 | The restaurant cancels past the deadline: the deposit is refunded in full even when the request asks to keep it, and the guest's text says the restaurant cancelled             | API     |
+| TC-2368 | A guest asks to cancel in time: refunded whatever the old keep flag says; the text says they asked                                                                              | API     |
+| TC-2369 | On the POS, a guest asks late: the deposit is kept; with Refund anyway it is refunded                                                                                           | API     |
+| TC-2370 | An unknown canceller is refused (400) and the booking stays                                                                                                                     | API     |
+| TC-2371 | Close a day: the preview counts bookings and money, closing cancels them all and refunds every deposit, doing it twice changes nothing, other days stay, a past date is refused | API     |
+| TC-2372 | Online ordering paused: the website is refused and the register keeps selling; a closed day stops both                                                                          | API     |
+| TC-2373 | The Reservations add-on can't be removed while a later booking holds a deposit (409 `RESERVATION_DEPOSITS_HELD`); once settled, it can                                          | API     |
+| TC-2374 | Dashboard, late booking: "We are (the restaurant)" promises a refund, "The guest asked" keeps the deposit, Refund anyway gives it back                                          | Browser |
+| TC-2375 | Dashboard: a late guest cancel without Refund anyway keeps the deposit                                                                                                          | Browser |
+| TC-2376 | Dashboard, Close this day: the dialog counts bookings and money, then cancels and refunds them all                                                                              | Browser |
+| TC-2377 | Dashboard: closing a date with bookings on it offers to settle them; saying no leaves them, the row's button does it later                                                      | Browser |
+
+---
+
 ## Split hours (RestauNax + Template-lima `feat/split-hours`, 2026-11)
 
 A day, weekly or a holiday date, can have several open windows: lunch

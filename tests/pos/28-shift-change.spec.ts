@@ -418,7 +418,9 @@ test.describe("Shift change: drawer, open checks and clock-out (POS API)", () =>
     expect((after.data.data as Rec[]).some((p) => p.id === trayId)).toBe(false);
   });
 
-  test("TC-2158: no clock-out with open checks; giving them to another server clears it @smoke", async () => {
+  // Not @smoke: the post-deploy run takes only @smoke tests, and this one
+  // needs the tests above it.
+  test("TC-2158: no clock-out with open checks; giving them to another server clears it", async () => {
     await clockIn(rileyId, RILEY_PIN);
     await clockIn(caseyId, CASEY_PIN);
     const rileySession = await signIn(rileyId, RILEY_PIN);

@@ -512,7 +512,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
     expect(unwrap(cleared).depositPolicyNote).toBeNull();
   });
 
-  test("TC-1268: without the add-on — rule reads answer readOnly, every write and staff route refuses", async () => {
+  test("TC-1268: without the add-on — rule reads answer readOnly, every write and staff route refuses, except the owner settling an old deposit", async () => {
     const read = await listDepositRulesRaw(bare.token, bare.restaurantId);
     expect(read.status).toBe(200);
     expect((read.data as any).readOnly).toBe(true);
@@ -547,7 +547,9 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
         reason: "x",
       }
     );
-    expect(refund.status).toBe(403);
+    // Since 2026-12-15 the owner can still settle an old deposit after the
+    // add-on is gone, so this answers "no such booking", not "add-on off".
+    expect(refund.status).toBe(404);
     const posRefund = await refundDepositTabletRaw(
       bare.tabletToken,
       bare.managerSession,

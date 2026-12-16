@@ -405,7 +405,9 @@ test.describe("Shift change follow-ups: give one check, count a tray from the da
     expect(anonymous.status, body(anonymous)).toBe(401);
   });
 
-  test("TC-2164: the owner counts the tray from the dashboard, once @smoke", async () => {
+  // Not @smoke: the post-deploy run takes only @smoke tests, and this one
+  // needs the tests above it.
+  test("TC-2164: the owner counts the tray from the dashboard, once", async () => {
     const noAmount = await countTray(trayId, {}, ownerToken);
     expect(noAmount.status, body(noAmount)).toBe(400);
     const negative = await countTray(trayId, { countedCash: -5 }, ownerToken);
