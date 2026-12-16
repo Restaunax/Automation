@@ -1964,17 +1964,22 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
   });
 
   // ── The final pass before the first production restaurant ────────────────
-  // Rule (2026-12-09): the restaurant's staff decide what happens to a
-  // deposit, never the guest's own link.
+  // Rule (2026-12-15): who cancels decides what happens to a
+  // deposit (RestauNax docs/features/TABLE_RESERVATIONS.md).
 
-  test("TC-2333: the restaurant cancels and keeps the deposit — FORFEITED, no money moves; it can still be refunded later @reservations-final-pass", async () => {
+  test("TC-2333: staff cancel for a guest past the deadline — the deposit is kept, FORFEITED, no money moves; it can still be refunded later @reservations-final-pass", async () => {
     requireRelease("reservationsFinalPass", finalPass);
-    const b = await bookAndPay("Keep on cancel");
+    // Past the guest's 24-hour deadline. Since 2026-12-15 only a guest's late
+    // cancel keeps a deposit; a restaurant cancel always refunds (TC-1282).
+    const b = await bookAndPay("Keep on cancel", {
+      scheduledAt: await slotInHours(t, 3),
+    });
     const cancelled = await patchReservationOwnerRaw(
       t.token,
       t.restaurantId,
       b.id,
-      { status: "CANCELLED", keepDeposit: true }
+      // `keepDeposit` is what servers from before `cancelledBy` read.
+      { status: "CANCELLED", cancelledBy: "GUEST", keepDeposit: true }
     );
     expect(cancelled.status, msg(cancelled.data)).toBe(200);
     expect(unwrap(cancelled).deposit.status).toBe("FORFEITED");
