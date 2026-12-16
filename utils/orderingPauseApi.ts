@@ -225,9 +225,10 @@ export interface ConnectionAnswer {
   ownerName?: string;
 }
 
-/** Hand the store's orders to the delivery app's own tablet. Never call it on
- *  an Uber Eats fake store: that one call goes to Uber itself, which does not
- *  know the store, and answers 502 MARKETPLACE_HANDOVER_FAILED. */
+/** Hand the store's orders to the delivery app's own tablet. On the fake
+ *  Uber Eats store the switch-off goes to the fake too (RestauNax 81e66ceeb):
+ *  `disable` in `marketplace-calls`; take-back records `enable` and
+ *  `provision`. */
 export const handOverToTabletRaw = (
   token: string,
   connectionId: string

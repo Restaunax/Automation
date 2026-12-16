@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { apiRequestRaw, stripePublicRaw } from "./apiHelper";
+import { fireStripeEvent } from "./stripeTestMode";
 
 /**
  * Place a PAID online order with no browser — the storefront's own calls, in
@@ -8,8 +9,14 @@ import { apiRequestRaw, stripePublicRaw } from "./apiHelper";
  *   2. POST /api/stripe/payment-intent {orderId} → clientSecret
  *   3. Stripe (PUBLISHABLE key only): a card PaymentMethod from tok_visa, then
  *      confirm the intent with its client secret — never a secret key
- *   4. POST /api/stripe/confirm-payment {paymentIntentId} → the order is paid
- *      and leaves INITIALIZED.
+ *   4. POST /api/stripe/confirm-payment {paymentIntentId} (it records the
+ *      payment, but does not move the order on purpose: the webhook does)
+ *   5. Stripe's real `payment_intent.succeeded`, delivered to the backend's
+ *      webhook through e2e support (fireStripeEvent) → the order is paid and
+ *      leaves INITIALIZED. On QA Stripe delivers it by itself as well (the
+ *      handler is idempotent); a local backend can't be reached by Stripe, so
+ *      without this the order stays INITIALIZED there and every report
+ *      leaves it out.
  * The restaurant needs a Stripe TEST Connect account
  * (stripeTestOnboardingRaw) and open business hours. Returns the order as
  * placeOrder recorded it (server-priced).
@@ -60,5 +67,8 @@ export async function placePaidOnlineOrder(
   expect(done.status, `confirm-payment: ${JSON.stringify(done.data)}`).toBe(
     200
   );
+  // A capture-later intent has no `succeeded` event until it is captured.
+  if (String(confirmed.data.status) === "succeeded")
+    await fireStripeEvent("payment_intent.succeeded", String(piId));
   return { id: orderId, total: Number(placed.data.total) };
 }

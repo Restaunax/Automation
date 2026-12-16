@@ -31,13 +31,12 @@
  * TC-2392 An Uber Eats order that arrives during the Uber Eats pause is
  *         refused (Uber told STORE_CLOSED, no order written); after resume
  *         one is taken.
- * TC-2394 Handing orders to the delivery app's tablet is owner-level: a
+ * TC-2394 Handing Uber Eats orders to the Uber tablet is owner-level: a
  *         manager (who may pause and resume Uber Eats orders) is refused
- *         with 403 NOT_RESTAURANT_OWNER and nothing changes; the owner may,
- *         and doing so ends that store's pause. The owner's leg runs on a
- *         fake DoorDash store: the hand-over is one code path for every
- *         delivery app, but for Uber Eats it makes one call to Uber itself,
- *         which can't know a fake store (502 MARKETPLACE_HANDOVER_FAILED).
+ *         with 404 (the connection lookup excludes managers) and nothing
+ *         changes; the owner may, on the fake Uber Eats store (its
+ *         provisioning calls are faked too, RestauNax 81e66ceeb), and doing
+ *         so ends the Uber Eats pause; taking them back brings them here.
  *         Needs Mailpit (the manager is invited by email).
  *
  * Deploy gate: `RELEASED_ON_QA.pauseAndUberEats` (probePauseAndUberEats:
@@ -505,7 +504,7 @@ test.describe(
       });
     });
 
-    test("TC-2394: a manager may not hand orders to the delivery app's tablet; the owner may, and that ends the store's pause", async () => {
+    test("TC-2394: a manager may not hand Uber Eats orders to the Uber tablet; the owner may, and that ends the Uber Eats pause", async () => {
       test.skip(
         !MAILPIT,
         "MAILPIT_BASE_URL not set: the manager is invited by email"
@@ -514,14 +513,14 @@ test.describe(
       await allure.description(
         "A real restaurant manager (invite → Mailpit → register → made a manager) may pause and resume " +
           "Uber Eats orders, and reads canConnect false (the card greys the hand-over button for them). " +
-          "Handing the orders to the Uber tablet is refused before anything happens: 404 (the connection " +
-          "is not the manager's to act on, the answer Disconnect gives a manager, TC-2383) or 403 " +
-          "NOT_RESTAURANT_OWNER with the owner's name; the Uber Eats pause and the connection are " +
-          "untouched. The same for a fake DoorDash store. The owner hands the DoorDash orders to the DoorDash tablet: 200, the " +
-          "connection reads PAUSED with the integration off, its row reads ON_MARKETPLACE_TABLET with no " +
-          "pause left, and a pause there is refused in words; taking them back brings them here with no " +
-          "pause. (The owner's hand-over of the fake Uber Eats store is not made: that one call goes to Uber " +
-          "itself, which does not know a fake store.)"
+          "Handing the orders to the Uber tablet answers them 404: the connection lookup excludes " +
+          "managers, so it is refused before the owner check (the answer Disconnect gives a manager, " +
+          "TC-2383); the Uber Eats pause and the connection are untouched. The owner, with Uber Eats " +
+          "paused, hands them over on the fake Uber Eats store: 200, the store is first told ONLINE with " +
+          "no end (our OFFLINE undone), then switched off (`disable`); the connection reads PAUSED with " +
+          "the integration off, its row ON_MARKETPLACE_TABLET with no pause and no choices, and a pause " +
+          "there is refused in words. Taking them back switches the store on again (`enable`, " +
+          "`provision`): CONNECTED, TAKING_ORDERS, no pause."
       );
       const managerEmail = `auto-pausemgr-${runId}@${EMAIL_DOMAIN}`;
       const managerPassword = `Automation!Mgr-${runId}`;
@@ -538,26 +537,24 @@ test.describe(
       const manager = (await apiLogin(managerEmail, managerPassword))
         .accessToken;
 
-      // The fake DoorDash store, made with its first order.
-      await e2e("marketplace-order", {
-        restaurantId,
-        platform: "DOORDASH",
-        fulfillment: "PICKUP",
-      });
-      const list = await connectionsRaw(ownerToken, restaurantId);
-      const doordashId =
-        (list.data.connections ?? []).find((c) => c.platform === "DOORDASH")
-          ?.id ?? "";
-      expect(doordashId, JSON.stringify(list.data)).not.toBe("");
-      const rowOf = (view: OrderingStatusView, id: string) =>
-        view.marketplaces.find((r) => r.connectionId === id);
-      const connectionOf = async (id: string) =>
+      const rowOf = (view: OrderingStatusView) =>
+        view.marketplaces.find((r) => r.connectionId === uberId);
+      const connection = async () =>
         (
           (await connectionsRaw(ownerToken, restaurantId)).data.connections ??
           []
         )
           .map((c) => c as typeof c & { integrationEnabled?: boolean })
-          .find((c) => c.id === id);
+          .find((c) => c.id === uberId);
+      /** The provisioning calls the fake Uber Eats store got since `at`. */
+      const provisioningSince = async (at: string) =>
+        (await fakeStoreCalls(uberStore))
+          .filter(
+            (c) =>
+              ["disable", "enable", "provision"].includes(c.method) &&
+              c.at >= at
+          )
+          .map((c) => c.method);
 
       await allure.step(
         "The manager pauses Uber Eats orders, and may not hand them to the Uber tablet",
@@ -567,77 +564,72 @@ test.describe(
               choice: "UNTIL_RESUMED",
             })
           );
-          expect(rowOf(paused, uberId)?.mode).toBe("PAUSED");
+          expect(rowOf(paused)?.mode).toBe("PAUSED");
           const theirList = await connectionsRaw(manager, restaurantId);
           expect(theirList.status, JSON.stringify(theirList.data)).toBe(200);
           expect(theirList.data.canConnect).toBe(false);
 
-          for (const id of [uberId, doordashId]) {
-            const res = await handOverToTabletRaw(manager, id);
-            expect(
-              [403, 404],
-              `${res.status} ${JSON.stringify(res.data)}`
-            ).toContain(res.status);
-            if (res.status === 403) {
-              expect(res.data.code).toBe("NOT_RESTAURANT_OWNER");
-              expect(res.data.ownerName ?? "").not.toBe("");
-            }
-          }
-          const after = await status();
-          expect(rowOf(after, uberId)?.mode).toBe("PAUSED");
-          expect(await connectionOf(uberId)).toMatchObject({
+          const since = new Date().toISOString();
+          const res = await handOverToTabletRaw(manager, uberId);
+          // 404, not 403 NOT_RESTAURANT_OWNER: loadConnectionForUser asks
+          // ensureRestaurantAccess, which a manager doesn't pass, so the
+          // connection is "not found" for them before the owner check runs.
+          expect(res.status, JSON.stringify(res.data)).toBe(404);
+          expect(res.data.error).toBe("connection not found");
+          expect(rowOf(await status())?.mode).toBe("PAUSED");
+          expect(await connection()).toMatchObject({
             status: "CONNECTED",
             integrationEnabled: true,
           });
-          expect(await connectionOf(doordashId)).toMatchObject({
-            status: "CONNECTED",
-            integrationEnabled: true,
-          });
+          expect(await provisioningSince(since)).toEqual([]);
 
           const resumed = viewOf(
             await resumeMarketplaceOrdersRaw(manager, restaurantId, uberId)
           );
-          expect(rowOf(resumed, uberId)?.mode).toBe("TAKING_ORDERS");
+          expect(rowOf(resumed)?.mode).toBe("TAKING_ORDERS");
         }
       );
 
       await allure.step(
-        "The owner hands DoorDash orders to the DoorDash tablet: its pause ends",
+        "The owner hands Uber Eats orders to the Uber tablet: the Uber Eats pause ends",
         async () => {
           const paused = viewOf(
-            await pauseMarketplaceOrdersRaw(
-              ownerToken,
-              restaurantId,
-              doordashId,
-              { choice: "UNTIL_RESUMED" }
-            )
+            await pauseMarketplaceOrdersRaw(ownerToken, restaurantId, uberId, {
+              choice: "UNTIL_RESUMED",
+            })
           );
-          expect(rowOf(paused, doordashId)?.mode).toBe("PAUSED");
+          expect(rowOf(paused)?.mode).toBe("PAUSED");
+          await expectLastPush("OFFLINE", null);
 
-          const res = await handOverToTabletRaw(ownerToken, doordashId);
+          const since = new Date().toISOString();
+          const res = await handOverToTabletRaw(ownerToken, uberId);
           expect(res.status, JSON.stringify(res.data)).toBe(200);
           expect(res.data.connection).toMatchObject({
             status: "PAUSED",
             integrationEnabled: false,
           });
-          const row = rowOf(await status(), doordashId);
-          expect(row).toMatchObject({
+          // The store we had closed is opened before it is let go, then
+          // switched off on Uber.
+          expect(res.data.storeNote ?? null).toBeNull();
+          await expectLastPush("ONLINE", null);
+          expect(await provisioningSince(since)).toEqual(["disable"]);
+          expect(rowOf(await status())).toMatchObject({
             mode: "ON_MARKETPLACE_TABLET",
             pausedUntil: null,
-            headline: "DoorDash orders go to the DoorDash tablet",
+            headline: "Uber Eats orders go to the Uber tablet",
             pauseChoices: [],
           });
           const refused = await pauseMarketplaceOrdersRaw(
             ownerToken,
             restaurantId,
-            doordashId,
+            uberId,
             { choice: "MINUTES_30" }
           );
           expect(refused.status, JSON.stringify(refused.data)).toBe(409);
           expect(refused.data).toMatchObject({
             code: "NOT_TAKING_ORDERS_HERE",
             message:
-              "DoorDash orders go to the DoorDash tablet, so they can't be paused here. Pause them on the DoorDash tablet.",
+              "Uber Eats orders go to the Uber tablet, so they can't be paused here. Pause them on the Uber tablet.",
           });
         }
       );
@@ -645,10 +637,18 @@ test.describe(
       await allure.step(
         "Taking them back brings them here, with no pause",
         async () => {
-          const back = await takeBackFromTabletRaw(ownerToken, doordashId);
+          const since = new Date().toISOString();
+          const back = await takeBackFromTabletRaw(ownerToken, uberId);
           expect(back.status, JSON.stringify(back.data)).toBe(200);
-          expect(back.data.connection?.status).toBe("CONNECTED");
-          expect(rowOf(await status(), doordashId)).toMatchObject({
+          expect(back.data.connection).toMatchObject({
+            status: "CONNECTED",
+            integrationEnabled: true,
+          });
+          expect(await provisioningSince(since)).toEqual([
+            "enable",
+            "provision",
+          ]);
+          expect(rowOf(await status())).toMatchObject({
             mode: "TAKING_ORDERS",
             pausedUntil: null,
           });

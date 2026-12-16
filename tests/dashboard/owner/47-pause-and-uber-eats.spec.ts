@@ -19,19 +19,22 @@
  *         sits under Details), the Uber Eats pause row on the card, and
  *         "Take Uber Eats orders on the Uber tablet instead" with its hint;
  *         pressing it asks (customers can still order; it ends the Uber Eats
- *         pause), and Cancel changes nothing and sends nothing.
+ *         pause), and Cancel changes nothing and sends nothing; confirmed,
+ *         the card says the orders go to the Uber tablet (the pause over),
+ *         and taking them back brings them here again.
  * TC-2397 An Uber Eats order shows "Uber Eats code …"; on a pickup order the
  *         Ready question never mentions a courier, Not yet changes nothing
- *         and tells Uber nothing, Yes marks it Ready. A second test reads
- *         the tax line, "Tax (Uber Eats collects and pays it): $X", and runs
- *         only where the e2e action can make a taxed Uber Eats order (see
- *         its skip reason).
+ *         and tells Uber nothing, Yes marks it Ready. A second test makes a
+ *         taxed Uber Eats order (total without the tax, as Uber sends it):
+ *         "Tax (Uber Eats collects and pays it): $1.23" is an info line and
+ *         the Total stays $26.24.
  * TC-2398 The sold-out dialog's Uber Eats line, where it is true: none
  *         without a connection; with a live store that does not take our
  *         menu, a dish matched to one of theirs gets no line (its mark
  *         reaches Uber Eats) and an unmatched dish gets "Uber Eats is not
  *         updated when you mark this item sold out…" (not for an in-person
- *         only mark).
+ *         only mark); once its orders go to the Uber tablet (PAUSED), every
+ *         dish gets the store-wide "This does not reach Uber Eats…".
  *
  * Two throwaway tenants (fresh owner, one published restaurant each): one
  * with the fake Uber Eats store for TC-2395..2397, and one that starts with
@@ -66,8 +69,12 @@ import {
   updateRestaurantSettingsApi,
 } from "../../../utils/apiHelper";
 import { connectionsRaw } from "../../../utils/marketplaceMenuApi";
+import { readDashboardLines } from "../../../utils/orderBreakdown";
 import {
+  fakeStoreCalls,
+  handOverToTabletRaw,
   lastStorePush,
+  takeBackFromTabletRaw,
   orderingStatusView,
   pauseMarketplaceOrdersRaw,
   resumeMarketplaceOrdersRaw,
@@ -84,6 +91,8 @@ const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 
 /** The server's sentences these screens show (restaunax-backend locales). */
+const STORE_SOLD_OUT_NOTE =
+  "This does not reach Uber Eats. Mark it sold out on your Uber tablet or in Uber Eats Manager too.";
 const ITEM_SOLD_OUT_NOTE =
   "Uber Eats is not updated when you mark this item sold out. Mark it sold out on your Uber tablet or in Uber Eats Manager too.";
 const MAIN_PAUSE_NOTE =
@@ -369,14 +378,19 @@ test.describe(
       });
     });
 
-    test("TC-2396: the Uber Eats card has no 30-day line; 'Take Uber Eats orders on the Uber tablet instead' asks, and Cancel changes nothing", async () => {
+    test("TC-2396: the Uber Eats card has no 30-day line; 'Take Uber Eats orders on the Uber tablet instead' asks, Cancel changes nothing, and confirming hands the orders over until they are taken back", async () => {
       await allure.description(
         "Store Settings → Connections → Delivery apps. The Uber Eats card reads 'Orders come to RestauNax', " +
           "says nothing about a 30-day sign-in or an authorization, and shows no 'Last webhook' or 'Store ID'; " +
           "Details opens the Uber Eats store number. The card carries the Uber Eats pause row. With Uber Eats " +
           "orders paused, 'Take Uber Eats orders on the Uber tablet instead' (with its hint pointing to the " +
           "real pause) asks first: customers can still order on Uber Eats, and this also ends the Uber Eats " +
-          "pause. Cancel sends nothing: the orders still come to RestauNax and the pause is still on."
+          "pause. Cancel sends nothing: the orders still come to RestauNax and the pause is still on. " +
+          "Asked again and confirmed ('Use the Uber tablet'): the card reads 'Orders go to the Uber tablet', " +
+          "its row 'Uber Eats orders go to the Uber tablet' with no pause button, and offers 'Take Uber Eats " +
+          "orders on RestauNax again'; the Uber Eats pause is over and the fake store was switched off. " +
+          "Taking them back (no question) brings the card back to 'Orders come to RestauNax', taking Uber " +
+          "Eats orders, and the store is switched on again."
       );
       const market = createMarketplacesPage(page());
       const card = market.uberCard();
@@ -491,12 +505,84 @@ test.describe(
         }
       );
 
-      const resumed = await resumeMarketplaceOrdersRaw(
-        ownerToken,
-        restaurantId,
-        uberId
+      /** The provisioning calls the fake Uber Eats store got since `at`. */
+      const provisioningSince = async (at: string) =>
+        (await fakeStoreCalls(uberStore))
+          .filter(
+            (c) =>
+              ["disable", "enable", "provision"].includes(c.method) &&
+              c.at >= at
+          )
+          .map((c) => c.method);
+
+      await allure.step(
+        "Confirmed: the orders go to the Uber tablet, and the Uber Eats pause is over",
+        async () => {
+          const since = new Date().toISOString();
+          await market.handOverButton().click();
+          const dialog = market.handOverDialog();
+          await expect(dialog).toBeVisible();
+          await dialog
+            .getByRole("button", { name: "Use the Uber tablet", exact: true })
+            .click();
+          await expect(dialog).toBeHidden();
+          await expect(
+            market.uberCardChip("Orders go to the Uber tablet")
+          ).toBeVisible({ timeout: 30_000 });
+          await expect(market.takeBackButton()).toBeVisible();
+          await expect(market.handOverButton()).toHaveCount(0);
+          await expect(
+            market
+              .uberPauseRow()
+              .getByText("Uber Eats orders go to the Uber tablet", {
+                exact: true,
+              })
+          ).toBeVisible({ timeout: 15_000 });
+          await expect(market.uberPauseRow().getByRole("button")).toHaveCount(
+            0
+          );
+          // No "may still show closed" warning: the store was reopened first.
+          await expect(
+            card.getByText(/may still show your store as closed/)
+          ).toHaveCount(0);
+          const list = await connectionsRaw(ownerToken, restaurantId);
+          expect(
+            (list.data.connections ?? []).find((c) => c.id === uberId)
+          ).toMatchObject({ status: "PAUSED", integrationEnabled: false });
+          expect(await uberRowOf()).toMatchObject({
+            mode: "ON_MARKETPLACE_TABLET",
+            pausedUntil: null,
+          });
+          expect(await provisioningSince(since)).toEqual(["disable"]);
+        }
       );
-      expect(resumed.status, JSON.stringify(resumed.data)).toBe(200);
+
+      await allure.step(
+        "Taken back: the orders come to RestauNax again",
+        async () => {
+          const since = new Date().toISOString();
+          await market.takeBackButton().click();
+          await expect(market.handOverDialog()).toHaveCount(0);
+          await expect(
+            market.uberCardChip("Orders come to RestauNax")
+          ).toBeVisible({ timeout: 30_000 });
+          await expect(market.handOverButton()).toBeVisible();
+          await expect(
+            market.uberPauseRow().getByText("Taking Uber Eats orders", {
+              exact: true,
+            })
+          ).toBeVisible({ timeout: 15_000 });
+          const list = await connectionsRaw(ownerToken, restaurantId);
+          expect(
+            (list.data.connections ?? []).find((c) => c.id === uberId)
+          ).toMatchObject({ status: "CONNECTED", integrationEnabled: true });
+          expect((await uberRowOf())?.mode).toBe("TAKING_ORDERS");
+          expect(await provisioningSince(since)).toEqual([
+            "enable",
+            "provision",
+          ]);
+        }
+      );
     });
 
     test("TC-2397: an Uber Eats order shows its Uber Eats code, and Ready on a pickup order never mentions a courier", async () => {
@@ -614,9 +700,11 @@ test.describe(
 
     test("TC-2397: the tax on an Uber Eats order reads 'Uber Eats collects and pays it'", async () => {
       await allure.description(
-        "An Uber Eats order whose total leaves out the tax (Uber collects and pays it) shows the tax as an " +
-          "info line, 'Tax (Uber Eats collects and pays it): $1.23', not added into the total. Needs an e2e " +
-          "action that can make a taxed Uber Eats order (`tax` on `marketplace-order`)."
+        "An Uber Eats order arrives the way Uber sends it: subtotal $26.24, tax $1.23, total $26.24 (Uber " +
+          "collects and pays the tax, so the total leaves it out). The server's breakdown moves the tax to an " +
+          "info line, MARKETPLACE_TAX 'Tax (Uber Eats collects and pays it): $1.23', with no TAX line in the " +
+          "totals and TOTAL $26.24. The sheet shows the same: the info line, a Total of $26.24 (never " +
+          "$27.47), and no tax line added into the money."
       );
       const made = await e2e<Injected>("marketplace-order", {
         restaurantId,
@@ -625,19 +713,61 @@ test.describe(
       });
       const order = await getOrderByIdRaw(ownerToken, made.orderId);
       expect(order.status, JSON.stringify(order.data)).toBe(200);
-      test.skip(
-        Number((order.data as { tax?: number }).tax ?? 0) === 0,
-        "The e2e action marketplace-order can't make a taxed Uber Eats order on this backend (it sets the tax to 0 and ignores `tax`; RestauNax marketplaceOrderAction.ts), so the tax line has nothing to show"
+      const stored = order.data as {
+        subtotal?: number;
+        tax?: number;
+        total?: number;
+        breakdown?: {
+          totals?: { kind: string; label: string; amount: number }[];
+          info?: { kind: string; label: string; amount: number }[];
+        };
+      };
+      // Not a skip: a backend whose action ignores `tax` fails here, by name.
+      expect(
+        stored.tax,
+        "the e2e action marketplace-order did not store the tax it was given (RestauNax 81e66ceeb added `tax`)"
+      ).toBe(1.23);
+      expect(stored.subtotal).toBe(26.24);
+      expect(stored.total).toBe(26.24);
+
+      await allure.step(
+        "The server's breakdown: an info line, not a total",
+        async () => {
+          const totals = stored.breakdown?.totals ?? [];
+          expect(totals.find((l) => l.kind === "TAX")).toBeUndefined();
+          expect(totals.find((l) => l.kind === "TOTAL")?.amount).toBe(26.24);
+          expect(
+            (stored.breakdown?.info ?? []).find(
+              (l) => l.kind === "MARKETPLACE_TAX"
+            )
+          ).toMatchObject({
+            label: "Tax (Uber Eats collects and pays it): $1.23",
+            amount: 1.23,
+          });
+        }
       );
-      const orders = createOwnerOrdersPage(page());
-      await orders.gotoOrderDetail(restaurantId, made.orderId);
-      await expect(
-        orders
-          .detailSheet()
-          .getByText("Tax (Uber Eats collects and pays it): $1.23", {
+
+      await allure.step("The sheet says the same", async () => {
+        const orders = createOwnerOrdersPage(page());
+        await orders.gotoOrderDetail(restaurantId, made.orderId);
+        const sheet = orders.detailSheet();
+        await expect(
+          sheet.getByText("Tax (Uber Eats collects and pays it): $1.23", {
             exact: true,
           })
-      ).toBeVisible({ timeout: 20_000 });
+        ).toBeVisible({ timeout: 20_000 });
+        const lines = await readDashboardLines(sheet);
+        const total = lines.find((l) => /^Total$/i.test(l.label));
+        expect(total?.amount, JSON.stringify(lines)).toBe(26.24);
+        expect(
+          lines.map((l) => l.amount),
+          JSON.stringify(lines)
+        ).not.toContain(27.47);
+        expect(
+          lines.filter((l) => /^Tax\b/i.test(l.label)),
+          JSON.stringify(lines)
+        ).toEqual([]);
+      });
     });
   }
 );
@@ -656,6 +786,7 @@ test.describe(
     let ownerToken = "";
     let restaurantId = "";
     let burgerId = "";
+    let uberId = "";
     let marketplacePresent = false;
     let backendPresent = false;
     let dashboardPresent = false;
@@ -703,14 +834,17 @@ test.describe(
       await page().setViewportSize(DESKTOP);
     });
 
-    test("TC-2398: the sold-out dialog shows the Uber Eats line with a live connection, for an unmatched dish only, and not without one", async () => {
+    test("TC-2398: the sold-out dialog shows the Uber Eats line where it is true: for an unmatched dish on a live store, for every dish once the orders go to the Uber tablet, never without a connection", async () => {
       await allure.description(
         "Without a delivery app, marking a dish sold out asks where, with no Uber Eats line. With the fake " +
           "Uber Eats store connected (orders come here, its menu is Uber's own, none of ours sent), the " +
           "Burger matched to one of Uber's dishes and the Lemon Tart not: the server's menu read gives the Lemon Tart " +
           "the line and the Burger none; the dialog shows 'Uber Eats is not updated when you mark this item " +
           "sold out. Mark it sold out on your Uber tablet or in Uber Eats Manager too.' for the Lemon Tart (not " +
-          "for an in-person only mark) and nothing for the Burger. Cancel saves nothing."
+          "for an in-person only mark) and nothing for the Burger. Once the orders are handed to the Uber " +
+          "tablet (the store PAUSED, the sold-out sync off), the read carries the store-wide 'This does not " +
+          "reach Uber Eats…' and no per-dish line, and the dialog shows it for both dishes (not for an " +
+          "in-person only mark). Cancel saves nothing."
       );
       const menu = createMenuAvailabilityPage(page());
       const reachNote = () =>
@@ -736,6 +870,27 @@ test.describe(
         await menu.goto(restaurantId);
         await menu.expandCategory("Mains");
       };
+      /** The owner's own menu read, as the Menu page asks for it. */
+      const ownerMenuRead = async () => {
+        const res = await apiRequestRaw<{
+          soldOutNote?: string;
+          menus?: {
+            groups?: { items?: { name: string; soldOutNote?: string }[] }[];
+          }[];
+        }>(
+          "GET",
+          `/menu/restaurants/${restaurantId}/menus?channel=owner`,
+          undefined,
+          ownerToken
+        );
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        return {
+          soldOutNote: res.data.soldOutNote,
+          items: (res.data.menus ?? []).flatMap((m) =>
+            (m.groups ?? []).flatMap((g) => g.items ?? [])
+          ),
+        };
+      };
 
       await allure.step("No delivery app: no Uber Eats line", async () => {
         await openMenu();
@@ -748,8 +903,11 @@ test.describe(
       await allure.step(
         "Uber Eats connected; the Burger matched to their burger",
         async () => {
-          // The fake store, made with an order whose second dish is
-          // "Big Apple Burger" (e2e-item-2).
+          // The fake store, made with an order (its dishes are House Salad
+          // e2e-item-1 and Big Apple Burger e2e-item-2). Pairing e2e-item-2
+          // with our Burger also re-matches the store's own menu, the fake's
+          // default (Burger, Salad, Fries, Beer, Water), by name: our Burger
+          // is matched either way; the Lemon Tart never is.
           await e2e("marketplace-order", {
             restaurantId,
             fulfillment: "PICKUP",
@@ -759,6 +917,7 @@ test.describe(
             (c) => c.platform === "UBER_EATS"
           );
           expect(uber, JSON.stringify(list.data)).toBeTruthy();
+          uberId = uber?.id ?? "";
           const paired = await apiRequestRaw(
             "POST",
             `/api/marketplace/connections/${uber?.id}/pair-item`,
@@ -769,29 +928,15 @@ test.describe(
 
           // What the server says, item by item: the line is true only for
           // the unmatched dish.
-          const read = await apiRequestRaw<{
-            soldOutNote?: string;
-            menus?: {
-              groups?: { items?: { name: string; soldOutNote?: string }[] }[];
-            }[];
-          }>(
-            "GET",
-            `/menu/restaurants/${restaurantId}/menus?channel=owner`,
-            undefined,
-            ownerToken
-          );
-          expect(read.status, JSON.stringify(read.data)).toBe(200);
-          const items = (read.data.menus ?? []).flatMap((m) =>
-            (m.groups ?? []).flatMap((g) => g.items ?? [])
-          );
-          expect(items.find((i) => i.name === "Lemon Tart")?.soldOutNote).toBe(
-            ITEM_SOLD_OUT_NOTE
-          );
-          expect(items.find((i) => i.name === "Burger")?.soldOutNote).toBe(
+          const read = await ownerMenuRead();
+          expect(
+            read.items.find((i) => i.name === "Lemon Tart")?.soldOutNote
+          ).toBe(ITEM_SOLD_OUT_NOTE);
+          expect(read.items.find((i) => i.name === "Burger")?.soldOutNote).toBe(
             undefined
           );
           // A live store: no store-wide line.
-          expect(read.data.soldOutNote).toBe(undefined);
+          expect(read.soldOutNote).toBe(undefined);
         }
       );
 
@@ -814,6 +959,33 @@ test.describe(
           await openAndCancel("Burger", async () => {
             await expect(reachNote()).toHaveCount(0);
           });
+        }
+      );
+
+      await allure.step(
+        "Uber Eats orders on the Uber tablet: no mark reaches Uber Eats, for any dish",
+        async () => {
+          // Handed over (PAUSED): the sold-out sync never runs for it.
+          const handed = await handOverToTabletRaw(ownerToken, uberId);
+          expect(handed.status, JSON.stringify(handed.data)).toBe(200);
+          expect(handed.data.connection?.status).toBe("PAUSED");
+          const read = await ownerMenuRead();
+          expect(read.soldOutNote).toBe(STORE_SOLD_OUT_NOTE);
+          expect(
+            read.items.filter((i) => i.soldOutNote !== undefined),
+            "a store-wide line, not one per dish"
+          ).toEqual([]);
+          await openMenu();
+          for (const name of ["Burger", "Lemon Tart"])
+            await openAndCancel(name, async () => {
+              await expect(reachNote()).toHaveText(STORE_SOLD_OUT_NOTE);
+              await scopeDialog(name)
+                .getByRole("radio", { name: /^In-person orders only/ })
+                .check();
+              await expect(reachNote()).toHaveCount(0);
+            });
+          const back = await takeBackFromTabletRaw(ownerToken, uberId);
+          expect(back.status, JSON.stringify(back.data)).toBe(200);
         }
       );
     });
