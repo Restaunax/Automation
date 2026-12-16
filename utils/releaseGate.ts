@@ -25,7 +25,8 @@
  * `--grep @reservations-final-pass`,
  * `--grep @addon-trials`, `--grep @demo-copy-contact`,
  * `--grep @big-party-tables`, `--grep @card-offers`,
- * `--grep @marketplace-orders`, `--grep @marketplace-menu`.
+ * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
+ * `--grep @pause-and-uber-eats`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -412,6 +413,23 @@ export const RELEASED_ON_QA = {
    *  with `marketplaceMenu`, once TC-2376..2379 and TC-2384..2386 are green on
    *  QA. */
   marketplaceMenuDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch
+   *  (plan 2026-12-15-uber-orders-only-launch). The backend half: the four
+   *  pause choices (`pauseChoices`, Rest of today, `{ choice }`), the Uber
+   *  Eats pause (`POST …/marketplace-orders/:connectionId/pause|resume`, the
+   *  status view's `marketplaces[]` rows, `bannerLine`), the POS doors
+   *  (`/api/tablet/ordering-status`, `/api/tablet/ordering/*`,
+   *  `/api/tablet/marketplace-orders/*`), the owner-level hand-over to the
+   *  Uber tablet, and the status lines that name everything a pause stops.
+   *  Flip once it is on QA and TC-2390..2394 are green there. */
+  pauseAndUberEats: false,
+  /** The dashboard half: Store status's four choices and the Uber Eats row,
+   *  the renamed Uber Eats card ("Delivery apps", "Take Uber Eats orders on
+   *  the Uber tablet instead", Details), the order sheet's Uber Eats code
+   *  and Ready question, and the sold-out dialog's Uber Eats line. Deployed
+   *  separately from the backend. Flip with `pauseAndUberEats`, once
+   *  TC-2395..2398 and the reworded TC-2367..2369 are green on QA. */
+  pauseAndUberEatsDashboard: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -536,6 +554,10 @@ const REASON: Record<ReleasePart, string> = {
     "Marketplace menus run from RestauNax (RestauNax feat/marketplace-menu-stage) are not on this environment yet: POST /api/e2e/marketplace-menu-sent answers 404",
   marketplaceMenuDashboard:
     "The marketplace menu screens (RestauNax feat/marketplace-menu-stage) are not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.matching.headline_one",
+  pauseAndUberEats:
+    "Pausing orders for the rest of today and pausing Uber Eats on its own (RestauNax feat/marketplace-menu-stage, Uber Eats orders-only launch) are not on this environment yet: GET …/ordering-status has no pauseChoices with REST_OF_TODAY",
+  pauseAndUberEatsDashboard:
+    "The pause choices, the Uber Eats pause row and the renamed Uber Eats card (RestauNax feat/marketplace-menu-stage, Uber Eats orders-only launch) are not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.handOver",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1434,29 +1456,6 @@ export async function probeMarketplaceOrdersDashboard(): Promise<boolean> {
 }
 
 /**
- * Is the Uber Eats card's ask-us wording deployed (the owner-level and
- * no-rollout-words follow-up on RestauNax feat/marketplace-menu-stage)?
- * `locales/en/restaurant.json` has `settings.marketplaces.uberAskUs` only with
- * the change; stage 1 alone still shows "Coming soon". Not a release gate of
- * its own: TC-2367 reads it so stage 1 reaching QA by itself can't turn the
- * new copy assertions red. Read-only, no auth.
- */
-export async function probeMarketplaceAskUsDashboard(): Promise<boolean> {
-  try {
-    const res = await fetch(
-      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/restaurant.json`
-    );
-    if (!res.ok) return false;
-    const json = (await res.json()) as {
-      settings?: { marketplaces?: { uberAskUs?: unknown } };
-    };
-    return typeof json.settings?.marketplaces?.uberAskUs === "string";
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Are marketplace menus deployed? The e2e action `marketplace-menu-sent` is
  * new with the change: 404 before it (and on a stack with no test support);
  * with it, 200 and the menus the fake store of that restaurant was sent (none
@@ -1500,6 +1499,65 @@ export async function probeMarketplaceMenuDashboard(): Promise<boolean> {
     };
     return (
       typeof json.settings?.marketplaces?.matching?.headline_one === "string"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are the four pause choices and the Uber Eats pause deployed (the Uber Eats
+ * orders-only launch)? The owner's `GET /api/restaurantId/:rid/ordering-status`
+ * lists `pauseChoices` (with REST_OF_TODAY) and `marketplaces` only with the
+ * change. A read that changes nothing. Needs a token that may read the
+ * restaurant's status (its owner).
+ */
+export async function probePauseAndUberEats(
+  ownerToken: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{
+    data?: { pauseChoices?: Array<{ key?: string }>; marketplaces?: unknown };
+  }>(
+    "GET",
+    `/api/restaurantId/${restaurantId}/ordering-status`,
+    undefined,
+    ownerToken
+  );
+  const view = res.data?.data;
+  return (
+    res.status === 200 &&
+    Array.isArray(view?.marketplaces) &&
+    Array.isArray(view?.pauseChoices) &&
+    view.pauseChoices.some((c) => c.key === "REST_OF_TODAY")
+  );
+}
+
+/**
+ * Are the dashboard's pause choices, Uber Eats pause row and renamed Uber Eats
+ * card deployed? `locales/en/restaurant.json` has `settings.marketplaces.
+ * handOver` and `storeStatus.marketplace.pause`, and `locales/en/orders.json`
+ * has `readyConfirm.bodyPickup`, only with the change. Read-only, no auth.
+ */
+export async function probePauseAndUberEatsDashboard(): Promise<boolean> {
+  const base = FRONTEND_URL.replace(/\/+$/, "");
+  try {
+    const [restaurant, orders] = await Promise.all([
+      fetch(`${base}/locales/en/restaurant.json`),
+      fetch(`${base}/locales/en/orders.json`),
+    ]);
+    if (!restaurant.ok || !orders.ok) return false;
+    const r = (await restaurant.json()) as {
+      settings?: { marketplaces?: { handOver?: unknown } };
+      storeStatus?: { marketplace?: { pause?: unknown } };
+    };
+    const o = (await orders.json()) as {
+      readyConfirm?: { bodyPickup?: unknown };
+    };
+    return (
+      typeof r.settings?.marketplaces?.handOver === "string" &&
+      typeof r.storeStatus?.marketplace?.pause === "string" &&
+      typeof o.readyConfirm?.bodyPickup === "string"
     );
   } catch {
     return false;

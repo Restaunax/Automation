@@ -12,7 +12,9 @@ import { type Locator, type Page, expect } from "@playwright/test";
  *      marketplaceOrders.*`).
  *   3. The Accept / Refuse bar at the foot of an Uber Eats order's detail
  *      sheet (`MarketplaceDecisionBar.tsx`, locales/en/orders.json
- *      `marketplace.decision.*`).
+ *      `marketplace.decision.*`), the sheet's "Uber Eats code" chip and the
+ *      question before Ready (`OrderDetailsDialog.tsx`, `marketplace.code`,
+ *      `readyConfirm.*`).
  *
  *   4. RestauNax running the Uber Eats menu (feat/marketplace-menu-stage):
  *      the matching panel in the card's settings ("Match your Uber Eats
@@ -29,16 +31,18 @@ import { type Locator, type Page, expect } from "@playwright/test";
  */
 export const createMarketplacesPage = (page: Page) => {
   // ── Store Settings → Connections ─────────────────────────────────────────
-  // `settingsTab=connections` opens the group on its first section,
-  // Marketplaces (storeSettingsNav.ts).
+  // `settingsTab=connections` opens the group on its first section, Delivery
+  // apps (storeSettingsNav.ts; "Marketplaces" until the Uber Eats
+  // orders-only launch, settings.marketplaces.heading).
+  const HEADING = "Delivery apps" as const;
+  const heading = (): Locator =>
+    page.getByRole("heading", { name: HEADING, exact: true });
   const gotoConnections = async (restaurantId: string) => {
     await page.goto(
       `/restaurant/restaurantId/${restaurantId}/restaurantManagement?tab=Store%20Settings&settingsTab=connections`,
       { waitUntil: "domcontentloaded" }
     );
-    await page
-      .getByRole("heading", { name: "Marketplaces", exact: true })
-      .waitFor({ state: "visible", timeout: 20_000 });
+    await heading().waitFor({ state: "visible", timeout: 20_000 });
   };
 
   // The card is a MUI Card whose title is an h6 "Uber Eats".
@@ -49,7 +53,9 @@ export const createMarketplacesPage = (page: Page) => {
 
   // The status chip beside the title: "Not connected" with no connection at
   // all (never "Coming soon": owners are not told about a rollout), otherwise
-  // Live / Paused / Error / Disconnected.
+  // where the orders go: "Orders come to RestauNax", "Orders go to the Uber
+  // tablet", "Something is wrong: contact us", "Disconnected"
+  // (settings.marketplaces.status.*).
   const uberCardChip = (label: string): Locator =>
     uberCard().locator(".MuiChip-label").filter({ hasText: label });
 
@@ -59,6 +65,37 @@ export const createMarketplacesPage = (page: Page) => {
     uberCard().getByRole("button", { name: "Reconnect", exact: true });
   const disconnectButton = (): Locator =>
     uberCard().getByRole("button", { name: "Disconnect", exact: true });
+
+  // Where Uber Eats orders ring (MarketplacesTab handleOrdersPlace; it was
+  // the card's "Pause" / "Resume"): hand them to the Uber tablet, which asks
+  // first, or take them back. Owner-level. Its hint names the real pause.
+  const HAND_OVER = "Take Uber Eats orders on the Uber tablet instead" as const;
+  const TAKE_BACK = "Take Uber Eats orders on RestauNax again" as const;
+  const handOverButton = (): Locator =>
+    uberCard().getByRole("button", { name: HAND_OVER, exact: true });
+  const takeBackButton = (): Locator =>
+    uberCard().getByRole("button", { name: TAKE_BACK, exact: true });
+  const handOverHint = (): Locator =>
+    uberCard().getByText(
+      "To stop taking Uber Eats orders for a while, use Pause Uber Eats orders instead.",
+      { exact: true }
+    );
+  /** The hand-over question (the app's confirm dialog, named by its title). */
+  const handOverDialog = (): Locator =>
+    page.getByRole("dialog", {
+      name: "Take Uber Eats orders on the Uber tablet instead?",
+    });
+
+  // The support details, behind a disclosure at the foot of the card: the
+  // last order or update Uber sent and the Uber Eats store number (it was
+  // "Last webhook" / "Store ID" on the card itself).
+  const detailsButton = (): Locator =>
+    uberCard().getByRole("button", { name: /^(Details|Hide details)$/ });
+
+  // The Uber Eats pause on the card, the same row as on Store status
+  // (MarketplacePauseRow).
+  const uberPauseRow = (): Locator =>
+    uberCard().getByTestId("marketplace-pause-row-UBER_EATS");
 
   // Where Uber Eats cannot be connected here, the card asks the owner to ask
   // us, with a mailto "Email support" (AskUsNotice in MarketplacesTab.tsx).
@@ -119,22 +156,43 @@ export const createMarketplacesPage = (page: Page) => {
       .click({ timeout: 25_000 });
   };
 
-  // "Needs pairing" (locales/en/orders.json marketplace.needsMatching) sits
-  // beside the source badge in the same Source column (Orders.tsx), so it is
-  // as inside the rendered columns as the badge is.
-  const needsPairingChip = (): Locator =>
+  // "Dish not matched" (locales/en/orders.json marketplace.needsMatching; it
+  // was "Needs pairing") sits beside the source badge in the same Source
+  // column (Orders.tsx), so it is as inside the rendered columns as the badge
+  // is.
+  const dishNotMatchedChip = (): Locator =>
     uberEatsRow()
       .first()
-      .locator(".MuiChip-label", { hasText: /^Needs pairing$/ });
+      .locator(".MuiChip-label", { hasText: /^Dish not matched$/ });
 
   // In the sheet (OrderDetailsDialog.tsx): a warning Alert with the help text
-  // (marketplace.needsMatchingHelp) and a "Pair items" action button.
-  const pairingNotice = (): Locator =>
+  // (marketplace.needsMatchingHelp) and a "Match dishes" action button (it
+  // was "Pair items").
+  const matchingNotice = (): Locator =>
     page
       .getByRole("alert")
-      .filter({ hasText: "not paired with your menu yet" });
-  const pairItemsButton = (): Locator =>
-    pairingNotice().getByRole("button", { name: "Pair items", exact: true });
+      .filter({ hasText: "aren't matched to your menu yet" });
+  const matchDishesButton = (): Locator =>
+    matchingNotice().getByRole("button", { name: "Match dishes", exact: true });
+
+  // The sheet's header chip with the code the courier and the customer read
+  // out ("Uber Eats code E2E-1A2B3", marketplace.code), Uber Eats only.
+  const uberCodeChip = (): Locator =>
+    page
+      .getByRole("dialog")
+      .locator(".MuiChip-label", { hasText: /^Uber Eats code / });
+
+  // The question before an Uber Eats order is marked Ready (readyConfirm.*):
+  // a dialog of its own over the sheet. Asked unless Uber said cancelling is
+  // no longer possible anyway; the fake marketplace says nothing, so it asks.
+  const readyDialog = (): Locator =>
+    page
+      .getByRole("dialog")
+      .filter({ hasText: "Mark this Uber Eats order ready?" });
+  const readyYesButton = (): Locator =>
+    readyDialog().getByRole("button", { name: "Yes, it's ready", exact: true });
+  const readyNotYetButton = (): Locator =>
+    readyDialog().getByRole("button", { name: "Not yet", exact: true });
 
   // ── The decision bar (inside the order's detail sheet) ───────────────────
   const prepGroup = (): Locator =>
@@ -292,12 +350,22 @@ export const createMarketplacesPage = (page: Page) => {
     });
 
   return {
+    HEADING,
+    heading,
     gotoConnections,
     uberCard,
     uberCardChip,
     connectButton,
     reconnectButton,
     disconnectButton,
+    HAND_OVER,
+    TAKE_BACK,
+    handOverButton,
+    takeBackButton,
+    handOverHint,
+    handOverDialog,
+    detailsButton,
+    uberPauseRow,
     ASK_US,
     askUsNotice,
     emailSupportLink,
@@ -309,9 +377,13 @@ export const createMarketplacesPage = (page: Page) => {
     gotoOrders,
     uberEatsRow,
     openUberEatsOrder,
-    needsPairingChip,
-    pairingNotice,
-    pairItemsButton,
+    dishNotMatchedChip,
+    matchingNotice,
+    matchDishesButton,
+    uberCodeChip,
+    readyDialog,
+    readyYesButton,
+    readyNotYetButton,
     assertHasUberEatsRowBadge,
     prepGroup,
     prepChip,

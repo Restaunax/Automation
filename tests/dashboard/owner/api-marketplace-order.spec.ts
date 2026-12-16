@@ -33,11 +33,12 @@
  *         the server with one preselected; Refuse needs a reason as a second
  *         press and Back undoes it, sending nothing. Accept with 15 min →
  *         Confirmed, and the marketplace was told exactly that (prepMinutes
- *         15) and never told "deny". Preparing → Ready (the marketplace is
- *         told ready for pickup) → Picked Up, and no further step is offered.
- *         The injected items carry ids that match no menu item, so the
- *         order is "Needs pairing": the mark on its row, and in the sheet the
- *         explanation with a "Pair items" button.
+ *         15) and never told "deny". Preparing → Ready, after the Ready
+ *         question is answered (the marketplace is told ready for pickup) →
+ *         Picked Up, and no further step is offered. The injected items carry
+ *         ids that match no menu item, so a dish is "not matched": the "Dish
+ *         not matched" mark on its row, and in the sheet the explanation with
+ *         a "Match dishes" button.
  * TC-2370 Privacy: the eater's name and contact stay on the order and are
  *         never a customer. The owner's customer list (the route the
  *         dashboard's Customers tab calls) holds nothing for the order, by
@@ -47,7 +48,9 @@
  *
  * Deploy gates: `RELEASED_ON_QA.marketplaceOrders` (backend) and
  * `marketplaceOrdersDashboard` (Accept / Refuse bar), both off until RestauNax
- * feat/marketplace-stage-1 is merged and deployed to QA. `@marketplace-orders`.
+ * feat/marketplace-stage-1 is merged and deployed to QA; TC-2369 also needs
+ * `pauseAndUberEatsDashboard` (the words of the Uber Eats orders-only launch:
+ * "Dish not matched", "Match dishes", the Ready question). `@marketplace-orders`.
  */
 import type { Page } from "@playwright/test";
 import * as allure from "allure-js-commons";
@@ -75,6 +78,7 @@ import {
 import {
   probeMarketplaceOrders,
   probeMarketplaceOrdersDashboard,
+  probePauseAndUberEatsDashboard,
   requireRelease,
 } from "../../../utils/releaseGate";
 
@@ -132,6 +136,8 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
   let restaurantId = "";
   let backendPresent = false;
   let dashboardPresent = false;
+  /** The orders-only launch's words are on this dashboard. */
+  let launchWordsPresent = false;
   let injected: Injected;
   let control = { firstName: "", lastName: "", email: "", phone: "" };
   let session: UiLoginSession | undefined;
@@ -150,6 +156,7 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
     // Probe before minting anything: nothing is created on a stack without it.
     backendPresent = await probeMarketplaceOrders(adminToken);
     dashboardPresent = await probeMarketplaceOrdersDashboard();
+    launchWordsPresent = await probePauseAndUberEatsDashboard();
     if (!backendPresent || !dashboardPresent) return;
 
     const tenant = await createSecondOwner(adminToken, runId, {
@@ -243,13 +250,16 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
   });
 
   test("TC-2369: an Uber Eats order arrives with its badge, is accepted with 15 minutes (the marketplace is told), and goes Preparing → Ready → Picked Up", async () => {
+    requireRelease("pauseAndUberEatsDashboard", launchWordsPresent);
     await allure.description(
-      "The injected order is in the owner's Orders list with the Uber Eats source badge. Its sheet " +
-        "shows the accept clock, 'From E2E Test Store', and the 'Ready in' choices with one chosen; " +
-        "Refuse then needs a reason before 'Refuse order' is enabled, and Back sends nothing. " +
-        "Accept with 15 min → Confirmed; the fake marketplace got acceptOrder with prepMinutes 15 and " +
-        "no denyOrder. Mark Preparing, then Ready (pushOrderStatus READY_FOR_PICKUP reaches the " +
-        "marketplace), then Picked Up; nothing is offered after that."
+      "The injected order is in the owner's Orders list with the Uber Eats source badge and the " +
+        "'Dish not matched' mark. Its sheet shows the accept clock, 'From E2E Test Store', the " +
+        "'Match dishes' notice and the 'Ready in' choices with one chosen; Refuse then needs a " +
+        "reason before 'Refuse order' is enabled, and Back sends nothing. Accept with 15 min → " +
+        "Confirmed; the fake marketplace got acceptOrder with prepMinutes 15 and no denyOrder. " +
+        "Mark Preparing, then Ready: the Ready question is answered 'Yes, it's ready' " +
+        "(pushOrderStatus READY_FOR_PICKUP reaches the marketplace), then Picked Up; nothing is " +
+        "offered after that."
     );
     const market = createMarketplacesPage(page());
     const orders = createOwnerOrdersPage(page());
@@ -261,8 +271,8 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         await market.assertHasUberEatsRowBadge();
         await expect(market.uberEatsRow()).toHaveCount(1);
         // The e2e items' external ids match no menu item, so ingest sets
-        // hasUnmappedItems and the row carries the "Needs pairing" mark.
-        await expect(market.needsPairingChip()).toBeVisible();
+        // hasUnmappedItems and the row carries the "Dish not matched" mark.
+        await expect(market.dishNotMatchedChip()).toBeVisible();
       }
     );
 
@@ -275,8 +285,8 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         await expect(orders.statusChip()).toHaveText("Pending");
         await expect(sheet.getByText(/^Accept within /)).toBeVisible();
         await expect(sheet.getByText("From E2E Test Store")).toBeVisible();
-        await expect(market.pairingNotice()).toBeVisible();
-        await expect(market.pairItemsButton()).toBeVisible();
+        await expect(market.matchingNotice()).toBeVisible();
+        await expect(market.matchDishesButton()).toBeVisible();
         // Not clicked: it closes the sheet and leaves for Store Settings →
         // Connections, which would cut the decision flow below.
         await expect(market.prepGroup()).toBeVisible();
@@ -340,6 +350,12 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         });
         await expect(orders.markAsNextButton()).toHaveText("Mark as Ready");
         await orders.clickMarkAsNext();
+        // Uber said nothing about cancelling (the fake answers no
+        // eligibility), so the Ready question is asked (TC-2397 reads its
+        // words).
+        await expect(market.readyDialog()).toBeVisible();
+        await market.readyYesButton().click();
+        await expect(market.readyDialog()).toBeHidden();
         await expect(orders.statusChip()).toHaveText("Ready", {
           timeout: 30_000,
         });

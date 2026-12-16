@@ -28,20 +28,22 @@
  * used, as it has no marketplace connection; if it ever gets one the tests
  * skip with that reason rather than assert a state they did not set up.
  *
- * TC-2367 Connections card: heading, what a marketplace is and how it differs
- *         from Uber Direct, and the Uber Eats card in whichever state the
- *         server says.
+ * TC-2367 Connections card: the "Delivery apps" heading (it was
+ *         "Marketplaces"), what a delivery app is and how it differs from
+ *         Uber Direct, and the Uber Eats card in whichever state the server
+ *         says.
  * TC-2368 Publish checklist (company staff see this page): the optional row
  *         is there exactly when the server says Uber Eats is open, optional
- *         and not red, and Set up opens the Connections card.
+ *         and not red, and Set up opens the Delivery apps card.
  *
  * Deploy gates: `RELEASED_ON_QA.marketplaceOrders` (backend) and
  * `marketplaceOrdersDashboard` (the checklist row), both off until RestauNax
  * feat/marketplace-stage-1 is merged and deployed to QA. `@marketplace-orders`.
- * TC-2367's "Not connected" / ask-us / owner-level / no-rollout-words checks
- * ship with feat/marketplace-menu-stage, not stage 1: they run only where the
- * dashboard has that copy (`probeMarketplaceAskUsDashboard`), so stage 1
- * reaching QA on its own (still "Coming soon") can't turn TC-2367 red.
+ * The card's words ("Delivery apps", "Not connected", ask-us, owner-level,
+ * no rollout words) ship with feat/marketplace-menu-stage (the Uber Eats
+ * orders-only launch), not stage 1, so both tests also need
+ * `pauseAndUberEatsDashboard`: stage 1 reaching QA on its own can't turn them
+ * red.
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
@@ -49,9 +51,9 @@ import { createMarketplacesPage } from "../../../pages/dashboard/owner/Marketpla
 import { apiLogin, apiRequestRaw } from "../../../utils/apiHelper";
 import { readSharedState } from "../../../utils/testData";
 import {
-  probeMarketplaceAskUsDashboard,
   probeMarketplaceOrders,
   probeMarketplaceOrdersDashboard,
+  probePauseAndUberEatsDashboard,
   requireRelease,
 } from "../../../utils/releaseGate";
 
@@ -76,8 +78,8 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
 
   let backendPresent = false;
   let dashboardPresent = false;
-  /** The ask-us card copy (menu-stage follow-up) is on this dashboard. */
-  let askUsCopyPresent = false;
+  /** The card's words of the Uber Eats orders-only launch are on this dashboard. */
+  let launchWordsPresent = false;
   let restaurantId = "";
   /** What the server told the screen for the seed restaurant. */
   let answer: ConnectionsAnswer;
@@ -87,7 +89,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     const admin = await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD);
     backendPresent = await probeMarketplaceOrders(admin.accessToken);
     dashboardPresent = await probeMarketplaceOrdersDashboard();
-    askUsCopyPresent = await probeMarketplaceAskUsDashboard();
+    launchWordsPresent = await probePauseAndUberEatsDashboard();
     if (!backendPresent || !dashboardPresent) return;
     restaurantId = readSharedState().restaurantId;
     const owner = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
@@ -104,6 +106,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
   test.beforeEach(async () => {
     requireRelease("marketplaceOrders", backendPresent);
     requireRelease("marketplaceOrdersDashboard", dashboardPresent);
+    requireRelease("pauseAndUberEatsDashboard", launchWordsPresent);
     await allure.label("feature", "Marketplace orders — Connections");
     await allure.label("severity", "normal");
     test.skip(
@@ -112,11 +115,11 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     );
   });
 
-  test("TC-2367: the Connections card explains marketplaces and shows Uber Eats with Connect, or asks the owner to ask us, as the server says", async ({
+  test("TC-2367: the Connections card explains delivery apps and shows Uber Eats with Connect, or asks the owner to ask us, as the server says", async ({
     ownerPage,
   }) => {
     await allure.description(
-      "Store Settings → Connections opens on 'Marketplaces' with its plain explanation and the note " +
+      "Store Settings → Connections opens on 'Delivery apps' with its plain explanation and the note " +
         "that this is not Uber Direct. The Uber Eats card reads 'Not connected' and follows " +
         "`uberEats.available` from the server: false → 'Want Uber Eats orders on your POS? Ask us to " +
         "set it up.' with an 'Email support' mailto link and no Connect button; true → the product " +
@@ -125,9 +128,10 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     const market = createMarketplacesPage(ownerPage);
 
     await market.gotoConnections(restaurantId);
+    await expect(market.heading()).toBeVisible();
     await expect(
       ownerPage.getByText(
-        "Connect Uber Eats or DoorDash so their orders — delivery and pickup alike — arrive on this restaurant's POS instead of a separate tablet.",
+        "Connect Uber Eats or DoorDash so their orders, delivery and pickup alike, arrive on this restaurant's POS instead of a separate tablet.",
         { exact: false }
       )
     ).toBeVisible();
@@ -137,16 +141,6 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
 
     const card = market.uberCard();
     await expect(card).toHaveCount(1);
-    if (!askUsCopyPresent) {
-      // Stage 1 without the menu-stage follow-up: the card's words are not
-      // the ones below yet. What stage 1 itself owns was checked above.
-      test.info().annotations.push({
-        type: "note",
-        description:
-          "The Uber Eats card's ask-us copy (RestauNax feat/marketplace-menu-stage) is not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.uberAskUs",
-      });
-      return;
-    }
     // No connection at all: "Not connected", never "Disconnected" (which
     // would say the owner once connected) and never "Coming soon".
     await expect(market.uberCardChip("Not connected")).toBeVisible();
@@ -154,7 +148,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     if (answer.uberEats?.available === true) {
       await expect(
         card.getByText(
-          "Receive Uber Eats orders — delivery and pickup — directly on your POS. No extra tablet needed."
+          "Receive Uber Eats orders, delivery and pickup, directly on your POS. No extra tablet needed."
         )
       ).toBeVisible();
       await expect(market.connectButton()).toBeVisible();
@@ -187,7 +181,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     await allure.description(
       "The publish page lists 'Receive marketplace orders' only for a restaurant where the server says " +
         "Uber Eats is open. It is optional: described as such, never marked red, and its Set up button " +
-        "opens Store Settings → Connections on the Marketplaces card."
+        "opens Store Settings → Connections on the Delivery apps card."
     );
     const market = createMarketplacesPage(employeePage);
 
@@ -212,12 +206,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
       await expect(row.locator(".MuiSvgIcon-colorDisabled")).toBeVisible();
       await row.getByRole("button", { name: "Set up", exact: true }).click();
       await expect(employeePage).toHaveURL(/settingsTab=connections/);
-      await expect(
-        employeePage.getByRole("heading", {
-          name: "Marketplaces",
-          exact: true,
-        })
-      ).toBeVisible({ timeout: 20_000 });
+      await expect(market.heading()).toBeVisible({ timeout: 20_000 });
       await expect(market.uberCard()).toHaveCount(1);
     } else {
       await expect(

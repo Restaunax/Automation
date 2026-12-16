@@ -51,8 +51,16 @@ export interface MatchEntry {
 }
 
 export interface MenuView {
+  /** The matching tools are offered here. */
   offered: boolean;
+  /** "Manage my Uber Eats menu from RestauNax" is offered here: on locally
+   *  and on QA, off in production until menu management is released. Gate a
+   *  takeover on this, not on `offered`. */
+  takeoverOffered?: boolean;
   managed: boolean;
+  /** Server text: where a sold-out mark made in RestauNax reaches this store
+   *  (the matching panel's line), or null where saying nothing is true. */
+  matchingSoldOutNote?: string | null;
   counts: MenuCounts | null;
   sync: {
     state: string;

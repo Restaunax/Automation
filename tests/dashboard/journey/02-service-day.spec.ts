@@ -72,6 +72,10 @@ import {
 import { tabletPricePreview } from "../../../utils/promotionsApi";
 import { placePaidOnlineOrder } from "../../../utils/comboFoodSurfaces";
 import {
+  probePauseAndUberEats,
+  releasePresent,
+} from "../../../utils/releaseGate";
+import {
   activeDialog,
   DESKTOP,
   expectHumanText,
@@ -644,11 +648,21 @@ test.describe("Journey 2 — a service day, closed by the owner", () => {
         name: /^Closed for the night · reopens [A-Z][a-z]{2} 10:00 AM$/,
       })
     ).toBeVisible({ timeout: 25_000 });
-    await expect(
-      page().getByText(
-        "You closed the day. Online ordering reopens by itself at your next opening time."
+    // The line names everything the close stopped (it said "Online ordering
+    // reopens by itself…" before the Uber Eats orders-only launch). Checked
+    // where the server has the new words; the flag makes it a must.
+    if (
+      releasePresent(
+        "pauseAndUberEats",
+        await probePauseAndUberEats(adminToken, restaurantId)
       )
-    ).toBeVisible();
+    )
+      await expect(
+        page().getByText(
+          "You closed the day. New orders are stopped on your website, app, kiosk, POS and phone, and come back by themselves at your next opening time.",
+          { exact: true }
+        )
+      ).toBeVisible();
 
     const late = await apiRequestRaw<Rec>(
       "POST",

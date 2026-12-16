@@ -66,7 +66,10 @@
  * `marketplaceMenuDashboard` (the screens), both off until RestauNax
  * feat/marketplace-menu-stage is on QA. Where the server does not offer the
  * menu tools to the tenant (`menu.offered` false) the tests skip and say so
- * until `marketplaceMenu` is flipped; then they fail with that reason.
+ * until `marketplaceMenu` is flipped; then they fail with that reason. The
+ * tests that hand the menu over (TC-2377..2379, TC-2385..2387, TC-2389) also
+ * need the takeover offered (`menu.takeoverOffered`: on locally and on QA,
+ * off in production until menu management is released).
  * `@marketplace-menu`.
  */
 import type { Page } from "@playwright/test";
@@ -127,6 +130,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   let backendPresent = false;
   let dashboardPresent = false;
   let offered = false;
+  let takeoverOffered = false;
   let mainsId = "";
   let burgerId = "";
   let session: UiLoginSession | undefined;
@@ -216,8 +220,9 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     await createMenuItemFull(token, mainsId, "Fries", 3.9);
 
     connectionId = await freshMarketplaceMenu(token, restaurantId);
-    offered =
-      (await uberConnectionOf(token, restaurantId))?.menu?.offered === true;
+    const menuView = (await uberConnectionOf(token, restaurantId))?.menu;
+    offered = menuView?.offered === true;
+    takeoverOffered = menuView?.takeoverOffered === true;
     session = await loginViaUi(browser, tenant.email, tenant.password);
   });
 
@@ -232,6 +237,20 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
       );
     if (session) await session.context.close().catch(() => {});
   });
+
+  /**
+   * The steps after matching hand the menu over to RestauNax, so they need
+   * "Manage my Uber Eats menu from RestauNax" offered here
+   * (`menu.takeoverOffered`: on locally and on QA, off in production until
+   * menu management is released), not only the matching tools
+   * (`menu.offered`).
+   */
+  const requireTakeover = () =>
+    requireOffered(
+      "marketplaceMenu",
+      takeoverOffered,
+      'This environment does not offer "Manage my Uber Eats menu from RestauNax" to the tenant (`menu.takeoverOffered` false: a production backend, where menu management is not released yet)'
+    );
 
   test.beforeEach(async () => {
     requireRelease("marketplaceMenu", backendPresent);
@@ -311,6 +330,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   });
 
   test("TC-2377: their menu changes between the review and the send: the server's words and the review again", async () => {
+    requireTakeover();
     await allure.description(
       "Manage my Uber Eats menu → Next, Next → the review. The store's menu then changes (the fixture's " +
         "empty variant) and 'Replace my Uber Eats menu with this one' is pressed: the server's 409 words " +
@@ -357,6 +377,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   });
 
   test("TC-2378: the takeover: the review lists what comes in, a refusal offers Try again, and the card then says the menu is up to date", async () => {
+    requireTakeover();
     await allure.description(
       "Manage my Uber Eats menu → the review says '3 items will be added to your RestauNax menu, sold on " +
         "Uber Eats only', with Beer, Water and Tostada behind See. The first press of 'Replace my Uber Eats " +
@@ -472,6 +493,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   });
 
   test("TC-2379: the item editor's 'Where it's sold' saves an own Uber Eats price at once, it is there after a reload, and Send now puts it on Uber Eats", async () => {
+    requireTakeover();
     await allure.description(
       "The Burger's editor (step 1) has 'Where it's sold' with an Uber Eats row: Sold, at the rule's " +
         "price. 'Set a different price' → $15.50 → Save price saves at once (PUT /api/marketplace/" +
@@ -549,6 +571,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   });
 
   test("TC-2385: one shared menu: the editor says changes also go to Uber Eats, and Delete asks with that line", async () => {
+    requireTakeover();
     await allure.description(
       "Once RestauNax manages the Uber Eats menu, the Burger's editor says 'Changes here also go to " +
         "your Uber Eats menu.' (and no longer the two-menus line). Deleting it (the item page's " +
@@ -585,6 +608,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   test("TC-2386: RestauNax staff see the owner-level buttons greyed out with the reason, and keep Send now", async ({
     adminPage,
   }) => {
+    requireTakeover();
     await allure.description(
       "RestauNax staff (ADMIN) open the tenant's Connections. The server says canConnect false, so on " +
         "the managed Uber Eats card 'Stop managing from RestauNax' and 'Disconnect' (and 'Reconnect' " +
@@ -606,6 +630,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   });
 
   test("TC-2387: one shared menu: taking out an option group sold on Uber Eats asks first; Cancel saves nothing, Save takes it off here and there", async () => {
+    requireTakeover();
     await allure.description(
       "The takeover matched the Burger to their Burger, whose 'Sauce' group came in with it, so Sauce is " +
         "sold on Uber Eats (unlike our own 'Extras', which their dish does not have: a takeover switches " +
@@ -731,6 +756,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
   });
 
   test("TC-2389: one shared menu: renaming an option inside a sub-group keeps the sub-group and its options, their Uber Eats price and on/off, and their matches", async () => {
+    requireTakeover();
     await allure.description(
       "The takeover brought their Burger's Size group in, and under its Large option the sub-group " +
         "'Extras' with 'Cheese' at Uber's $1.00 (a sub-group is free on our menu, so that is Cheese's own " +
