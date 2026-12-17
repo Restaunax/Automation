@@ -238,17 +238,17 @@ test.describe(
 
     test("TC-2395: Store status offers the four choices, only 'Until I turn it back on' asks, Resume now doesn't; the Uber Eats row pauses and resumes", async () => {
       await allure.description(
-        "Store status → Pause orders lists '30 minutes', '1 hour', 'Rest of today (until …)' and 'Until I " +
+        "Store status → Pause online orders lists '30 minutes', '1 hour', 'Rest of today (until …)' and 'Until I " +
           "turn it back on', with the server's line that this also closes the Uber Eats store. 'Until I " +
-          "turn it back on' asks first, naming every channel the pause stops (website, app, kiosk, POS, " +
-          "phone and Uber Eats); Cancel pauses nothing. '30 minutes' pauses at once (no question), and " +
+          "turn it back on' asks first, naming every channel the pause stops (website, app, phone " +
+          "and Uber Eats; the registers and kiosks keep taking orders); Cancel pauses nothing. '30 minutes' pauses at once (no question), and " +
           "Resume now resumes at once. The Uber Eats row: Pause Uber Eats orders offers the same four, its " +
           "untimed choice asks too (Cancel changes nothing); '1 hour' pauses Uber Eats only (the store is " +
           "told OFFLINE until that end), the row then offers Resume only, and Resume brings Uber Eats back " +
           "(told ONLINE)."
       );
       const ordering = createOrderingPausePage(page());
-      const open = /^Open · taking orders$/;
+      const open = /^Open · taking online orders$/;
 
       await allure.step("The four choices, from the server", async () => {
         await ordering.gotoStoreStatus(restaurantId);
@@ -274,13 +274,13 @@ test.describe(
           await expect(dialog).toBeVisible();
           await expect(
             dialog.getByText(
-              "New orders stop on your website, app, kiosk, POS, phone and Uber Eats.",
+              "New orders stop on your website, app, phone and Uber Eats. Your registers and kiosks keep taking orders.",
               { exact: true }
             )
           ).toBeVisible();
           await expect(
             dialog.getByRole("button", {
-              name: "Stop taking orders",
+              name: "Stop taking online orders",
               exact: true,
             })
           ).toBeVisible();

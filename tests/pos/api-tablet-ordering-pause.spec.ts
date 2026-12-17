@@ -208,7 +208,7 @@ test.describe(
     test("TC-2393: any staff member pauses and resumes orders and Uber Eats orders from the POS; the plain switch with false keeps a live timer", async () => {
       await allure.description(
         "A plain STAFF member signed in on the POS reads the status view with canChange true and the " +
-          "four choices. They pause orders for 30 minutes (PAUSED, the POS banner 'Not taking orders " +
+          "four choices. They pause online orders for 30 minutes (PAUSED, the POS banner 'Not taking online orders " +
           "until …'); an older POS then sending the plain switch with false keeps that timer (same end, " +
           "still timed); they resume. They pause Uber Eats orders until turned back on (the row reads " +
           "'Uber Eats orders paused until you turn it back on', the store is told OFFLINE with no end) " +
@@ -253,7 +253,7 @@ test.describe(
             Date.now() + 25 * 60_000
           );
           expect(normalizeSpaces(view.bannerLine ?? "")).toMatch(
-            /^Not taking orders until (?:[A-Z][a-z]{2} )?\d{1,2}:\d{2} [AP]M$/
+            /^Not taking online orders until (?:[A-Z][a-z]{2} )?\d{1,2}:\d{2} [AP]M$/
           );
         }
       );

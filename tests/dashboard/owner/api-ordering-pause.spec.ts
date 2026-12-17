@@ -5,8 +5,8 @@
  * docs/superpowers/specs/2026-12-15-pause-orders-and-uber-eats-design.md).
  *
  * Two pauses, each with the same four choices from the server: the main one
- * stops every channel (website, app, kiosk, POS, phone, and Uber Eats while
- * its orders come here) and closes the Uber Eats store; the Uber Eats one
+ * stops the ONLINE channels (website, app, phone, and Uber Eats while
+ * its orders come here; the register and kiosk keep selling) and closes the Uber Eats store; the Uber Eats one
  * stops only that store. Each store is told what it should be
  * (pushStoreStatus: OFFLINE with the later of the two ends, or ONLINE); the
  * fake marketplace records it, read back through the e2e action
@@ -304,10 +304,10 @@ test.describe(
             // its orders come here.
             const end = when(tomorrowSix.toISOString());
             expect(normalizeSpaces(view.detail)).toBe(
-              `New orders are stopped on your website, app, kiosk, POS, phone and Uber Eats. They come back by themselves at ${end}.`
+              `New orders are stopped on your website, app, phone and Uber Eats. They come back by themselves at ${end}. Your registers and kiosks keep taking orders.`
             );
             expect(normalizeSpaces(view.bannerLine ?? "")).toBe(
-              `Not taking orders until ${end}`
+              `Not taking online orders until ${end}`
             );
             viewOf(await resumeOrderingRaw(ownerToken, restaurantId));
             expect((await status()).acceptingOrders).toBe(true);
@@ -341,7 +341,7 @@ test.describe(
             expect(view.state).toBe("PAUSED");
             expect(view.pausedUntil).toBeNull();
             expect(view.bannerLine).toBe(
-              "Not taking orders until you turn it back on"
+              "Not taking online orders until you turn them back on"
             );
             viewOf(await resumeOrderingRaw(ownerToken, restaurantId));
           }

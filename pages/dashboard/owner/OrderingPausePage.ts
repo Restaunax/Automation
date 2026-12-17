@@ -25,7 +25,7 @@ export const createOrderingPausePage = (page: Page) => {
   // ── The main pause ───────────────────────────────────────────────────────
   const card = (): Locator => page.getByTestId("ordering-status-card");
   const pauseButton = (): Locator =>
-    card().getByRole("button", { name: "Pause orders", exact: true });
+    card().getByRole("button", { name: "Pause online orders", exact: true });
   /** "Resume now" (or "Open now" after a day close). Never asks. */
   const resumeButton = (): Locator => card().getByTestId("ordering-resume");
 
@@ -52,7 +52,7 @@ export const createOrderingPausePage = (page: Page) => {
 
   // ── The confirm dialogs (the app's ConfirmProvider, named by title) ──────
   const MAIN_CONFIRM_TITLE =
-    "Stop taking new orders until you turn them back on?" as const;
+    "Stop taking new online orders until you turn them back on?" as const;
   const UBER_CONFIRM_TITLE =
     "Pause Uber Eats orders until you turn them back on?" as const;
   const confirmDialog = (title: string): Locator =>
