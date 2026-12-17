@@ -1,6 +1,6 @@
 /**
  * api-tablet-ordering-pause.spec.ts — the POS pauses orders and Uber Eats
- * orders through the same server steps as the dashboard (TC-2393; RestauNax
+ * orders through the same server steps as the dashboard (TC-2404; RestauNax
  * feat/marketplace-menu-stage, the Uber Eats orders-only launch, Task 8;
  * restaunax docs/features/HOLIDAY_HOURS.md "Endpoints (POS)").
  *
@@ -205,7 +205,7 @@ test.describe(
       await allure.label("severity", "critical");
     });
 
-    test("TC-2393: any staff member pauses and resumes orders and Uber Eats orders from the POS; the plain switch with false keeps a live timer", async () => {
+    test("TC-2404: any staff member pauses and resumes orders and Uber Eats orders from the POS; the plain switch with false keeps a live timer", async () => {
       await allure.description(
         "A plain STAFF member signed in on the POS reads the status view with canChange true and the " +
           "four choices. They pause online orders for 30 minutes (PAUSED, the POS banner 'Not taking online orders " +

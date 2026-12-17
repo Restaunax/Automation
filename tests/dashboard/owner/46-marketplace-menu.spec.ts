@@ -1,6 +1,6 @@
 /**
  * 46-marketplace-menu.spec.ts — RestauNax runs a restaurant's Uber Eats menu,
- * in the dashboard (TC-2376 → TC-2379, TC-2384 → TC-2387, TC-2389; RestauNax
+ * in the dashboard (TC-2387 → TC-2390, TC-2395 → TC-2398, TC-2400; RestauNax
  * feat/marketplace-menu-stage and its follow-up of 2026-12-15).
  *
  * Store Settings → Connections → the Uber Eats card: its settings hold
@@ -20,15 +20,15 @@
  * state (freshMarketplaceMenu: a managed menu is let go and an open review
  * cancelled before the fixture is loaded).
  *
- * TC-2376 Matching: the panel reads their menu on request, shows the headline
+ * TC-2387 Matching: the panel reads their menu on request, shows the headline
  *         ("We found 6 items on your Uber Eats menu. …") and "Nothing here is
  *         sent to Uber Eats."; confirming the suggested Salad lowers the "To
  *         check" count by one, and the store was sent nothing.
- * TC-2377 Their menu changes between the review and the send: the server's
+ * TC-2388 Their menu changes between the review and the send: the server's
  *         words ("…changed after this review was made…") and the review again,
  *         now saying their menu can't be read, with the send off until the box
  *         is ticked. Cancel closes it; nothing was sent.
- * TC-2378 The takeover: the review lists the dishes coming in as "sold on Uber
+ * TC-2389 The takeover: the review lists the dishes coming in as "sold on Uber
  *         Eats only". A send that Uber refuses shows its words with Try again
  *         (the fake store takes every menu, so that one answer is made in the
  *         browser: the real review with status REFUSED); Try again sends for
@@ -37,26 +37,26 @@
  *         takeover asks for afterwards waits out MARKETPLACE_MENU_SEND_DELAY_MS
  *         (two minutes by default); the store got the six dishes, and the Menu page
  *         marks the categories brought in "Only on Uber Eats".
- * TC-2379 The item editor's "Where it's sold": the Burger is sold on Uber
+ * TC-2390 The item editor's "Where it's sold": the Burger is sold on Uber
  *         Eats at the rule's price; an own price of $15.50 saves at once
  *         (without Save Item) and is still there after a reload; Send now on
  *         the card puts $15.50 on Uber Eats.
- * TC-2384 Two menus (before the hand-over): the matched Burger's editor says
+ * TC-2395 Two menus (before the hand-over): the matched Burger's editor says
  *         "Changes here don't reach Uber Eats. Change it there too."
- * TC-2385 One shared menu: the Burger's editor says "Changes here also go to
+ * TC-2396 One shared menu: the Burger's editor says "Changes here also go to
  *         your Uber Eats menu.", and Delete asks with "It is also deleted
  *         from your Uber Eats menu." (Cancel deletes nothing).
- * TC-2386 RestauNax staff: Stop managing, Disconnect (and Reconnect) are
+ * TC-2397 RestauNax staff: Stop managing, Disconnect (and Reconnect) are
  *         greyed out with "Only the owner or a co-owner can do this.";
  *         Send now stays enabled.
- * TC-2387 One shared menu: taking out the Burger's "Sauce" group (theirs,
+ * TC-2398 One shared menu: taking out the Burger's "Sauce" group (theirs,
  *         brought in with the matched dish, so sold on Uber Eats; our own
  *         "Extras" is switched off there by the takeover, so taking it out
  *         asks nothing) and pressing Save Item asks "This also changes your
  *         Uber Eats menu" first; Cancel saves nothing (the group is still on
  *         the item and sold there, nothing sent), Save saves, and the group
  *         is gone from the item and from the next menu sent.
- * TC-2389 One shared menu: renaming an option inside a sub-group (their
+ * TC-2400 One shared menu: renaming an option inside a sub-group (their
  *         Large's "Extras" sub-group, "Cheese" at Uber's $1.00) keeps the
  *         sub-group and its options under their ids, with their Uber Eats
  *         price, on/off and match rows, and the next menu sent has the new
@@ -67,7 +67,7 @@
  * feat/marketplace-menu-stage is on QA. Where the server does not offer the
  * menu tools to the tenant (`menu.offered` false) the tests skip and say so
  * until `marketplaceMenu` is flipped; then they fail with that reason. The
- * tests that hand the menu over (TC-2377..2379, TC-2385..2387, TC-2389) also
+ * tests that hand the menu over (TC-2388..2390, TC-2396..2398, TC-2400) also
  * need the takeover offered (`menu.takeoverOffered`: on locally and on QA,
  * off in production until menu management is released).
  * `@marketplace-menu`.
@@ -199,7 +199,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     });
     mainsId = mains.id;
     // An option group of our own. Their Burger has none like it, so the
-    // takeover switches it off on Uber Eats (TC-2387 checks that).
+    // takeover switches it off on Uber Eats (TC-2398 checks that).
     burgerId = (
       await createMenuItemFull(token, mainsId, "Burger", 11.29, {
         modifierGroups: [
@@ -265,7 +265,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     await page().setViewportSize(DESKTOP);
   });
 
-  test("TC-2376: the matching panel reads their menu, says nothing is sent, and confirming a suggestion lowers the count", async () => {
+  test("TC-2387: the matching panel reads their menu, says nothing is sent, and confirming a suggestion lowers the count", async () => {
     await allure.description(
       "Uber Eats settings → 'Match your Uber Eats menu': not read yet, so 'Check my Uber Eats menu' " +
         "reads it; the headline then says 6 items, 2 matching, and 'Nothing here is sent to Uber Eats.' " +
@@ -314,7 +314,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     expect(await sentCount(), "nothing is sent while matching").toBe(before);
   });
 
-  test("TC-2384: two menus: a matched item's editor says changes don't reach Uber Eats", async () => {
+  test("TC-2395: two menus: a matched item's editor says changes don't reach Uber Eats", async () => {
     await allure.description(
       "Before the menu is handed over, Uber Eats keeps its own menu. The Burger, matched to their " +
         "Burger, opens in the item editor with one line above the form: 'Changes here don't reach Uber " +
@@ -329,7 +329,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     );
   });
 
-  test("TC-2377: their menu changes between the review and the send: the server's words and the review again", async () => {
+  test("TC-2388: their menu changes between the review and the send: the server's words and the review again", async () => {
     requireTakeover();
     await allure.description(
       "Manage my Uber Eats menu → Next, Next → the review. The store's menu then changes (the fixture's " +
@@ -376,7 +376,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     expect(await sentCount(), "nothing was sent").toBe(before);
   });
 
-  test("TC-2378: the takeover: the review lists what comes in, a refusal offers Try again, and the card then says the menu is up to date", async () => {
+  test("TC-2389: the takeover: the review lists what comes in, a refusal offers Try again, and the card then says the menu is up to date", async () => {
     requireTakeover();
     await allure.description(
       "Manage my Uber Eats menu → the review says '3 items will be added to your RestauNax menu, sold on " +
@@ -492,7 +492,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     );
   });
 
-  test("TC-2379: the item editor's 'Where it's sold' saves an own Uber Eats price at once, it is there after a reload, and Send now puts it on Uber Eats", async () => {
+  test("TC-2390: the item editor's 'Where it's sold' saves an own Uber Eats price at once, it is there after a reload, and Send now puts it on Uber Eats", async () => {
     requireTakeover();
     await allure.description(
       "The Burger's editor (step 1) has 'Where it's sold' with an Uber Eats row: Sold, at the rule's " +
@@ -570,7 +570,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     });
   });
 
-  test("TC-2385: one shared menu: the editor says changes also go to Uber Eats, and Delete asks with that line", async () => {
+  test("TC-2396: one shared menu: the editor says changes also go to Uber Eats, and Delete asks with that line", async () => {
     requireTakeover();
     await allure.description(
       "Once RestauNax manages the Uber Eats menu, the Burger's editor says 'Changes here also go to " +
@@ -605,7 +605,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     expect(still.status, "the Burger was not deleted").toBe(200);
   });
 
-  test("TC-2386: RestauNax staff see the owner-level buttons greyed out with the reason, and keep Send now", async ({
+  test("TC-2397: RestauNax staff see the owner-level buttons greyed out with the reason, and keep Send now", async ({
     adminPage,
   }) => {
     requireTakeover();
@@ -629,7 +629,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     await expect(market.sendNowButton()).toBeEnabled();
   });
 
-  test("TC-2387: one shared menu: taking out an option group sold on Uber Eats asks first; Cancel saves nothing, Save takes it off here and there", async () => {
+  test("TC-2398: one shared menu: taking out an option group sold on Uber Eats asks first; Cancel saves nothing, Save takes it off here and there", async () => {
     requireTakeover();
     await allure.description(
       "The takeover matched the Burger to their Burger, whose 'Sauce' group came in with it, so Sauce is " +
@@ -755,7 +755,7 @@ test.describe("Owner — the Uber Eats menu run from RestauNax: matching, takeov
     );
   });
 
-  test("TC-2389: one shared menu: renaming an option inside a sub-group keeps the sub-group and its options, their Uber Eats price and on/off, and their matches", async () => {
+  test("TC-2400: one shared menu: renaming an option inside a sub-group keeps the sub-group and its options, their Uber Eats price and on/off, and their matches", async () => {
     requireTakeover();
     await allure.description(
       "The takeover brought their Burger's Size group in, and under its Large option the sub-group " +

@@ -189,7 +189,7 @@ test.describe("POS — Who cancels, close a day, online pause", () => {
     requireRelease("e2eSupport", support);
   });
 
-  test("TC-2399: the restaurant cancels late — always a full refund, even asked to keep it, and the text says so", async () => {
+  test("TC-2367: the restaurant cancels late — always a full refund, even asked to keep it, and the text says so", async () => {
     const since = Date.now();
     const b = await bookLate();
     const res = await cancelOwner(b.id, {
@@ -204,7 +204,7 @@ test.describe("POS — Who cancels, close a day, online pause", () => {
     expect(text).toContain("Your $40.00 deposit is going back to your card");
   });
 
-  test("TC-2400: a guest asks in time — refunded, whatever the old keep flag says; the text says they asked", async () => {
+  test("TC-2368: a guest asks in time — refunded, whatever the old keep flag says; the text says they asked", async () => {
     const since = Date.now();
     const b = await book(4);
     const res = await cancelOwner(b.id, {
@@ -219,7 +219,7 @@ test.describe("POS — Who cancels, close a day, online pause", () => {
     expect(text).toContain("going back to your card");
   });
 
-  test("TC-2401: on the POS, a guest asks late — kept; asked late with Refund anyway — refunded", async () => {
+  test("TC-2369: on the POS, a guest asks late — kept; asked late with Refund anyway — refunded", async () => {
     const since = Date.now();
     const keep = await bookLate();
     const kept = await cancelPos(keep.id, { cancelledBy: "GUEST" });
@@ -240,7 +240,7 @@ test.describe("POS — Who cancels, close a day, online pause", () => {
     expect(await refunded(give.intentId)).toBe(DEPOSIT);
   });
 
-  test("TC-2402: an unknown canceller is refused and the booking stays", async () => {
+  test("TC-2370: an unknown canceller is refused and the booking stays", async () => {
     const b = await book(4);
     for (const res of [
       await cancelOwner(b.id, { cancelledBy: "NOBODY" }),
@@ -252,7 +252,7 @@ test.describe("POS — Who cancels, close a day, online pause", () => {
     expect(await refunded(b.intentId)).toBe(0);
   });
 
-  test("TC-2403: close a day — the preview counts it, closing cancels every booking and refunds every deposit; other days stay", async () => {
+  test("TC-2371: close a day — the preview counts it, closing cancels every booking and refunds every deposit; other days stay", async () => {
     const since = Date.now();
     const date = localDateKey(t.timeZone, 10);
     const a = await book(10);
@@ -307,7 +307,7 @@ test.describe("POS — Who cancels, close a day, online pause", () => {
     expect(past.status).toBe(400);
   });
 
-  test("TC-2404: online ordering paused — the website is refused, the register keeps selling; a closed day stops both", async () => {
+  test("TC-2372: online ordering paused — the website is refused, the register keeps selling; a closed day stops both", async () => {
     const online = () =>
       apiRequestRaw<any>(
         "POST",
@@ -360,7 +360,7 @@ test.describe("POS — Who cancels, close a day, online pause", () => {
     expect((await ordering("resume")).status).toBe(200);
   });
 
-  test("TC-2405: the Reservations add-on can't be removed while a later booking holds a deposit; settled, it can", async () => {
+  test("TC-2373: the Reservations add-on can't be removed while a later booking holds a deposit; settled, it can", async () => {
     test.setTimeout(6 * 60_000);
     live = await liveSubscriptionTenant(adminToken, `${runId}live`);
     const { ownerToken, restaurantId } = live;

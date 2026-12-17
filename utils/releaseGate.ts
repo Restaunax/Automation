@@ -386,7 +386,7 @@ export const RELEASED_ON_QA = {
    *  `uberEats.available`, the publish checklist's `marketplaceOrders` step,
    *  `POST /api/marketplace/orders/:id/accept|deny`, and the e2e actions
    *  `marketplace-order` / `marketplace-calls` that make an order without
-   *  Uber. Flip once it is merged and deployed to QA and TC-2367..2370 are
+   *  Uber. Flip once it is merged and deployed to QA and TC-2378..2381 are
    *  green there. */
   marketplaceOrders: false,
   /** The dashboard half of feat/marketplace-stage-1: the "Receive
@@ -401,7 +401,7 @@ export const RELEASED_ON_QA = {
    *  e2e actions `marketplace-menu-fixture` / `marketplace-menu-sent`; and
    *  the follow-up of 2026-12-15 (owner-level `canConnect`, no Change store,
    *  the editor's `matched`). Flip once it is merged and deployed to QA and
-   *  TC-2371..2375 and TC-2380..2383 are green there. QA offers the menu tools
+   *  TC-2382..2386 and TC-2391..2394 are green there. QA offers the menu tools
    *  by itself (one release check, live everywhere but production; no env
    *  switch); where a server does not, the specs skip on its own
    *  `menu.offered`. */
@@ -410,7 +410,7 @@ export const RELEASED_ON_QA = {
    *  "Manage my Uber Eats menu from RestauNax", the managed card and the item
    *  editor's "Where it's sold", its line about where an edit goes, and the
    *  greyed owner-level buttons. Deployed separately from the backend. Flip
-   *  with `marketplaceMenu`, once TC-2376..2379 and TC-2384..2386 are green on
+   *  with `marketplaceMenu`, once TC-2387..2390 and TC-2395..2397 are green on
    *  QA. */
   marketplaceMenuDashboard: false,
   /** RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch
@@ -421,14 +421,14 @@ export const RELEASED_ON_QA = {
    *  (`/api/tablet/ordering-status`, `/api/tablet/ordering/*`,
    *  `/api/tablet/marketplace-orders/*`), the owner-level hand-over to the
    *  Uber tablet, and the status lines that name everything a pause stops.
-   *  Flip once it is on QA and TC-2390..2394 are green there. */
+   *  Flip once it is on QA and TC-2401..2405 are green there. */
   pauseAndUberEats: false,
   /** The dashboard half: Store status's four choices and the Uber Eats row,
    *  the renamed Uber Eats card ("Delivery apps", "Take Uber Eats orders on
    *  the Uber tablet instead", Details), the order sheet's Uber Eats code
    *  and Ready question, and the sold-out dialog's Uber Eats line. Deployed
    *  separately from the backend. Flip with `pauseAndUberEats`, once
-   *  TC-2395..2398 and the reworded TC-2367..2369 are green on QA. */
+   *  TC-2406..2409 and the reworded TC-2378..2380 are green on QA. */
   pauseAndUberEatsDashboard: false,
 };
 

@@ -1,6 +1,6 @@
 /**
  * api-ordering-pause.spec.ts — pausing orders, and pausing Uber Eats on its
- * own, over the owner's API (TC-2390 → TC-2392, TC-2394; RestauNax
+ * own, over the owner's API (TC-2401 → TC-2403, TC-2405; RestauNax
  * feat/marketplace-menu-stage, the Uber Eats orders-only launch; spec
  * docs/superpowers/specs/2026-12-15-pause-orders-and-uber-eats-design.md).
  *
@@ -17,21 +17,21 @@
  * makes it, with an order). Removed in afterAll after the connections are
  * let go. Serial: one restaurant's switches.
  *
- * TC-2390 The four choices (30 minutes, 1 hour, Rest of today, Until I turn
+ * TC-2401 The four choices (30 minutes, 1 hour, Rest of today, Until I turn
  *         it back on), only the last asking first; Rest of today ends at the
  *         next opening of the seeded hours (6:00 AM tomorrow, restaurant
  *         time) and the pause stores exactly that end; the old `{ minutes:
  *         30 }` body still pauses for 30 minutes; an unknown choice is a 400
  *         in words and pauses nothing.
- * TC-2391 The Uber Eats pause goes on and off by itself, and the two pauses
+ * TC-2402 The Uber Eats pause goes on and off by itself, and the two pauses
  *         are independent (the main pause never changes the Uber Eats end;
  *         resuming either leaves the other); the fake store is told OFFLINE
  *         with the Uber Eats end, then the main end while that is later,
  *         and ONLINE with no end at the last resume.
- * TC-2392 An Uber Eats order that arrives during the Uber Eats pause is
+ * TC-2403 An Uber Eats order that arrives during the Uber Eats pause is
  *         refused (Uber told STORE_CLOSED, no order written); after resume
  *         one is taken.
- * TC-2394 Handing Uber Eats orders to the Uber tablet is owner-level: a
+ * TC-2405 Handing Uber Eats orders to the Uber tablet is owner-level: a
  *         manager (who may pause and resume Uber Eats orders) is refused
  *         with 404 (the connection lookup excludes managers) and nothing
  *         changes; the owner may, on the fake Uber Eats store (its
@@ -195,7 +195,7 @@ test.describe(
       await setRestaurantPublishedApi(adminToken, restaurantId, true);
       await ensureTaxRate(ownerToken, restaurantId);
       // Open around the clock, so "open" never depends on the hour a run
-      // starts; TC-2390 sets real hours for its own check.
+      // starts; TC-2401 sets real hours for its own check.
       await setHours(true);
 
       // The fake Uber Eats store, made with its first order.
@@ -242,7 +242,7 @@ test.describe(
       await allure.label("severity", "critical");
     });
 
-    test("TC-2390: the four pause choices; Rest of today ends at the next opening; the old { minutes: 30 } still pauses", async () => {
+    test("TC-2401: the four pause choices; Rest of today ends at the next opening; the old { minutes: 30 } still pauses", async () => {
       await allure.description(
         "The status view offers MINUTES_30, MINUTES_60, REST_OF_TODAY and UNTIL_RESUMED, labelled " +
           "'30 minutes', '1 hour', 'Rest of today (until 6:00 AM tomorrow)' and 'Until I turn it back " +
@@ -365,7 +365,7 @@ test.describe(
       }
     });
 
-    test("TC-2391: the Uber Eats pause goes on and off by itself, the two pauses are independent, and the store is told each time", async () => {
+    test("TC-2402: the Uber Eats pause goes on and off by itself, the two pauses are independent, and the store is told each time", async () => {
       await allure.description(
         "Pause Uber Eats orders for 30 minutes: its row is PAUSED with its own end, the restaurant still " +
           "takes orders, and the fake store is told OFFLINE until that end. Pause orders for 1 hour: the " +
@@ -449,7 +449,7 @@ test.describe(
       );
     });
 
-    test("TC-2392: an Uber Eats order during the Uber Eats pause is refused; after resume one is taken", async () => {
+    test("TC-2403: an Uber Eats order during the Uber Eats pause is refused; after resume one is taken", async () => {
       await allure.description(
         "With Uber Eats orders paused until turned back on (the restaurant itself open), an order the " +
           "fake Uber Eats sends is refused at the door: the e2e action answers 409 " +
@@ -504,7 +504,7 @@ test.describe(
       });
     });
 
-    test("TC-2394: a manager may not hand Uber Eats orders to the Uber tablet; the owner may, and that ends the Uber Eats pause", async () => {
+    test("TC-2405: a manager may not hand Uber Eats orders to the Uber tablet; the owner may, and that ends the Uber Eats pause", async () => {
       test.skip(
         !MAILPIT,
         "MAILPIT_BASE_URL not set: the manager is invited by email"
@@ -515,7 +515,7 @@ test.describe(
           "Uber Eats orders, and reads canConnect false (the card greys the hand-over button for them). " +
           "Handing the orders to the Uber tablet answers them 404: the connection lookup excludes " +
           "managers, so it is refused before the owner check (the answer Disconnect gives a manager, " +
-          "TC-2383); the Uber Eats pause and the connection are untouched. The owner, with Uber Eats " +
+          "TC-2394); the Uber Eats pause and the connection are untouched. The owner, with Uber Eats " +
           "paused, hands them over on the fake Uber Eats store: 200, the store is first told ONLINE with " +
           "no end (our OFFLINE undone), then switched off (`disable`); the connection reads PAUSED with " +
           "the integration off, its row ON_MARKETPLACE_TABLET with no pause and no choices, and a pause " +

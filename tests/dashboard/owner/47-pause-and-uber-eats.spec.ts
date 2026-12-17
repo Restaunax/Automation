@@ -1,12 +1,12 @@
 /**
  * 47-pause-and-uber-eats.spec.ts — the owner's screens for pausing orders,
- * pausing Uber Eats on its own, and the Uber Eats words (TC-2395 → TC-2398;
+ * pausing Uber Eats on its own, and the Uber Eats words (TC-2406 → TC-2409;
  * RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch).
  *
  * The fake Uber Eats store (`POST /api/e2e/marketplace-order`) stands in for
  * Uber: what it was told is read back through `marketplace-calls`.
  *
- * TC-2395 Store status: Pause orders offers the four choices from the server
+ * TC-2406 Store status: Pause orders offers the four choices from the server
  *         (30 minutes, 1 hour, Rest of today, Until I turn it back on) with
  *         the line about the Uber Eats store; only "Until I turn it back on"
  *         asks (it names every channel the pause stops, Uber Eats too), and
@@ -14,7 +14,7 @@
  *         asks. The Uber Eats row pauses on its own (its untimed choice asks
  *         too), then offers Resume only, and resumes; the store is told
  *         OFFLINE, then ONLINE.
- * TC-2396 The Uber Eats card: "Orders come to RestauNax", no 30-day or
+ * TC-2407 The Uber Eats card: "Orders come to RestauNax", no 30-day or
  *         sign-in line, no "Last webhook" or "Store ID" (the store number
  *         sits under Details), the Uber Eats pause row on the card, and
  *         "Take Uber Eats orders on the Uber tablet instead" with its hint;
@@ -22,13 +22,13 @@
  *         pause), and Cancel changes nothing and sends nothing; confirmed,
  *         the card says the orders go to the Uber tablet (the pause over),
  *         and taking them back brings them here again.
- * TC-2397 An Uber Eats order shows "Uber Eats code …"; on a pickup order the
+ * TC-2408 An Uber Eats order shows "Uber Eats code …"; on a pickup order the
  *         Ready question never mentions a courier, Not yet changes nothing
  *         and tells Uber nothing, Yes marks it Ready. A second test makes a
  *         taxed Uber Eats order (total without the tax, as Uber sends it):
  *         "Tax (Uber Eats collects and pays it): $1.23" is an info line and
  *         the Total stays $26.24.
- * TC-2398 The sold-out dialog's Uber Eats line, where it is true: none
+ * TC-2409 The sold-out dialog's Uber Eats line, where it is true: none
  *         without a connection; with a live store that does not take our
  *         menu, a dish matched to one of theirs gets no line (its mark
  *         reaches Uber Eats) and an unmatched dish gets "Uber Eats is not
@@ -37,8 +37,8 @@
  *         dish gets the store-wide "This does not reach Uber Eats…".
  *
  * Two throwaway tenants (fresh owner, one published restaurant each): one
- * with the fake Uber Eats store for TC-2395..2397, and one that starts with
- * none for TC-2398. Removed in afterAll after the connections are let go.
+ * with the fake Uber Eats store for TC-2406..2408, and one that starts with
+ * none for TC-2409. Removed in afterAll after the connections are let go.
  *
  * Deploy gates: `RELEASED_ON_QA.pauseAndUberEats` (backend) and
  * `pauseAndUberEatsDashboard` (these screens), and `marketplaceOrders` for
@@ -194,7 +194,7 @@ test.describe(
       backendPresent = await probePauseAndUberEats(ownerToken, restaurantId);
       if (!backendPresent) return;
 
-      // The fake Uber Eats store, made with a pickup order (TC-2397's).
+      // The fake Uber Eats store, made with a pickup order (TC-2408's).
       injected = await e2e<Injected>("marketplace-order", {
         restaurantId,
         fulfillment: "PICKUP",
@@ -236,7 +236,7 @@ test.describe(
       await page().setViewportSize(DESKTOP);
     });
 
-    test("TC-2395: Store status offers the four choices, only 'Until I turn it back on' asks, Resume now doesn't; the Uber Eats row pauses and resumes", async () => {
+    test("TC-2406: Store status offers the four choices, only 'Until I turn it back on' asks, Resume now doesn't; the Uber Eats row pauses and resumes", async () => {
       await allure.description(
         "Store status → Pause online orders lists '30 minutes', '1 hour', 'Rest of today (until …)' and 'Until I " +
           "turn it back on', with the server's line that this also closes the Uber Eats store. 'Until I " +
@@ -378,7 +378,7 @@ test.describe(
       });
     });
 
-    test("TC-2396: the Uber Eats card has no 30-day line; 'Take Uber Eats orders on the Uber tablet instead' asks, Cancel changes nothing, and confirming hands the orders over until they are taken back", async () => {
+    test("TC-2407: the Uber Eats card has no 30-day line; 'Take Uber Eats orders on the Uber tablet instead' asks, Cancel changes nothing, and confirming hands the orders over until they are taken back", async () => {
       await allure.description(
         "Store Settings → Connections → Delivery apps. The Uber Eats card reads 'Orders come to RestauNax', " +
           "says nothing about a 30-day sign-in or an authorization, and shows no 'Last webhook' or 'Store ID'; " +
@@ -603,7 +603,7 @@ test.describe(
       );
     });
 
-    test("TC-2397: an Uber Eats order shows its Uber Eats code, and Ready on a pickup order never mentions a courier", async () => {
+    test("TC-2408: an Uber Eats order shows its Uber Eats code, and Ready on a pickup order never mentions a courier", async () => {
       await allure.description(
         "The injected Uber Eats pickup order's sheet shows the chip 'Uber Eats code <code>' (Uber's own " +
           "code, the one a courier or the customer reads out), 'If nobody answers in time, Uber Eats " +
@@ -716,7 +716,7 @@ test.describe(
       );
     });
 
-    test("TC-2397: the tax on an Uber Eats order reads 'Uber Eats collects and pays it'", async () => {
+    test("TC-2408: the tax on an Uber Eats order reads 'Uber Eats collects and pays it'", async () => {
       await allure.description(
         "An Uber Eats order arrives the way Uber sends it: subtotal $26.24, tax $1.23, total $26.24 (Uber " +
           "collects and pays the tax, so the total leaves it out). The server's breakdown moves the tax to an " +
@@ -852,7 +852,7 @@ test.describe(
       await page().setViewportSize(DESKTOP);
     });
 
-    test("TC-2398: the sold-out dialog shows the Uber Eats line where it is true: for an unmatched dish on a live store, for every dish once the orders go to the Uber tablet, never without a connection", async () => {
+    test("TC-2409: the sold-out dialog shows the Uber Eats line where it is true: for an unmatched dish on a live store, for every dish once the orders go to the Uber tablet, never without a connection", async () => {
       await allure.description(
         "Without a delivery app, marking a dish sold out asks where, with no Uber Eats line. With the fake " +
           "Uber Eats store connected (orders come here, its menu is Uber's own, none of ours sent), the " +

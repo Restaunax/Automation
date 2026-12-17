@@ -180,7 +180,7 @@ test.describe("Owner — who cancels a booking, and closing a day", () => {
     requireRelease("e2eSupport", support);
   });
 
-  test("TC-2406: a late booking — the restaurant's cancel promises a refund, the guest's keeps the deposit, Refund anyway gives it back", async () => {
+  test("TC-2374: a late booking — the restaurant's cancel promises a refund, the guest's keeps the deposit, Refund anyway gives it back", async () => {
     const b = await paid("Late", 0, true);
     const dialog = await openCancel(b);
     const outcome = dialog.getByTestId("cancel-deposit-outcome");
@@ -203,7 +203,7 @@ test.describe("Owner — who cancels a booking, and closing a day", () => {
     await shot("04-after-cancel");
   });
 
-  test("TC-2407: a late guest cancel without Refund anyway keeps the deposit", async () => {
+  test("TC-2375: a late guest cancel without Refund anyway keeps the deposit", async () => {
     const b = await paid("Kept", 0, true);
     const dialog = await openCancel(b);
     await dialog.getByTestId("cancel-by-guest").click();
@@ -214,7 +214,7 @@ test.describe("Owner — who cancels a booking, and closing a day", () => {
     expect(await refunded(b.intentId)).toBe(0);
   });
 
-  test("TC-2408: Close this day — the dialog counts bookings and money, then cancels and refunds them all", async () => {
+  test("TC-2376: Close this day — the dialog counts bookings and money, then cancels and refunds them all", async () => {
     const a = await paid("Close A", 8);
     const b = await paid("Close B", 8);
     await rp.gotoBookingsSubTab(t.restaurantId);
@@ -245,7 +245,7 @@ test.describe("Owner — who cancels a booking, and closing a day", () => {
     }
   });
 
-  test("TC-2409: closing a date with bookings on it offers to settle them; saying no leaves them, the row's button does it later", async () => {
+  test("TC-2377: closing a date with bookings on it offers to settle them; saying no leaves them, the row's button does it later", async () => {
     const b = await paid("Holiday", 9);
     await rp.gotoSettingsSubTab(t.restaurantId);
     await rp.openAddDateOverride();
