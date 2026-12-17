@@ -845,6 +845,27 @@ object `OrderingPausePage`.
 | TC-2397 | The order sheet: "Uber Eats code …", Check with Uber Eats; the Ready question on pickup never mentions a courier; the tax info line, total without it             | Browser + API |
 | TC-2398 | The sold-out dialog's Uber Eats line: none without a connection; for an unmatched dish on a live store, not for a matched one; store-wide once on the Uber tablet | Browser + API |
 
+## Who cancels a booking, and closing a day (RestauNax #1292)
+
+The restaurant cancelling always refunds the deposit; a guest cancelling late
+loses it unless the restaurant refunds it anyway. "Close this day" cancels and
+refunds a whole day. Pausing online ordering stops the website, not the register.
+Deposits are paid and refunded in Stripe test mode on throwaway restaurants.
+
+| TC      | Case                                                                                                                                                                            | Layer   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| TC-2399 | The restaurant cancels past the deadline: the deposit is refunded in full even when the request asks to keep it, and the guest's text says the restaurant cancelled             | API     |
+| TC-2400 | A guest asks to cancel in time: refunded whatever the old keep flag says; the text says they asked                                                                              | API     |
+| TC-2401 | On the POS, a guest asks late: the deposit is kept; with Refund anyway it is refunded                                                                                           | API     |
+| TC-2402 | An unknown canceller is refused (400) and the booking stays                                                                                                                     | API     |
+| TC-2403 | Close a day: the preview counts bookings and money, closing cancels them all and refunds every deposit, doing it twice changes nothing, other days stay, a past date is refused | API     |
+| TC-2404 | Online ordering paused: the website is refused and the register keeps selling; a closed day stops both                                                                          | API     |
+| TC-2405 | The Reservations add-on can't be removed while a later booking holds a deposit (409 `RESERVATION_DEPOSITS_HELD`); once settled, it can                                          | API     |
+| TC-2406 | Dashboard, late booking: "We are (the restaurant)" promises a refund, "The guest asked" keeps the deposit, Refund anyway gives it back                                          | Browser |
+| TC-2407 | Dashboard: a late guest cancel without Refund anyway keeps the deposit                                                                                                          | Browser |
+| TC-2408 | Dashboard, Close this day: the dialog counts bookings and money, then cancels and refunds them all                                                                              | Browser |
+| TC-2409 | Dashboard: closing a date with bookings on it offers to settle them; saying no leaves them, the row's button does it later                                                      | Browser |
+
 ---
 
 ## Split hours (RestauNax + Template-lima `feat/split-hours`, 2026-11)
