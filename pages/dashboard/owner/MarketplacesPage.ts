@@ -68,18 +68,34 @@ export const createMarketplacesPage = (page: Page) => {
 
   // Where Uber Eats orders ring (MarketplacesTab handleOrdersPlace; it was
   // the card's "Pause" / "Resume"): hand them to the Uber tablet, which asks
-  // first, or take them back. Owner-level. Its hint names the real pause.
+  // first, or take them back. Owner-level. The card's actions are a column,
+  // each with a line under it saying what it does (RestauNax 9967a1ae1); the
+  // hand-over's line names the real pause.
   const HAND_OVER = "Take Uber Eats orders on the Uber tablet instead" as const;
   const TAKE_BACK = "Take Uber Eats orders on RestauNax again" as const;
   const handOverButton = (): Locator =>
     uberCard().getByRole("button", { name: HAND_OVER, exact: true });
   const takeBackButton = (): Locator =>
     uberCard().getByRole("button", { name: TAKE_BACK, exact: true });
-  const handOverHint = (): Locator =>
-    uberCard().getByText(
-      "To stop taking Uber Eats orders for a while, use Pause Uber Eats orders instead.",
-      { exact: true }
-    );
+  const HINTS = {
+    handOver:
+      "New Uber Eats orders ring on your Uber tablet instead of your POS. To stop taking Uber Eats orders for a while, use Pause Uber Eats orders instead.",
+    takeBack:
+      "New Uber Eats orders come to your POS again instead of the Uber tablet.",
+    connect:
+      "Sign in with the login you use for Uber Eats Manager for this restaurant.",
+    reconnect:
+      "Sign in to Uber again. You only need it if Uber asks you to, for example before taking orders back from the Uber tablet.",
+    disconnect:
+      "Removes the link to your Uber Eats store. New orders ring only on your Uber tablet until you press Connect again.",
+    disconnectOnTablet:
+      "Removes the link to your Uber Eats store. Orders keep ringing on your Uber tablet, and taking them here again means pressing Connect again.",
+  } as const;
+  /** A button's line under it, by its exact words (HINTS). */
+  const hint = (text: string): Locator =>
+    uberCard().getByText(text, { exact: true });
+  const handOverHint = (): Locator => hint(HINTS.handOver);
+  const takeBackHint = (): Locator => hint(HINTS.takeBack);
   /** The hand-over question (the app's confirm dialog, named by its title). */
   const handOverDialog = (): Locator =>
     page.getByRole("dialog", {
@@ -362,7 +378,10 @@ export const createMarketplacesPage = (page: Page) => {
     TAKE_BACK,
     handOverButton,
     takeBackButton,
+    HINTS,
+    hint,
     handOverHint,
+    takeBackHint,
     handOverDialog,
     detailsButton,
     uberPauseRow,

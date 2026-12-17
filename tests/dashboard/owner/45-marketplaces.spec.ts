@@ -148,10 +148,12 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     if (answer.uberEats?.available === true) {
       await expect(
         card.getByText(
-          "Receive Uber Eats orders, delivery and pickup, directly on your POS. No extra tablet needed."
+          "Uber Eats orders, delivery and pickup, come into RestauNax and your POS. Your Uber Eats menu stays as it is, and you keep your Uber tablet as a backup."
         )
       ).toBeVisible();
       await expect(market.connectButton()).toBeVisible();
+      // Which login to use, said before the owner presses Connect.
+      await expect(market.hint(market.HINTS.connect)).toBeVisible();
       // The seed owner is the owner: the server says so, and the button is live.
       expect(answer.canConnect).toBe(true);
       await expect(market.connectButton()).toBeEnabled();

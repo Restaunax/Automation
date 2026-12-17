@@ -423,6 +423,14 @@ test.describe(
               { exact: true }
             )
           ).toBeVisible();
+          // Each action has a line under it saying what it does.
+          for (const line of [
+            market.HINTS.reconnect,
+            market.HINTS.handOver,
+            market.HINTS.disconnect,
+          ])
+            await expect(market.hint(line), line).toBeVisible();
+          await expect(market.takeBackHint()).toHaveCount(0);
           await expect(market.uberPauseRow()).toBeVisible();
           await expect(
             market
@@ -530,7 +538,14 @@ test.describe(
             market.uberCardChip("Orders go to the Uber tablet")
           ).toBeVisible({ timeout: 30_000 });
           await expect(market.takeBackButton()).toBeVisible();
+          await expect(market.takeBackHint()).toBeVisible();
           await expect(market.handOverButton()).toHaveCount(0);
+          await expect(market.handOverHint()).toHaveCount(0);
+          // Disconnect now says the orders keep ringing on the tablet.
+          await expect(
+            market.hint(market.HINTS.disconnectOnTablet)
+          ).toBeVisible();
+          await expect(market.hint(market.HINTS.disconnect)).toHaveCount(0);
           await expect(
             market
               .uberPauseRow()
@@ -567,6 +582,9 @@ test.describe(
             market.uberCardChip("Orders come to RestauNax")
           ).toBeVisible({ timeout: 30_000 });
           await expect(market.handOverButton()).toBeVisible();
+          await expect(market.handOverHint()).toBeVisible();
+          await expect(market.takeBackHint()).toHaveCount(0);
+          await expect(market.hint(market.HINTS.disconnect)).toBeVisible();
           await expect(
             market.uberPauseRow().getByText("Taking Uber Eats orders", {
               exact: true,
