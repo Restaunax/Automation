@@ -10,8 +10,11 @@ import { type Locator, type Page, expect } from "@playwright/test";
  * locales/en/restaurant.json `storeStatus.*` and `orderSettings.availability.*`;
  * the headlines, details, choice labels and notes are the server's.
  *
- * The four choices come from the server (`pauseChoices`); only "Until I turn
- * it back on" asks first, and Resume never asks.
+ * The four choices come from the server (`pauseChoices`). While a delivery
+ * app's orders come here, every main choice asks, so the owner sees "Also
+ * pause Uber Eats orders for the same time" (Task 26; the box's label, line
+ * and starting tick are the server's); with no such store only "Until I turn
+ * it back on" asks. Resume never asks.
  */
 export const createOrderingPausePage = (page: Page) => {
   const gotoStoreStatus = async (restaurantId: string) => {
@@ -53,12 +56,21 @@ export const createOrderingPausePage = (page: Page) => {
   // ── The confirm dialogs (the app's ConfirmProvider, named by title) ──────
   const MAIN_CONFIRM_TITLE =
     "Stop taking new online orders until you turn them back on?" as const;
+  /** A timed main choice's question (only while the box is offered). */
+  const MAIN_TIMED_CONFIRM_TITLE = "Pause online orders?" as const;
   const UBER_CONFIRM_TITLE =
     "Pause Uber Eats orders until you turn them back on?" as const;
   const confirmDialog = (title: string): Locator =>
     page.getByRole("dialog", { name: title });
   const cancelIn = (dialog: Locator): Locator =>
     dialog.getByRole("button", { name: "Cancel", exact: true });
+  /** The "Also pause Uber Eats orders for the same time" box in a question
+   *  (`ordering/AlsoPauseCheckbox.tsx`), and the server's line under it. */
+  const ALSO_PAUSE_LABEL = "Also pause Uber Eats orders for the same time";
+  const alsoPauseBox = (dialog: Locator): Locator =>
+    dialog.getByRole("checkbox", { name: ALSO_PAUSE_LABEL, exact: true });
+  const alsoPauseHint = (dialog: Locator): Locator =>
+    dialog.locator("#also-pause-marketplaces-hint");
 
   return {
     gotoStoreStatus,
@@ -72,9 +84,13 @@ export const createOrderingPausePage = (page: Page) => {
     uberPauseButton,
     uberResumeButton,
     MAIN_CONFIRM_TITLE,
+    MAIN_TIMED_CONFIRM_TITLE,
     UBER_CONFIRM_TITLE,
     confirmDialog,
     cancelIn,
+    ALSO_PAUSE_LABEL,
+    alsoPauseBox,
+    alsoPauseHint,
   };
 };
 

@@ -420,15 +420,18 @@ export const RELEASED_ON_QA = {
    *  status view's `marketplaces[]` rows, `bannerLine`), the POS doors
    *  (`/api/tablet/ordering-status`, `/api/tablet/ordering/*`,
    *  `/api/tablet/marketplace-orders/*`), the owner-level hand-over to the
-   *  Uber tablet, and the status lines that name everything a pause stops.
-   *  Flip once it is on QA and TC-2401..2405 are green there. */
+   *  Uber tablet, the status lines that name everything a pause stops, and
+   *  Task 26's "Also pause Uber Eats orders" (`alsoPauseMarketplaces` on the
+   *  pause and close-day requests, the box's offer on the status view and the
+   *  close preview; the main pause alone never closes the store). Flip once
+   *  it is on QA and TC-2401..2405 and TC-2410..2415 are green there. */
   pauseAndUberEats: false,
   /** The dashboard half: Store status's four choices and the Uber Eats row,
    *  the renamed Uber Eats card ("Delivery apps", "Take Uber Eats orders on
    *  the Uber tablet instead", Details), the order sheet's Uber Eats code
    *  and Ready question, and the sold-out dialog's Uber Eats line. Deployed
    *  separately from the backend. Flip with `pauseAndUberEats`, once
-   *  TC-2406..2409 and the reworded TC-2378..2380 are green on QA. */
+   *  TC-2406..2409, TC-2416 and the reworded TC-2378..2380 are green on QA. */
   pauseAndUberEatsDashboard: false,
 };
 

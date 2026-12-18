@@ -1,18 +1,23 @@
 /**
  * 47-pause-and-uber-eats.spec.ts — the owner's screens for pausing orders,
- * pausing Uber Eats on its own, and the Uber Eats words (TC-2406 → TC-2409;
- * RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch).
+ * pausing Uber Eats on its own, and the Uber Eats words (TC-2406 → TC-2409,
+ * TC-2416; RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only
+ * launch).
  *
  * The fake Uber Eats store (`POST /api/e2e/marketplace-order`) stands in for
  * Uber: what it was told is read back through `marketplace-calls`.
  *
- * TC-2406 Store status: Pause orders offers the four choices from the server
- *         (30 minutes, 1 hour, Rest of today, Until I turn it back on) with
- *         the line about the Uber Eats store; only "Until I turn it back on"
- *         asks (it names every channel the pause stops, Uber Eats too), and
- *         Cancel pauses nothing; 30 minutes pauses at once; Resume now never
- *         asks. The Uber Eats row pauses on its own (its untimed choice asks
- *         too), then offers Resume only, and resumes; the store is told
+ * TC-2406 Store status: Pause online orders offers the four choices from
+ *         the server (30 minutes, 1 hour, Rest of today, Until I turn it back
+ *         on) with the line that the Uber Eats store keeps taking orders
+ *         unless it is paused too. With the store taking orders here every
+ *         choice asks (Task 26), with "Also pause Uber Eats orders for the
+ *         same time": "Until I turn it back on" names only the online
+ *         channels and starts with the box ticked, Cancel pauses nothing;
+ *         "30 minutes" asks "Pause online orders?" with the box unticked, and
+ *         confirming it leaves Uber Eats taking orders; Resume now never
+ *         asks. The Uber Eats row pauses on its own (its untimed choice
+ *         asks too), then offers Resume only, and resumes; the store is told
  *         OFFLINE, then ONLINE.
  * TC-2407 The Uber Eats card: "Orders come to RestauNax", no 30-day or
  *         sign-in line, no "Last webhook" or "Store ID" (the store number
@@ -35,10 +40,15 @@
  *         updated when you mark this item sold out…" (not for an in-person
  *         only mark); once its orders go to the Uber tablet (PAUSED), every
  *         dish gets the store-wide "This does not reach Uber Eats…".
+ * TC-2416 "Rest of today" asks with the box ticked; confirmed, Uber Eats is
+ *         paused with the same end (the store told OFFLINE until it); the
+ *         card's resume note says Uber Eats stays paused, Resume now lifts
+ *         only the main pause, and the row's own Resume ends the other.
  *
  * Two throwaway tenants (fresh owner, one published restaurant each): one
- * with the fake Uber Eats store for TC-2406..2408, and one that starts with
- * none for TC-2409. Removed in afterAll after the connections are let go.
+ * with the fake Uber Eats store for TC-2406..2408 and TC-2416, and one that
+ * starts with none for TC-2409. Removed in afterAll after the connections are
+ * let go.
  *
  * Deploy gates: `RELEASED_ON_QA.pauseAndUberEats` (backend) and
  * `pauseAndUberEatsDashboard` (these screens), and `marketplaceOrders` for
@@ -95,8 +105,16 @@ const STORE_SOLD_OUT_NOTE =
   "This does not reach Uber Eats. Mark it sold out on your Uber tablet or in Uber Eats Manager too.";
 const ITEM_SOLD_OUT_NOTE =
   "Uber Eats is not updated when you mark this item sold out. Mark it sold out on your Uber tablet or in Uber Eats Manager too.";
+/** The main pause's note: it never closes the store by itself (Task 26). */
 const MAIN_PAUSE_NOTE =
-  "This also closes your store on Uber Eats. Uber Eats can take a few minutes to show it closed. Uber Eats orders that still come in while Uber catches up are refused for you.";
+  "Your Uber Eats store keeps taking orders unless you pause Uber Eats orders too.";
+/** The dashboard's own line in the main pause's question. */
+const MAIN_STOPS_ON =
+  "New orders stop on your website, app and phone. Your registers and kiosks keep taking orders.";
+const HINT_TIMED =
+  "Uber Eats customers can't order from you until your pause ends.";
+const HINT_UNTIMED =
+  "Uber Eats customers can't order from you until you turn Uber Eats orders back on.";
 
 interface Injected {
   orderId: string;
@@ -236,16 +254,18 @@ test.describe(
       await page().setViewportSize(DESKTOP);
     });
 
-    test("TC-2406: Store status offers the four choices, only 'Until I turn it back on' asks, Resume now doesn't; the Uber Eats row pauses and resumes", async () => {
+    test("TC-2406: Store status offers the four choices, each asks about Uber Eats, Resume now doesn't; the Uber Eats row pauses and resumes", async () => {
       await allure.description(
         "Store status → Pause online orders lists '30 minutes', '1 hour', 'Rest of today (until …)' and 'Until I " +
-          "turn it back on', with the server's line that this also closes the Uber Eats store. 'Until I " +
-          "turn it back on' asks first, naming every channel the pause stops (website, app, phone " +
-          "and Uber Eats; the registers and kiosks keep taking orders); Cancel pauses nothing. '30 minutes' pauses at once (no question), and " +
-          "Resume now resumes at once. The Uber Eats row: Pause Uber Eats orders offers the same four, its " +
-          "untimed choice asks too (Cancel changes nothing); '1 hour' pauses Uber Eats only (the store is " +
-          "told OFFLINE until that end), the row then offers Resume only, and Resume brings Uber Eats back " +
-          "(told ONLINE)."
+          "turn it back on', with the server's line that the Uber Eats store keeps taking orders unless it is " +
+          "paused too. With the store taking orders here, every choice asks (Task 26). 'Until I turn it back " +
+          "on' names the online channels only (website, app and phone; the registers and kiosks keep taking " +
+          "orders) and shows 'Also pause Uber Eats orders for the same time' ticked, with its line; Cancel " +
+          "pauses nothing. '30 minutes' asks 'Pause online orders?' with the box unticked; confirmed, online " +
+          "orders pause and Uber Eats keeps taking orders (the store is told nothing). Resume now resumes at " +
+          "once. The Uber Eats row: Pause Uber Eats orders offers the same four, its untimed choice asks too " +
+          "(Cancel changes nothing); '1 hour' pauses Uber Eats only (the store is told OFFLINE until that " +
+          "end), the row then offers Resume only, and Resume brings Uber Eats back (told ONLINE)."
       );
       const ordering = createOrderingPausePage(page());
       const open = /^Open · taking online orders$/;
@@ -267,17 +287,16 @@ test.describe(
       });
 
       await allure.step(
-        "Only 'Until I turn it back on' asks; Cancel pauses nothing",
+        "'Until I turn it back on' asks, with the Uber Eats box ticked; Cancel pauses nothing",
         async () => {
           await ordering.choice("Until I turn it back on").click();
           const dialog = ordering.confirmDialog(ordering.MAIN_CONFIRM_TITLE);
           await expect(dialog).toBeVisible();
           await expect(
-            dialog.getByText(
-              "New orders stop on your website, app, phone and Uber Eats. Your registers and kiosks keep taking orders.",
-              { exact: true }
-            )
+            dialog.getByText(MAIN_STOPS_ON, { exact: true })
           ).toBeVisible();
+          await expect(ordering.alsoPauseBox(dialog)).toBeChecked();
+          await expect(ordering.alsoPauseHint(dialog)).toHaveText(HINT_UNTIMED);
           await expect(
             dialog.getByRole("button", {
               name: "Stop taking online orders",
@@ -287,24 +306,55 @@ test.describe(
           await ordering.cancelIn(dialog).click();
           await expect(dialog).toBeHidden();
           await expect(ordering.card().getByText(open)).toBeVisible();
-          expect((await status()).acceptingOrders).toBe(true);
+          const after = await status();
+          expect(after.acceptingOrders).toBe(true);
+          expect(
+            after.marketplaces.find((r) => r.connectionId === uberId)?.mode
+          ).toBe("TAKING_ORDERS");
         }
       );
 
       await allure.step(
-        "30 minutes pauses at once; Resume now resumes at once",
+        "30 minutes asks with the box unticked; confirmed, Uber Eats keeps taking orders; Resume now resumes at once",
         async () => {
+          const since = new Date().toISOString();
           await ordering.pauseButton().click();
           await ordering.choice("30 minutes").click();
+          const dialog = ordering.confirmDialog(
+            ordering.MAIN_TIMED_CONFIRM_TITLE
+          );
+          await expect(dialog).toBeVisible();
+          await expect(
+            dialog.getByText("How long: 30 minutes.", { exact: true })
+          ).toBeVisible();
+          await expect(
+            dialog.getByText(MAIN_STOPS_ON, { exact: true })
+          ).toBeVisible();
+          await expect(ordering.alsoPauseBox(dialog)).not.toBeChecked();
+          await expect(ordering.alsoPauseHint(dialog)).toHaveText(HINT_TIMED);
+          await dialog
+            .getByRole("button", { name: "Pause online orders", exact: true })
+            .click();
+          await expect(dialog).toBeHidden();
           await expect(
             ordering.card().getByText(/^Paused · resumes /)
           ).toBeVisible({ timeout: 15_000 });
-          await expect(page().getByRole("dialog")).toHaveCount(0);
+          await expect(
+            ordering.uberRow().getByText("Taking Uber Eats orders", {
+              exact: true,
+            })
+          ).toBeVisible();
           const paused = await status();
           expect(paused.state).toBe("PAUSED");
           expect(new Date(paused.pausedUntil ?? "").getTime()).toBeGreaterThan(
             Date.now() + 25 * 60_000
           );
+          expect((await uberRowOf())?.mode).toBe("TAKING_ORDERS");
+          expect(
+            (await fakeStoreCalls(uberStore)).filter(
+              (c) => c.method === "pushStoreStatus" && c.at >= since
+            )
+          ).toEqual([]);
 
           await expect(ordering.resumeButton()).toHaveText("Resume now");
           await ordering.resumeButton().click();
@@ -376,6 +426,100 @@ test.describe(
           .poll(async () => lastStorePush(uberStore), { timeout: 15_000 })
           .toMatchObject({ intent: "ONLINE", offlineUntil: null });
       });
+    });
+
+    test("TC-2416: 'Rest of today' asks with the Uber Eats box ticked; confirmed, Uber Eats pauses with the same end, and Resume now lifts only the main pause", async () => {
+      await allure.description(
+        "Store status → Pause online orders → 'Rest of today (until …)' asks 'Pause online orders?' with " +
+          "'How long: Rest of today (until …).' and 'Also pause Uber Eats orders for the same time' ticked " +
+          "to start (the server's default for this choice), with its line. Confirmed: the card is paused, " +
+          "the Uber Eats row reads 'Uber Eats orders paused until …', the server has the store's own pause " +
+          "ending exactly when the main one does, and the store is told OFFLINE until then. Under Resume " +
+          "the card says Uber Eats stays paused, and the row's button is named 'Resume Uber Eats orders'. " +
+          "Resume now lifts the main pause only: the row stays paused. The row's Resume ends it (told ONLINE)."
+      );
+      const ordering = createOrderingPausePage(page());
+      const open = /^Open · taking online orders$/;
+      await ordering.gotoStoreStatus(restaurantId);
+      await expect(ordering.card().getByText(open)).toBeVisible();
+      expect((await uberRowOf())?.mode).toBe("TAKING_ORDERS");
+
+      let end = "";
+      await allure.step(
+        "Rest of today asks with the box ticked; confirmed, both pause with the same end",
+        async () => {
+          await ordering.pauseButton().click();
+          await ordering.choice(/^Rest of today \(until .+\)$/).click();
+          const dialog = ordering.confirmDialog(
+            ordering.MAIN_TIMED_CONFIRM_TITLE
+          );
+          await expect(dialog).toBeVisible();
+          await expect(
+            dialog.getByText(/^How long: Rest of today \(until .+\)\.$/)
+          ).toBeVisible();
+          await expect(ordering.alsoPauseBox(dialog)).toBeChecked();
+          await expect(ordering.alsoPauseHint(dialog)).toHaveText(HINT_TIMED);
+          await dialog
+            .getByRole("button", { name: "Pause online orders", exact: true })
+            .click();
+          await expect(dialog).toBeHidden();
+          await expect(
+            ordering.card().getByText(/^Paused · resumes /)
+          ).toBeVisible({ timeout: 15_000 });
+          await expect(
+            ordering.uberRow().getByText(/^Uber Eats orders paused until /)
+          ).toBeVisible({ timeout: 15_000 });
+          const view = await status();
+          expect(view.state).toBe("PAUSED");
+          end = view.pausedUntil ?? "";
+          expect(new Date(end).getTime()).toBeGreaterThan(Date.now());
+          const row = view.marketplaces.find((r) => r.connectionId === uberId);
+          expect(row?.mode).toBe("PAUSED");
+          expect(row?.pausedUntil).toBe(end);
+          await expect
+            .poll(async () => lastStorePush(uberStore), { timeout: 15_000 })
+            .toMatchObject({
+              intent: "OFFLINE",
+              offlineUntil: new Date(end).toISOString(),
+            });
+        }
+      );
+
+      await allure.step(
+        "Resume now lifts only the main pause; the row's Resume ends the other",
+        async () => {
+          await expect(
+            ordering.card().getByTestId("ordering-resume-note")
+          ).toHaveText(
+            /^Uber Eats orders stay paused until .+, because the Uber Eats pause is still on\.$/
+          );
+          await expect(ordering.uberResumeButton()).toHaveText(
+            "Resume Uber Eats orders"
+          );
+          await ordering.resumeButton().click();
+          await expect(ordering.card().getByText(open)).toBeVisible({
+            timeout: 15_000,
+          });
+          await expect(
+            ordering.uberRow().getByText(/^Uber Eats orders paused until /)
+          ).toBeVisible();
+          await expect(ordering.uberResumeButton()).toHaveText("Resume now");
+          const row = await uberRowOf();
+          expect(row?.mode).toBe("PAUSED");
+          expect(row?.pausedUntil).toBe(end);
+
+          await ordering.uberResumeButton().click();
+          await expect(
+            ordering.uberRow().getByText("Taking Uber Eats orders", {
+              exact: true,
+            })
+          ).toBeVisible({ timeout: 15_000 });
+          expect((await uberRowOf())?.mode).toBe("TAKING_ORDERS");
+          await expect
+            .poll(async () => lastStorePush(uberStore), { timeout: 15_000 })
+            .toMatchObject({ intent: "ONLINE", offlineUntil: null });
+        }
+      );
     });
 
     test("TC-2407: the Uber Eats card has no 30-day line; 'Take Uber Eats orders on the Uber tablet instead' asks, Cancel changes nothing, and confirming hands the orders over until they are taken back", async () => {

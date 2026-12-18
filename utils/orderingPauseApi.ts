@@ -5,13 +5,22 @@
  *
  * Two doors to the same steps, answering the same status view:
  *   owner / manager  GET  /api/restaurantId/:rid/ordering-status
- *                    POST /api/restaurantId/:rid/ordering/pause   { choice } (old: { minutes })
+ *                    POST /api/restaurantId/:rid/ordering/pause   { choice, alsoPauseMarketplaces? } (old: { minutes })
  *                    POST /api/restaurantId/:rid/ordering/resume
  *                    POST /api/restaurantId/:rid/marketplace-orders/:connectionId/pause  { choice }
  *                    POST /api/restaurantId/:rid/marketplace-orders/:connectionId/resume
  *   POS (device)     GET  /api/tablet/ordering-status           (+ canChange)
- *                    POST /api/tablet/ordering/pause|resume      { choice } only
+ *                    POST /api/tablet/ordering/pause|resume      { choice, alsoPauseMarketplaces? }
  *                    POST /api/tablet/marketplace-orders/:connectionId/pause|resume
+ *
+ * The main pause stops ONLINE orders only (website, app, phone) and never
+ * closes a delivery-app store by itself (Task 26). It asks instead: "Also
+ * pause Uber Eats orders for the same time". Ticked, the request carries
+ * `alsoPauseMarketplaces` (`true`, or the connection ids the box named) and
+ * those stores get their own pause with the main pause's end. Absent, `false`
+ * or `[]` (an old client) leaves them taking orders. Resuming the main pause
+ * leaves a store's own pause on. Close the day asks the same (pre-ticked):
+ * its preview carries the offer, its request the same field.
  *
  * Handing a store's orders to the delivery app's own tablet (owner-level) is
  * `POST /api/marketplace/connections/:id/pause`, and taking them back `…/resume`
@@ -56,6 +65,27 @@ export interface MarketplaceOrdersRow {
   pauseChoices: PauseChoice[];
 }
 
+/** A store the "Also pause" box would pause. */
+export interface AlsoPauseStore {
+  connectionId: string;
+  platform: string;
+  name: string;
+}
+
+/** The main pause's "Also pause Uber Eats orders for the same time" box;
+ *  null when no store can be paused that way. */
+export interface AlsoPauseOffer {
+  label: string;
+  stores: AlsoPauseStore[];
+}
+
+/** The main pause's choices carry the box's default and line (a delivery
+ *  app's own choices do not). */
+export interface MainPauseChoice extends PauseChoice {
+  alsoPauseMarketplacesDefault?: boolean;
+  alsoPauseMarketplacesHint?: string | null;
+}
+
 export interface OrderingStatusView {
   state: "OPEN" | "PAUSED" | "CLOSED_FOR_NIGHT" | "CLOSED_BY_HOURS" | string;
   acceptingOrders: boolean;
@@ -63,10 +93,13 @@ export interface OrderingStatusView {
   pausedUntil: string | null;
   headline: string;
   detail: string;
-  pauseChoices: PauseChoice[];
+  pauseChoices: MainPauseChoice[];
+  /** The night close's own end (CLOSED_FOR_NIGHT), ISO, or null. */
+  nightResumesAt?: string | null;
   /** The POS banner for the main pause; null unless PAUSED. */
   bannerLine: string | null;
   marketplaces: MarketplaceOrdersRow[];
+  alsoPauseMarketplaces?: AlsoPauseOffer | null;
   pauseNote: string | null;
   resumeNote: string | null;
   hoursNote: string | null;
@@ -82,7 +115,12 @@ export interface StatusAnswer {
   code?: string;
 }
 
-type PauseBody = { choice?: string } | { minutes?: number | null };
+/** `alsoPauseMarketplaces`: the ticked box (`true` = every store whose
+ *  orders come here, or the ids it named); anything else leaves them. */
+type AlsoPause = { alsoPauseMarketplaces?: boolean | string[] };
+type PauseBody =
+  | ({ choice?: string } & AlsoPause)
+  | ({ minutes?: number | null } & AlsoPause);
 
 // ── Owner / manager door ──────────────────────────────────────────────────
 
@@ -211,6 +249,69 @@ export const tabletResumeMarketplaceOrdersRaw = (
     "POST",
     `/api/tablet/marketplace-orders/${connectionId}/resume`,
     {},
+    tablet,
+    staff(session)
+  );
+
+// ── Close the day: its "Also pause" box ───────────────────────────────────
+
+/** The close preview's box (pre-ticked); null when no store can be paused. */
+export interface DayCloseAlsoPause extends AlsoPauseOffer {
+  hint: string;
+  default: boolean;
+}
+
+export interface DayClosePreviewAnswer {
+  data?: { alsoPauseMarketplaces?: DayCloseAlsoPause | null } & Record<
+    string,
+    unknown
+  >;
+  message?: string;
+}
+
+export interface DayCloseBody extends AlsoPause {
+  depositAmount: number;
+  note?: string;
+  reclose?: boolean;
+  pauseOrdering?: boolean;
+}
+
+export interface DayCloseAnswer {
+  data?: { orderingPaused?: boolean } & Record<string, unknown>;
+  message?: string;
+  code?: string;
+}
+
+/** GET /restaurant/:rid/daily-close/preview (the dashboard's Close Day; the
+ *  close itself is `closeDayWebRaw` in apiHelper.ts). */
+export const dayClosePreviewWebRaw = (token: string, restaurantId: string) =>
+  apiRequestRaw<DayClosePreviewAnswer>(
+    "GET",
+    `/restaurant/${restaurantId}/daily-close/preview`,
+    undefined,
+    token
+  );
+
+/** GET /api/tablet/day-close/preview (the POS's Close Day wizard). */
+export const tabletDayClosePreviewRaw = (tablet: string, session?: string) =>
+  apiRequestRaw<DayClosePreviewAnswer>(
+    "GET",
+    "/api/tablet/day-close/preview",
+    undefined,
+    tablet,
+    staff(session)
+  );
+
+/** POST /api/tablet/day-close with the box's field. */
+export const tabletCloseDayRaw = (
+  tablet: string,
+  body: DayCloseBody,
+  session?: string
+) =>
+  apiRequestRaw<DayCloseAnswer>(
+    "POST",
+    "/api/tablet/day-close",
+    body,
     tablet,
     staff(session)
   );

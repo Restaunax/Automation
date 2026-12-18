@@ -19,6 +19,21 @@
  * MANAGER PIN session, a minted STAFF-role member, and the fake Uber Eats
  * store (`POST /api/e2e/marketplace-order` makes it). Removed afterwards.
  *
+ * The main pause stops ONLINE orders only and never closes the Uber Eats
+ * store by itself (Task 26): the POS asks "Also pause Uber Eats orders for the
+ * same time" and, ticked, sends the store's id in `alsoPauseMarketplaces`.
+ * Close the day asks the same, pre-ticked.
+ *
+ *   TC-2404 Any staff member pauses and resumes both; the plain switch with
+ *           false keeps a live timer; the history names them.
+ *   TC-2414 The box ticked on the POS pauses the store with the same end
+ *           (the history names the staff member for it too); resuming online
+ *           orders leaves it paused; without the field it is untouched.
+ *   TC-2415 Close the day on the POS: the preview offers the box ticked; a
+ *           close that keeps online ordering open ignores it; a close that
+ *           pauses with it pauses the store until the next opening, and
+ *           Open now leaves that pause on.
+ *
  * Deploy gate: `RELEASED_ON_QA.pauseAndUberEats` (probePauseAndUberEats), and
  * `marketplaceOrders` for the fake store. `@pause-and-uber-eats`.
  */
@@ -36,6 +51,7 @@ import {
   deleteTestRestaurant,
   ensureBusinessHours,
   getTabletSettingsRaw,
+  setOpenAllDayHours,
   setOwnerPosPin,
   tabletLogin,
   tabletStaffSignIn,
@@ -51,6 +67,9 @@ import { connectionsRaw } from "../../utils/marketplaceMenuApi";
 import {
   lastStorePush,
   PAUSE_CHOICE_KEYS,
+  storePushes,
+  tabletCloseDayRaw,
+  tabletDayClosePreviewRaw,
   tabletOrderingStatusRaw,
   tabletPauseMarketplaceOrdersRaw,
   tabletPauseOrderingRaw,
@@ -95,6 +114,7 @@ test.describe(
     let deviceName = "";
     let tabletToken = "";
     let staffSession = "";
+    let managerSession = "";
     let uberId = "";
     let uberStore = "";
     let marketplacePresent = false;
@@ -108,6 +128,19 @@ test.describe(
       expect(r.status, JSON.stringify(r.data)).toBe(200);
       return r.data.data?.items ?? [];
     };
+    const uberRowOf = (view: OrderingStatusView) => {
+      const row = view.marketplaces.find((r) => r.connectionId === uberId);
+      expect(row, JSON.stringify(view.marketplaces)).toBeTruthy();
+      return row as NonNullable<typeof row>;
+    };
+    const expectLastPush = (intent: string, offlineUntil: string | null) =>
+      expect
+        .poll(async () => lastStorePush(uberStore), { timeout: 15_000 })
+        .toMatchObject({
+          intent,
+          offlineUntil:
+            offlineUntil === null ? null : new Date(offlineUntil).toISOString(),
+        });
     const deviceSetting = async (key: string): Promise<unknown> => {
       const r = await getTabletSettingsRaw(tabletToken);
       expect(r.status, JSON.stringify(r.data)).toBe(200);
@@ -140,11 +173,7 @@ test.describe(
       deviceName = device.name;
       tabletToken = await tabletLogin(device.name, device.code);
       const managerId = await setOwnerPosPin(ownerToken, restaurantId, "8462");
-      const managerSession = await tabletStaffSignIn(
-        tabletToken,
-        managerId,
-        "8462"
-      );
+      managerSession = await tabletStaffSignIn(tabletToken, managerId, "8462");
       const minted = await createPinStaffTabletRaw(
         tabletToken,
         managerSession,
@@ -380,6 +409,196 @@ test.describe(
             expect(looksLikeKey(row.sentence)).toBe(false);
           }
           expect(uber.map((c) => c.sentence).join(" ")).toContain("Uber Eats");
+        }
+      );
+    });
+
+    test("TC-2414: the POS's 'Also pause Uber Eats orders' box pauses the store with the same end; resuming online orders leaves it paused", async () => {
+      await allure.description(
+        "The status view the POS reads offers the box ('Also pause Uber Eats orders for the same time', " +
+          "naming the store). The staff member pauses online orders for 30 minutes without the field (the " +
+          "box unticked): Uber Eats keeps taking orders and the store is told nothing. Then for 1 hour with " +
+          "the store's id in alsoPauseMarketplaces: the Uber Eats row is PAUSED with exactly that end and " +
+          "the store is told OFFLINE until it; the history records the Uber Eats switch by the staff member " +
+          "and the device. Resume online orders: the Uber Eats pause stays on. Resume Uber Eats: told ONLINE."
+      );
+      await allure.step("The POS reads the box", async () => {
+        const view = viewOf(
+          await tabletOrderingStatusRaw(tabletToken, staffSession)
+        );
+        expect(view.alsoPauseMarketplaces).toEqual({
+          label: "Also pause Uber Eats orders for the same time",
+          stores: [
+            { connectionId: uberId, platform: "UBER_EATS", name: "Uber Eats" },
+          ],
+        });
+      });
+
+      await allure.step(
+        "Unticked (no field): Uber Eats keeps taking orders",
+        async () => {
+          const since = new Date().toISOString();
+          const view = viewOf(
+            await tabletPauseOrderingRaw(
+              tabletToken,
+              { choice: "MINUTES_30" },
+              staffSession
+            )
+          );
+          expect(view.state).toBe("PAUSED");
+          expect(uberRowOf(view).mode).toBe("TAKING_ORDERS");
+          viewOf(await tabletResumeOrderingRaw(tabletToken, staffSession));
+          expect(
+            (await storePushes(uberStore)).filter((p) => p.at >= since)
+          ).toEqual([]);
+        }
+      );
+
+      let end = "";
+      await allure.step(
+        "Ticked: the store is paused with the same end, and the history says who",
+        async () => {
+          const view = viewOf(
+            await tabletPauseOrderingRaw(
+              tabletToken,
+              { choice: "MINUTES_60", alsoPauseMarketplaces: [uberId] },
+              staffSession
+            )
+          );
+          expect(view.state).toBe("PAUSED");
+          end = view.pausedUntil ?? "";
+          expect(new Date(end).getTime()).toBeGreaterThan(
+            Date.now() + 55 * 60_000
+          );
+          const row = uberRowOf(view);
+          expect(row.mode).toBe("PAUSED");
+          expect(row.pausedUntil).toBe(end);
+          await expectLastPush("OFFLINE", end);
+          const newest = (await changes()).find(
+            (c) => c.field === "marketplaceOrders"
+          );
+          expect(newest).toMatchObject({
+            actorName: staffName,
+            actorType: "STAFF",
+            deviceName,
+            source: "pos",
+            oldValue: true,
+            newValue: false,
+          });
+        }
+      );
+
+      await allure.step(
+        "Resume online orders: the Uber Eats pause stays on",
+        async () => {
+          const view = viewOf(
+            await tabletResumeOrderingRaw(tabletToken, staffSession)
+          );
+          expect(view.state).toBe("OPEN");
+          const row = uberRowOf(view);
+          expect(row.mode).toBe("PAUSED");
+          expect(row.pausedUntil).toBe(end);
+          const back = viewOf(
+            await tabletResumeMarketplaceOrdersRaw(
+              tabletToken,
+              uberId,
+              staffSession
+            )
+          );
+          expect(uberRowOf(back).mode).toBe("TAKING_ORDERS");
+          await expectLastPush("ONLINE", null);
+        }
+      );
+    });
+
+    test("TC-2415: Close the day on the POS asks about Uber Eats (pre-ticked); ticked, the store is paused until the next opening, and Open now leaves it paused", async () => {
+      await allure.description(
+        "Open every day 00:00–23:59. The POS Close Day preview carries the box ('Also pause Uber Eats " +
+          "orders for the same time', 'Uber Eats customers can't order from you until your next opening " +
+          "time.', ticked to start). A close that keeps online ordering open (pauseOrdering false) ignores " +
+          "the field: Uber Eats keeps taking orders. Closed again (reclose) with the pause and the box: " +
+          "the night closes, the Uber Eats row is PAUSED until the night's own end, and the store is told " +
+          "OFFLINE until it. Open now lifts the night but not the Uber Eats pause; Resume Uber Eats ends it."
+      );
+      await setOpenAllDayHours(ownerToken, restaurantId);
+
+      await allure.step("The preview offers the box, ticked", async () => {
+        const res = await tabletDayClosePreviewRaw(tabletToken, managerSession);
+        expect(res.status, JSON.stringify(res.data)).toBe(200);
+        expect(res.data.data?.alsoPauseMarketplaces).toEqual({
+          label: "Also pause Uber Eats orders for the same time",
+          hint: "Uber Eats customers can't order from you until your next opening time.",
+          default: true,
+          stores: [
+            { connectionId: uberId, platform: "UBER_EATS", name: "Uber Eats" },
+          ],
+        });
+      });
+
+      await allure.step(
+        "A close that keeps online ordering open ignores the box",
+        async () => {
+          const closed = await tabletCloseDayRaw(
+            tabletToken,
+            {
+              depositAmount: 0,
+              pauseOrdering: false,
+              alsoPauseMarketplaces: [uberId],
+            },
+            managerSession
+          );
+          expect(closed.status, JSON.stringify(closed.data)).toBe(201);
+          const view = viewOf(
+            await tabletOrderingStatusRaw(tabletToken, managerSession)
+          );
+          expect(view.state).not.toBe("CLOSED_FOR_NIGHT");
+          expect(uberRowOf(view).mode).toBe("TAKING_ORDERS");
+        }
+      );
+
+      await allure.step(
+        "Closed again with the pause and the box: the store is paused until the next opening",
+        async () => {
+          const closed = await tabletCloseDayRaw(
+            tabletToken,
+            {
+              depositAmount: 0,
+              reclose: true,
+              alsoPauseMarketplaces: [uberId],
+            },
+            managerSession
+          );
+          expect(closed.status, JSON.stringify(closed.data)).toBe(201);
+          const view = viewOf(
+            await tabletOrderingStatusRaw(tabletToken, managerSession)
+          );
+          expect(view.state).toBe("CLOSED_FOR_NIGHT");
+          const reopens = view.nightResumesAt ?? "";
+          expect(new Date(reopens).getTime()).toBeGreaterThan(Date.now());
+          const row = uberRowOf(view);
+          expect(row.mode).toBe("PAUSED");
+          expect(row.pausedUntil).toBe(reopens);
+          await expectLastPush("OFFLINE", reopens);
+        }
+      );
+
+      await allure.step(
+        "Open now lifts the night, not the Uber Eats pause",
+        async () => {
+          const view = viewOf(
+            await tabletResumeOrderingRaw(tabletToken, managerSession)
+          );
+          expect(view.state).not.toBe("CLOSED_FOR_NIGHT");
+          expect(uberRowOf(view).mode).toBe("PAUSED");
+          const back = viewOf(
+            await tabletResumeMarketplaceOrdersRaw(
+              tabletToken,
+              uberId,
+              managerSession
+            )
+          );
+          expect(uberRowOf(back).mode).toBe("TAKING_ORDERS");
+          await expectLastPush("ONLINE", null);
         }
       );
     });

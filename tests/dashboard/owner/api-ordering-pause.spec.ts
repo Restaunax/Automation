@@ -1,16 +1,20 @@
 /**
  * api-ordering-pause.spec.ts — pausing orders, and pausing Uber Eats on its
- * own, over the owner's API (TC-2401 → TC-2403, TC-2405; RestauNax
- * feat/marketplace-menu-stage, the Uber Eats orders-only launch; spec
- * docs/superpowers/specs/2026-12-15-pause-orders-and-uber-eats-design.md).
+ * own, over the owner's API (TC-2401 → TC-2403, TC-2405, TC-2410 → TC-2413;
+ * RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch;
+ * spec docs/superpowers/specs/2026-12-15-pause-orders-and-uber-eats-design.md,
+ * Task 26).
  *
- * Two pauses, each with the same four choices from the server: the main one
- * stops the ONLINE channels (website, app, phone, and Uber Eats while
- * its orders come here; the register and kiosk keep selling) and closes the Uber Eats store; the Uber Eats one
- * stops only that store. Each store is told what it should be
- * (pushStoreStatus: OFFLINE with the later of the two ends, or ONLINE); the
- * fake marketplace records it, read back through the e2e action
- * `marketplace-calls`.
+ * Two pauses, each with the same four choices from the server. The main one
+ * ("Pause online orders") stops the website, app and phone; the register and
+ * kiosk keep selling, and it never closes the Uber Eats store by itself. It
+ * asks instead ("Also pause Uber Eats orders for the same time", ticked to
+ * start for Rest of today and Until I turn it back on): ticked, the request
+ * carries `alsoPauseMarketplaces` and the store gets its own pause with the
+ * same end. The Uber Eats pause stops only that store, and only it refuses
+ * Uber Eats orders. Each store is told what it should be (pushStoreStatus:
+ * OFFLINE with its own end, or ONLINE); the fake marketplace records it, read
+ * back through the e2e action `marketplace-calls`.
  *
  * Own throwaway tenant (fresh owner, one published restaurant, Los Angeles
  * time) with the fake Uber Eats store (`POST /api/e2e/marketplace-order`
@@ -24,10 +28,10 @@
  *         30 }` body still pauses for 30 minutes; an unknown choice is a 400
  *         in words and pauses nothing.
  * TC-2402 The Uber Eats pause goes on and off by itself, and the two pauses
- *         are independent (the main pause never changes the Uber Eats end;
- *         resuming either leaves the other); the fake store is told OFFLINE
- *         with the Uber Eats end, then the main end while that is later,
- *         and ONLINE with no end at the last resume.
+ *         are independent (the main pause never changes the Uber Eats end
+ *         or tells the store anything; resuming either leaves the other);
+ *         the fake store is told OFFLINE with the Uber Eats end, and ONLINE
+ *         with no end at its resume.
  * TC-2403 An Uber Eats order that arrives during the Uber Eats pause is
  *         refused (Uber told STORE_CLOSED, no order written); after resume
  *         one is taken.
@@ -38,6 +42,22 @@
  *         provisioning calls are faked too, RestauNax 81e66ceeb), and doing
  *         so ends the Uber Eats pause; taking them back brings them here.
  *         Needs Mailpit (the manager is invited by email).
+ * TC-2410 The status view offers the "Also pause" box: the server's label
+ *         and the store it names, ticked to start only for Rest of today and
+ *         Until I turn it back on, a line per choice; a store already paused
+ *         until turned back on takes it away.
+ * TC-2411 The main pause alone leaves Uber Eats taking orders: no field (an
+ *         old client, or the box unticked), `false`, `[]` and the old
+ *         `{ minutes: 30 }` never pause the store or tell it anything, and an
+ *         Uber Eats order that arrives meanwhile is taken.
+ * TC-2412 The box ticked: the store is paused with the main pause's end
+ *         (ids or `true`; it lengthens a shorter store pause), told OFFLINE
+ *         with that end, and refuses Uber Eats orders; resuming the main
+ *         pause leaves the store's pause on.
+ * TC-2413 Close the day: its preview offers the box (pre-ticked, "until your
+ *         next opening time"); a close without the field leaves Uber Eats
+ *         taking orders; a close with it pauses the store until the night's
+ *         own end; Open now leaves that pause on.
  *
  * Deploy gate: `RELEASED_ON_QA.pauseAndUberEats` (probePauseAndUberEats:
  * `pauseChoices` with REST_OF_TODAY on the status view), and
@@ -50,6 +70,7 @@ import { generateRunId } from "../../../utils/testData";
 import {
   apiLogin,
   apiRequestRaw,
+  closeDayWebRaw,
   createSecondOwner,
   deleteTestRestaurant,
   ensureTaxRate,
@@ -65,6 +86,7 @@ import {
   zonedInstant,
 } from "../../../utils/dealSchedule";
 import {
+  dayClosePreviewWebRaw,
   fakeStoreCalls,
   handOverToTabletRaw,
   injectMarketplaceOrderRaw,
@@ -76,7 +98,9 @@ import {
   PAUSE_CHOICE_KEYS,
   resumeMarketplaceOrdersRaw,
   resumeOrderingRaw,
+  storePushes,
   takeBackFromTabletRaw,
+  type MainPauseChoice,
   type MarketplaceOrdersRow,
   type OrderingStatusView,
   type StatusAnswer,
@@ -169,6 +193,10 @@ test.describe(
           offlineUntil:
             offlineUntil === null ? null : new Date(offlineUntil).toISOString(),
         });
+
+    /** What the store was told since `at` (ISO), oldest first. */
+    const pushesSince = async (at: string) =>
+      (await storePushes(uberStore)).filter((p) => p.at >= at);
 
     test.beforeAll(async () => {
       test.setTimeout(180_000);
@@ -300,12 +328,13 @@ test.describe(
             expect(view.state).toBe("PAUSED");
             expect(view.acceptingOrders).toBe(false);
             expect(ms(view.pausedUntil)).toBe(tomorrowSix.getTime());
-            // The main pause names every channel it stops, Uber Eats too while
-            // its orders come here.
+            // The main pause names the ONLINE channels it stops, never Uber
+            // Eats (Task 26: the store keeps taking orders unless asked).
             const end = when(tomorrowSix.toISOString());
             expect(normalizeSpaces(view.detail)).toBe(
-              `New orders are stopped on your website, app, phone and Uber Eats. They come back by themselves at ${end}. Your registers and kiosks keep taking orders.`
+              `New orders are stopped on your website, app and phone. They come back by themselves at ${end}. Your registers and kiosks keep taking orders.`
             );
+            expect(uberRow(view).mode).toBe("TAKING_ORDERS");
             expect(normalizeSpaces(view.bannerLine ?? "")).toBe(
               `Not taking online orders until ${end}`
             );
@@ -368,14 +397,14 @@ test.describe(
     test("TC-2402: the Uber Eats pause goes on and off by itself, the two pauses are independent, and the store is told each time", async () => {
       await allure.description(
         "Pause Uber Eats orders for 30 minutes: its row is PAUSED with its own end, the restaurant still " +
-          "takes orders, and the fake store is told OFFLINE until that end. Pause orders for 1 hour: the " +
-          "Uber Eats end is unchanged, its headline says when the store really reopens (the later end), the " +
-          "resume note says Uber Eats stays paused, and the store is told OFFLINE until the main end. " +
-          "Resume orders: Uber Eats stays paused (told OFFLINE until its own end again). Resume Uber Eats: " +
-          "taking Uber Eats orders, the restaurant untouched, the store told ONLINE with no end."
+          "takes orders, and the fake store is told OFFLINE until that end. Pause online orders for 1 " +
+          "hour (no box ticked): the Uber Eats end and headline are unchanged, the resume note says Uber " +
+          "Eats stays paused until its own end, and the store is told nothing new (the main pause never " +
+          "closes it, Task 26). Resume online orders: Uber Eats stays paused, still nothing told. Resume " +
+          "Uber Eats: taking Uber Eats orders, the restaurant untouched, the store told ONLINE with no end."
       );
       let uberEnd = "";
-      let mainEnd = "";
+      let since = "";
 
       await allure.step("Uber Eats on its own: 30 minutes", async () => {
         const view = viewOf(
@@ -396,31 +425,38 @@ test.describe(
       });
 
       await allure.step(
-        "The main pause on top: the Uber Eats end is its own; the store waits for the later one",
+        "The main pause on top: Uber Eats keeps its own end, and the store is told nothing",
         async () => {
+          since = new Date().toISOString();
           const view = viewOf(
             await pauseOrderingRaw(ownerToken, restaurantId, {
               choice: "MINUTES_60",
             })
           );
           expect(view.state).toBe("PAUSED");
-          mainEnd = view.pausedUntil ?? "";
+          const mainEnd = view.pausedUntil ?? "";
           expect(ms(mainEnd)).toBeGreaterThan(ms(uberEnd));
           const row = uberRow(view);
           expect(row.mode).toBe("PAUSED");
           expect(row.pausedUntil).toBe(uberEnd);
+          // Its own end, not the main pause's: the main pause no longer
+          // keeps the store closed.
           expect(normalizeSpaces(row.headline)).toBe(
-            `Uber Eats orders paused until ${when(mainEnd)}`
+            `Uber Eats orders paused until ${when(uberEnd)}`
           );
           expect(normalizeSpaces(view.resumeNote ?? "")).toBe(
             `Uber Eats orders stay paused until ${when(uberEnd)}, because the Uber Eats pause is still on.`
           );
-          await expectLastPush("OFFLINE", mainEnd);
+          expect(await pushesSince(since)).toEqual([]);
+          expect(await lastStorePush(uberStore)).toMatchObject({
+            intent: "OFFLINE",
+            offlineUntil: new Date(uberEnd).toISOString(),
+          });
         }
       );
 
       await allure.step(
-        "Resume orders: Uber Eats stays paused until its own end",
+        "Resume online orders: Uber Eats stays paused until its own end",
         async () => {
           const view = viewOf(
             await resumeOrderingRaw(ownerToken, restaurantId)
@@ -429,7 +465,7 @@ test.describe(
           const row = uberRow(view);
           expect(row.mode).toBe("PAUSED");
           expect(row.pausedUntil).toBe(uberEnd);
-          await expectLastPush("OFFLINE", uberEnd);
+          expect(await pushesSince(since)).toEqual([]);
         }
       );
 
@@ -444,6 +480,311 @@ test.describe(
           expect(row.mode).toBe("TAKING_ORDERS");
           expect(row.pausedUntil).toBeNull();
           expect(row.headline).toBe("Taking Uber Eats orders");
+          await expectLastPush("ONLINE", null);
+        }
+      );
+    });
+
+    test("TC-2410: the main pause offers 'Also pause Uber Eats orders for the same time', ticked to start only for Rest of today and Until I turn it back on", async () => {
+      await allure.description(
+        "With the fake Uber Eats store taking orders here, the status view carries the box: the server's " +
+          "label 'Also pause Uber Eats orders for the same time' and the store it names. Each main choice " +
+          "says whether it starts ticked (30 minutes and 1 hour no; Rest of today and Until I turn it back " +
+          "on yes) and its line under the box (a timed choice: until your pause ends; the untimed one: " +
+          "until you turn Uber Eats orders back on). The main pause's note says the store keeps taking " +
+          "orders unless it is paused too. The Uber Eats row's own choices carry no box. A store paused " +
+          "for a while is still offered (the main pause may outlast it); one paused until turned back on " +
+          "is not, and then no choice has a line and there is no note."
+      );
+      const label = "Also pause Uber Eats orders for the same time";
+      const timedHint =
+        "Uber Eats customers can't order from you until your pause ends.";
+      const untimedHint =
+        "Uber Eats customers can't order from you until you turn Uber Eats orders back on.";
+      const offered = {
+        label,
+        stores: [
+          { connectionId: uberId, platform: "UBER_EATS", name: "Uber Eats" },
+        ],
+      };
+
+      await allure.step("The box, from the server", async () => {
+        const view = await status();
+        expect(uberRow(view).mode).toBe("TAKING_ORDERS");
+        expect(view.alsoPauseMarketplaces).toEqual(offered);
+        expect(
+          view.pauseChoices.map((c) => [
+            c.key,
+            c.alsoPauseMarketplacesDefault,
+            c.alsoPauseMarketplacesHint,
+          ])
+        ).toEqual([
+          ["MINUTES_30", false, timedHint],
+          ["MINUTES_60", false, timedHint],
+          ["REST_OF_TODAY", true, timedHint],
+          ["UNTIL_RESUMED", true, untimedHint],
+        ]);
+        expect(view.pauseNote).toBe(
+          "Your Uber Eats store keeps taking orders unless you pause Uber Eats orders too."
+        );
+        for (const choice of uberRow(view).pauseChoices as MainPauseChoice[]) {
+          expect(choice.alsoPauseMarketplacesDefault).toBeUndefined();
+          expect(choice.alsoPauseMarketplacesHint).toBeUndefined();
+        }
+      });
+
+      await allure.step(
+        "A store paused for a while is still offered",
+        async () => {
+          const view = viewOf(
+            await pauseMarketplaceOrdersRaw(ownerToken, restaurantId, uberId, {
+              choice: "MINUTES_30",
+            })
+          );
+          expect(uberRow(view).mode).toBe("PAUSED");
+          expect(view.alsoPauseMarketplaces).toEqual(offered);
+          viewOf(
+            await resumeMarketplaceOrdersRaw(ownerToken, restaurantId, uberId)
+          );
+        }
+      );
+
+      await allure.step(
+        "A store paused until turned back on takes the box away",
+        async () => {
+          const view = viewOf(
+            await pauseMarketplaceOrdersRaw(ownerToken, restaurantId, uberId, {
+              choice: "UNTIL_RESUMED",
+            })
+          );
+          expect(uberRow(view).mode).toBe("PAUSED");
+          expect(view.alsoPauseMarketplaces ?? null).toBeNull();
+          expect(
+            view.pauseChoices.map((c) => c.alsoPauseMarketplacesHint ?? null)
+          ).toEqual([null, null, null, null]);
+          expect(view.pauseNote).toBeNull();
+          const back = viewOf(
+            await resumeMarketplaceOrdersRaw(ownerToken, restaurantId, uberId)
+          );
+          expect(back.alsoPauseMarketplaces).toEqual(offered);
+        }
+      );
+    });
+
+    test("TC-2411: the main pause alone leaves Uber Eats taking orders, whatever an old or unticked request sends", async () => {
+      await allure.description(
+        "Four requests that do not ask about Uber Eats: { choice } with no field (an old client, or the " +
+          "box unticked), alsoPauseMarketplaces false, an empty list, and an older Owner build's " +
+          "{ minutes: 30 }. Each pauses online orders; the Uber Eats row stays 'Taking Uber Eats orders', " +
+          "nothing is said about it when resuming, and the store is told nothing. An Uber Eats order that " +
+          "arrives during the main pause is taken (an UBER_EATS order, count + 1, no denyOrder)."
+      );
+      const since = new Date().toISOString();
+      const bodies: {
+        name: string;
+        body: Parameters<typeof pauseOrderingRaw>[2];
+      }[] = [
+        { name: "no field", body: { choice: "MINUTES_30" } },
+        {
+          name: "false",
+          body: { choice: "REST_OF_TODAY", alsoPauseMarketplaces: false },
+        },
+        {
+          name: "an empty list",
+          body: { choice: "UNTIL_RESUMED", alsoPauseMarketplaces: [] },
+        },
+        { name: "an old { minutes: 30 }", body: { minutes: 30 } },
+      ];
+      for (const { name, body } of bodies) {
+        await allure.step(
+          `Paused with ${name}: Uber Eats untouched`,
+          async () => {
+            const view = viewOf(
+              await pauseOrderingRaw(ownerToken, restaurantId, body)
+            );
+            expect(view.state).toBe("PAUSED");
+            expect(uberRow(view)).toMatchObject({
+              mode: "TAKING_ORDERS",
+              pausedUntil: null,
+              headline: "Taking Uber Eats orders",
+              detail: "Uber Eats customers can order from you.",
+            });
+            expect(view.resumeNote).toBeNull();
+            viewOf(await resumeOrderingRaw(ownerToken, restaurantId));
+          }
+        );
+      }
+
+      await allure.step(
+        "An Uber Eats order during the main pause is taken",
+        async () => {
+          viewOf(
+            await pauseOrderingRaw(ownerToken, restaurantId, {
+              choice: "UNTIL_RESUMED",
+            })
+          );
+          try {
+            const before = (await listOrders(ownerToken, restaurantId))
+              .totalCount;
+            const res = await injectMarketplaceOrderRaw(adminToken, {
+              restaurantId,
+              fulfillment: "PICKUP",
+            });
+            expect(res.status, JSON.stringify(res.data)).toBe(200);
+            const order = await getOrderByIdRaw(
+              ownerToken,
+              res.data.data?.orderId ?? ""
+            );
+            expect(
+              (order.data as { externalPlatform?: string }).externalPlatform
+            ).toBe("UBER_EATS");
+            expect(
+              (await listOrders(ownerToken, restaurantId)).totalCount
+            ).toBe(before + 1);
+          } finally {
+            viewOf(await resumeOrderingRaw(ownerToken, restaurantId));
+          }
+        }
+      );
+
+      await allure.step(
+        "The store was told nothing, and refused nothing",
+        async () => {
+          expect(await pushesSince(since)).toEqual([]);
+          const denials = (await fakeStoreCalls(uberStore)).filter(
+            (c) => c.method === "denyOrder" && c.at >= since
+          );
+          expect(denials).toEqual([]);
+          expect(uberRow(await status()).mode).toBe("TAKING_ORDERS");
+        }
+      );
+    });
+
+    test("TC-2412: with the box ticked the store is paused with the main pause's end, and resuming online orders leaves it paused", async () => {
+      await allure.description(
+        "Pause online orders for 1 hour with alsoPauseMarketplaces [the store's id] (what the dashboard, " +
+          "the POS and the Owner app send when the box is ticked): the Uber Eats row is PAUSED with exactly " +
+          "the main pause's end, the store is told OFFLINE until it, and an Uber Eats order is refused " +
+          "(409 MARKETPLACE_INGEST_STORE_NOT_ACCEPTING). Resume online orders: the store's pause stays on, " +
+          "with the resume note, and the store is told nothing. Resume Uber Eats: told ONLINE. Then: the box " +
+          "lengthens a shorter Uber Eats pause to the main end; `true` with Until I turn it back on pauses " +
+          "the store with no end."
+      );
+      const refusedNow = async () => {
+        const res = await injectMarketplaceOrderRaw(adminToken, {
+          restaurantId,
+          fulfillment: "PICKUP",
+        });
+        expect(res.status, JSON.stringify(res.data)).toBe(409);
+        expect(res.data.error).toBe("MARKETPLACE_INGEST_STORE_NOT_ACCEPTING");
+      };
+
+      let mainEnd = "";
+      await allure.step(
+        "1 hour with the box ticked: the store is paused with the same end",
+        async () => {
+          const view = viewOf(
+            await pauseOrderingRaw(ownerToken, restaurantId, {
+              choice: "MINUTES_60",
+              alsoPauseMarketplaces: [uberId],
+            })
+          );
+          expect(view.state).toBe("PAUSED");
+          mainEnd = view.pausedUntil ?? "";
+          expect(ms(mainEnd)).toBeGreaterThan(Date.now() + 55 * 60_000);
+          const row = uberRow(view);
+          expect(row.mode).toBe("PAUSED");
+          expect(row.pausedUntil).toBe(mainEnd);
+          expect(normalizeSpaces(row.headline)).toBe(
+            `Uber Eats orders paused until ${when(mainEnd)}`
+          );
+          await expectLastPush("OFFLINE", mainEnd);
+          await refusedNow();
+        }
+      );
+
+      await allure.step(
+        "Resume online orders: the Uber Eats pause stays on",
+        async () => {
+          const since = new Date().toISOString();
+          const view = viewOf(
+            await resumeOrderingRaw(ownerToken, restaurantId)
+          );
+          expect(view.state).toBe("OPEN");
+          expect(view.acceptingOrders).toBe(true);
+          const row = uberRow(view);
+          expect(row.mode).toBe("PAUSED");
+          expect(row.pausedUntil).toBe(mainEnd);
+          expect(normalizeSpaces(view.resumeNote ?? "")).toBe(
+            `Uber Eats orders stay paused until ${when(mainEnd)}, because the Uber Eats pause is still on.`
+          );
+          expect(await pushesSince(since)).toEqual([]);
+          await refusedNow();
+          viewOf(
+            await resumeMarketplaceOrdersRaw(ownerToken, restaurantId, uberId)
+          );
+          await expectLastPush("ONLINE", null);
+        }
+      );
+
+      await allure.step(
+        "The box lengthens a shorter Uber Eats pause to the main end",
+        async () => {
+          const short = uberRow(
+            viewOf(
+              await pauseMarketplaceOrdersRaw(
+                ownerToken,
+                restaurantId,
+                uberId,
+                {
+                  choice: "MINUTES_30",
+                }
+              )
+            )
+          ).pausedUntil;
+          const view = viewOf(
+            await pauseOrderingRaw(ownerToken, restaurantId, {
+              choice: "MINUTES_60",
+              alsoPauseMarketplaces: [uberId],
+            })
+          );
+          const row = uberRow(view);
+          expect(ms(row.pausedUntil)).toBeGreaterThan(ms(short));
+          expect(row.pausedUntil).toBe(view.pausedUntil);
+          await expectLastPush("OFFLINE", view.pausedUntil);
+          viewOf(await resumeOrderingRaw(ownerToken, restaurantId));
+          viewOf(
+            await resumeMarketplaceOrdersRaw(ownerToken, restaurantId, uberId)
+          );
+        }
+      );
+
+      await allure.step(
+        "`true` with Until I turn it back on pauses the store with no end",
+        async () => {
+          const view = viewOf(
+            await pauseOrderingRaw(ownerToken, restaurantId, {
+              choice: "UNTIL_RESUMED",
+              alsoPauseMarketplaces: true,
+            })
+          );
+          expect(view.pausedUntil).toBeNull();
+          expect(uberRow(view)).toMatchObject({
+            mode: "PAUSED",
+            pausedUntil: null,
+            headline: "Uber Eats orders paused until you turn it back on",
+          });
+          await expectLastPush("OFFLINE", null);
+          const resumed = viewOf(
+            await resumeOrderingRaw(ownerToken, restaurantId)
+          );
+          expect(uberRow(resumed).mode).toBe("PAUSED");
+          expect(resumed.resumeNote).toBe(
+            "Uber Eats orders stay paused until you turn it back on, because the Uber Eats pause is still on."
+          );
+          viewOf(
+            await resumeMarketplaceOrdersRaw(ownerToken, restaurantId, uberId)
+          );
           await expectLastPush("ONLINE", null);
         }
       );
@@ -654,6 +995,107 @@ test.describe(
           });
         }
       );
+    });
+
+    test("TC-2413: Close the day asks about Uber Eats (pre-ticked); without the field Uber Eats keeps taking orders, with it the store is paused until the next opening", async () => {
+      test.setTimeout(180_000);
+      await allure.description(
+        "Open 6:00 AM – 10:00 PM (Los Angeles). The dashboard's Close Day preview carries the box: " +
+          "'Also pause Uber Eats orders for the same time', 'Uber Eats customers can't order from you until " +
+          "your next opening time.', ticked to start, naming the store. A close without the field (an old " +
+          "client, or the box unticked) stops our own orders for the night but leaves Uber Eats taking " +
+          "orders: the store is told nothing and an Uber Eats order is taken. Open now; the day is closed " +
+          "again (reclose) with the box ticked: the store is paused until the night's own end, told OFFLINE " +
+          "until it, and an Uber Eats order is refused. Open now lifts the night but leaves the Uber Eats " +
+          "pause on; Resume Uber Eats ends it."
+      );
+      await setHours(false);
+      try {
+        await allure.step("The preview offers the box, ticked", async () => {
+          const res = await dayClosePreviewWebRaw(ownerToken, restaurantId);
+          expect(res.status, JSON.stringify(res.data)).toBe(200);
+          expect(res.data.data?.alsoPauseMarketplaces).toEqual({
+            label: "Also pause Uber Eats orders for the same time",
+            hint: "Uber Eats customers can't order from you until your next opening time.",
+            default: true,
+            stores: [
+              {
+                connectionId: uberId,
+                platform: "UBER_EATS",
+                name: "Uber Eats",
+              },
+            ],
+          });
+        });
+
+        await allure.step(
+          "A close without the field leaves Uber Eats taking orders",
+          async () => {
+            const since = new Date().toISOString();
+            const closed = await closeDayWebRaw(ownerToken, restaurantId, {
+              depositAmount: 0,
+            });
+            expect(closed.status, JSON.stringify(closed.data)).toBe(201);
+            const view = await status();
+            expect(view.state).toBe("CLOSED_FOR_NIGHT");
+            expect(uberRow(view).mode).toBe("TAKING_ORDERS");
+            const res = await injectMarketplaceOrderRaw(adminToken, {
+              restaurantId,
+              fulfillment: "PICKUP",
+            });
+            expect(res.status, JSON.stringify(res.data)).toBe(200);
+            expect(await pushesSince(since)).toEqual([]);
+            viewOf(await resumeOrderingRaw(ownerToken, restaurantId));
+          }
+        );
+
+        await allure.step(
+          "Closed again with the box ticked: the store is paused until the next opening",
+          async () => {
+            const closed = await closeDayWebRaw(ownerToken, restaurantId, {
+              depositAmount: 0,
+              reclose: true,
+              alsoPauseMarketplaces: [uberId],
+            });
+            expect(closed.status, JSON.stringify(closed.data)).toBe(201);
+            const view = await status();
+            expect(view.state).toBe("CLOSED_FOR_NIGHT");
+            const reopens = view.nightResumesAt ?? "";
+            expect(ms(reopens)).toBeGreaterThan(Date.now());
+            const row = uberRow(view);
+            expect(row.mode).toBe("PAUSED");
+            expect(row.pausedUntil).toBe(reopens);
+            await expectLastPush("OFFLINE", reopens);
+            const res = await injectMarketplaceOrderRaw(adminToken, {
+              restaurantId,
+              fulfillment: "PICKUP",
+            });
+            expect(res.status, JSON.stringify(res.data)).toBe(409);
+            expect(res.data.error).toBe(
+              "MARKETPLACE_INGEST_STORE_NOT_ACCEPTING"
+            );
+          }
+        );
+
+        await allure.step(
+          "Open now lifts the night, not the Uber Eats pause",
+          async () => {
+            const view = viewOf(
+              await resumeOrderingRaw(ownerToken, restaurantId)
+            );
+            expect(view.state).not.toBe("CLOSED_FOR_NIGHT");
+            expect(uberRow(view).mode).toBe("PAUSED");
+            const back = viewOf(
+              await resumeMarketplaceOrdersRaw(ownerToken, restaurantId, uberId)
+            );
+            expect(uberRow(back).mode).toBe("TAKING_ORDERS");
+            await expectLastPush("ONLINE", null);
+          }
+        );
+      } finally {
+        await resumeOrderingRaw(ownerToken, restaurantId).catch(() => {});
+        await setHours(true);
+      }
     });
   }
 );
