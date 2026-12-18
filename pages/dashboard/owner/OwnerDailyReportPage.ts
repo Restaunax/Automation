@@ -1,4 +1,4 @@
-import { type Page, expect } from "@playwright/test";
+import { type Locator, type Page, expect } from "@playwright/test";
 
 /**
  * OwnerDailyReportPage — the owner "Daily Report" tab (Store Operations →
@@ -41,11 +41,55 @@ export const createOwnerDailyReportPage = (page: Page) => {
     await expect(ordersTile()).toBeVisible({ timeout: 10_000 });
   };
 
+  /** Straight to the Daily Report (?tab=store-daily-close). */
+  const gotoDailyReport = async (restaurantId: string) => {
+    await page.goto(
+      `/restaurant/restaurantId/${restaurantId}/restaurantManagement?tab=store-daily-close`,
+      { waitUntil: "domcontentloaded" }
+    );
+    await expect(
+      page.getByRole("heading", { name: "Daily Report", level: 1 })
+    ).toBeVisible({ timeout: 25_000 });
+  };
+
+  // ── The Close Day wizard (CloseDayWizardDialog.tsx) ──────────────────────
+  /** "Close Day" opens the wizard; the dialog is named by its title. */
+  const openCloseDayWizard = async (): Promise<Locator> => {
+    await page.getByRole("button", { name: "Close Day" }).click();
+    const dialog = page.getByRole("dialog", { name: "Close Day" });
+    await expect(dialog.getByText(/^Business day: /)).toBeVisible({
+      timeout: 20_000,
+    });
+    return dialog;
+  };
+  /** The last step's "Stop orders on … until the next opening?" switch. */
+  const CLOSE_DAY_PAUSE_LABEL =
+    "Stop orders on your website, app, phone, registers and kiosks until the next opening?" as const;
+  /** Its input (the data-testid lands on MUI's root span; this Switch's
+   *  input carries no `switch` role, so it reads as a checkbox). */
+  const closeDayPauseSwitch = (dialog: Locator): Locator =>
+    dialog.getByTestId("close-day-pause-ordering").locator("input");
+  /** The "Also pause Uber Eats orders for the same time" box under it (the
+   *  server's label and line), and that line. */
+  const closeDayAlsoPauseBox = (dialog: Locator): Locator =>
+    dialog.getByRole("checkbox", {
+      name: "Also pause Uber Eats orders for the same time",
+      exact: true,
+    });
+  const closeDayAlsoPauseHint = (dialog: Locator): Locator =>
+    dialog.locator("#close-day-also-pause-marketplaces-hint");
+
   const assertNoLoadError = () =>
     expect(page.getByText("Failed to load", { exact: false })).toHaveCount(0);
 
   return {
     navigateToDailyReportTab,
+    gotoDailyReport,
+    openCloseDayWizard,
+    CLOSE_DAY_PAUSE_LABEL,
+    closeDayPauseSwitch,
+    closeDayAlsoPauseBox,
+    closeDayAlsoPauseHint,
     comparisonsSection,
     netSalesTile,
     ordersTile,

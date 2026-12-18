@@ -429,9 +429,10 @@ export const RELEASED_ON_QA = {
   /** The dashboard half: Store status's four choices and the Uber Eats row,
    *  the renamed Uber Eats card ("Delivery apps", "Take Uber Eats orders on
    *  the Uber tablet instead", Details), the order sheet's Uber Eats code
-   *  and Ready question, and the sold-out dialog's Uber Eats line. Deployed
-   *  separately from the backend. Flip with `pauseAndUberEats`, once
-   *  TC-2406..2409, TC-2416 and the reworded TC-2378..2380 are green on QA. */
+   *  and Ready question, the sold-out dialog's Uber Eats line, and the Close
+   *  Day wizard's Uber Eats box. Deployed separately from the backend. Flip
+   *  with `pauseAndUberEats`, once TC-2406..2409, TC-2416, TC-2417 and the
+   *  reworded TC-2378..2380 are green on QA. */
   pauseAndUberEatsDashboard: false,
 };
 

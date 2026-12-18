@@ -1,8 +1,8 @@
 /**
  * 47-pause-and-uber-eats.spec.ts — the owner's screens for pausing orders,
  * pausing Uber Eats on its own, and the Uber Eats words (TC-2406 → TC-2409,
- * TC-2416; RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only
- * launch).
+ * TC-2416, TC-2417; RestauNax feat/marketplace-menu-stage, the Uber Eats
+ * orders-only launch).
  *
  * The fake Uber Eats store (`POST /api/e2e/marketplace-order`) stands in for
  * Uber: what it was told is read back through `marketplace-calls`.
@@ -44,11 +44,17 @@
  *         paused with the same end (the store told OFFLINE until it); the
  *         card's resume note says Uber Eats stays paused, Resume now lifts
  *         only the main pause, and the row's own Resume ends the other.
+ * TC-2417 Daily Report → Close Day, last step (hours 6 AM – 10 PM): "Stop
+ *         orders on your website, app, phone, registers and kiosks until the
+ *         next opening?" on, and "Also pause Uber Eats orders for the same
+ *         time" ticked with the server's day-close line; closed as it is, the
+ *         night is closed and Uber Eats is paused until the opening (told
+ *         OFFLINE until it; Store status's row says so).
  *
  * Two throwaway tenants (fresh owner, one published restaurant each): one
- * with the fake Uber Eats store for TC-2406..2408 and TC-2416, and one that
- * starts with none for TC-2409. Removed in afterAll after the connections are
- * let go.
+ * with the fake Uber Eats store for TC-2406..2408, TC-2416 and TC-2417, and
+ * one that starts with none for TC-2409. Removed in afterAll after the
+ * connections are let go.
  *
  * Deploy gates: `RELEASED_ON_QA.pauseAndUberEats` (backend) and
  * `pauseAndUberEatsDashboard` (these screens), and `marketplaceOrders` for
@@ -58,12 +64,13 @@ import type { Page } from "@playwright/test";
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
 import { createMarketplacesPage } from "../../../pages/dashboard/owner/MarketplacesPage";
+import { createOwnerDailyReportPage } from "../../../pages/dashboard/owner/OwnerDailyReportPage";
 import { createOrderingPausePage } from "../../../pages/dashboard/owner/OrderingPausePage";
 import { createOwnerOrdersPage } from "../../../pages/dashboard/owner/OwnerOrdersPage";
 import { createMenuAvailabilityPage } from "../../../pages/dashboard/restaurant/MenuManagementPage";
 import { loginViaUi, type UiLoginSession } from "../../../utils/auth";
 import { e2e } from "../../../utils/e2eSupport";
-import { DESKTOP } from "../../../utils/humanQa";
+import { DESKTOP, expectSeenByUser } from "../../../utils/humanQa";
 import { generateRunId } from "../../../utils/testData";
 import {
   apiLogin,
@@ -75,6 +82,7 @@ import {
   ensureBusinessHours,
   ensureTaxRate,
   getOrderByIdRaw,
+  setBusinessHoursApi,
   setRestaurantPublishedApi,
   updateRestaurantSettingsApi,
 } from "../../../utils/apiHelper";
@@ -115,6 +123,17 @@ const HINT_TIMED =
   "Uber Eats customers can't order from you until your pause ends.";
 const HINT_UNTIMED =
   "Uber Eats customers can't order from you until you turn Uber Eats orders back on.";
+const HINT_DAY_CLOSE =
+  "Uber Eats customers can't order from you until your next opening time.";
+const DAYS = [
+  "MONDAY",
+  "TUESDAY",
+  "WEDNESDAY",
+  "THURSDAY",
+  "FRIDAY",
+  "SATURDAY",
+  "SUNDAY",
+];
 
 interface Injected {
   orderId: string;
@@ -196,6 +215,19 @@ test.describe(
     const status = () => orderingStatusView(ownerToken, restaurantId);
     const uberRowOf = async () =>
       (await status()).marketplaces.find((r) => r.connectionId === uberId);
+    /** 6:00 AM – 10:00 PM every day, or back to around the clock. */
+    const setHours = (allDay: boolean) =>
+      setBusinessHoursApi(
+        ownerToken,
+        restaurantId,
+        DAYS.map((day) => ({
+          day,
+          openingTime: allDay ? null : "06:00:00",
+          closingTime: allDay ? null : "22:00:00",
+          isClosed: false,
+          is24Hours: allDay,
+        }))
+      );
 
     test.beforeAll(async ({ browser }) => {
       test.setTimeout(240_000);
@@ -930,6 +962,94 @@ test.describe(
           JSON.stringify(lines)
         ).toEqual([]);
       });
+    });
+
+    test("TC-2417: Close Day asks to stop every order until the next opening and to pause Uber Eats too (ticked); closed with the box ticked, Uber Eats is paused until the opening", async () => {
+      test.setTimeout(180_000);
+      await allure.description(
+        "Open 6:00 AM – 10:00 PM. Daily Report → Close Day → the last step: the switch 'Stop orders on your " +
+          "website, app, phone, registers and kiosks until the next opening?' is on, and under it 'Also pause " +
+          "Uber Eats orders for the same time' is ticked to start, with the server's line 'Uber Eats customers " +
+          "can't order from you until your next opening time.' Closed as it is: the day is closed for the " +
+          "night, the server has the Uber Eats store's own pause ending at the night's end, the store is told " +
+          "OFFLINE until it, and Store status's Uber Eats row reads 'Uber Eats orders paused until …'."
+      );
+      const report = createOwnerDailyReportPage(page());
+      const ordering = createOrderingPausePage(page());
+      // Real hours: a restaurant open around the clock reopens "now", so its
+      // night (and the Uber Eats pause with it) would end at once.
+      await setHours(false);
+      try {
+        // The store takes orders here, its own pause off: the box is offered.
+        await resumeMarketplaceOrdersRaw(ownerToken, restaurantId, uberId);
+        await resumeOrderingRaw(ownerToken, restaurantId);
+        expect((await uberRowOf())?.mode).toBe("TAKING_ORDERS");
+
+        await report.gotoDailyReport(restaurantId);
+        const dialog = await report.openCloseDayWizard();
+        await allure.step(
+          "The last step asks to stop every order, and to pause Uber Eats too, ticked",
+          async () => {
+            await dialog.getByRole("button", { name: "Next" }).click();
+            await dialog.getByRole("button", { name: "Next" }).click();
+            const pauseSwitch = report.closeDayPauseSwitch(dialog);
+            await expect(pauseSwitch).toBeChecked();
+            // The switch is named by the question.
+            await expect(pauseSwitch).toHaveAccessibleName(
+              report.CLOSE_DAY_PAUSE_LABEL
+            );
+            await expectSeenByUser(
+              dialog.getByText(report.CLOSE_DAY_PAUSE_LABEL, { exact: true }),
+              "the close-day question"
+            );
+            await expectSeenByUser(
+              report.closeDayAlsoPauseBox(dialog),
+              "the Also pause Uber Eats box"
+            );
+            await expect(report.closeDayAlsoPauseBox(dialog)).toBeChecked();
+            await expect(report.closeDayAlsoPauseHint(dialog)).toHaveText(
+              HINT_DAY_CLOSE
+            );
+          }
+        );
+
+        await allure.step(
+          "Closed with the box ticked: the night is closed and Uber Eats is paused until the opening",
+          async () => {
+            await dialog
+              .getByRole("button", { name: "Close Day", exact: true })
+              .click();
+            await expect(dialog).toBeHidden({ timeout: 20_000 });
+            const view = await status();
+            expect(view.state).toBe("CLOSED_FOR_NIGHT");
+            const reopens = view.nightResumesAt ?? "";
+            expect(new Date(reopens).getTime()).toBeGreaterThan(Date.now());
+            const row = view.marketplaces.find(
+              (r) => r.connectionId === uberId
+            );
+            expect(row?.mode).toBe("PAUSED");
+            expect(row?.pausedUntil).toBe(reopens);
+            await expect
+              .poll(async () => lastStorePush(uberStore), { timeout: 15_000 })
+              .toMatchObject({
+                intent: "OFFLINE",
+                offlineUntil: new Date(reopens).toISOString(),
+              });
+            await ordering.gotoStoreStatus(restaurantId);
+            await expect(
+              ordering.uberRow().getByText(/^Uber Eats orders paused until /)
+            ).toBeVisible({ timeout: 15_000 });
+          }
+        );
+      } finally {
+        await resumeOrderingRaw(ownerToken, restaurantId).catch(() => {});
+        await resumeMarketplaceOrdersRaw(
+          ownerToken,
+          restaurantId,
+          uberId
+        ).catch(() => {});
+        await setHours(true);
+      }
     });
   }
 );
