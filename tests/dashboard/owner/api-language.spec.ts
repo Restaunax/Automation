@@ -11,8 +11,10 @@
  * is what these specs read. "device" never replaces a chosen language;
  * "clear" saves the given locale and sets localeChosen false.
  *
- * Runs on the QA owner (OWNER_EMAIL) and puts the account back to English /
- * not chosen in afterAll. Serial: the cases share that one account.
+ * Runs on its own throwaway owner (minted per run, archived in afterAll),
+ * never the shared OWNER_EMAIL account that ~50 other files sign in as in
+ * parallel: a chosen Spanish there would flip their UI. Serial: the cases
+ * share that one account.
  *
  * Deploy gate: `RELEASED_ON_QA.languagePolicy` (probe: the PATCH answers
  * `localeChosen`). Serial. `@language-policy`.
@@ -20,14 +22,20 @@
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../../fixtures/base";
 import { requireEnv } from "../../../utils/envGate";
-import { apiLogin, apiRequestRaw } from "../../../utils/apiHelper";
+import {
+  apiLogin,
+  apiRequestRaw,
+  createSecondOwner,
+  deleteTestRestaurant,
+} from "../../../utils/apiHelper";
+import { generateRunId } from "../../../utils/testData";
 import {
   probeLanguagePolicy,
   requireRelease,
 } from "../../../utils/releaseGate";
 
-const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
-const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
+const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
+const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 
 const EN = "Locale updated successfully";
 const ES = "Idioma actualizado exitosamente";
@@ -42,9 +50,14 @@ interface LocaleAnswer {
 test.describe.configure({ mode: "serial" });
 
 test.describe("Owner — the language rule (API) @language-policy", () => {
-  requireEnv(["OWNER_EMAIL", "OWNER_PASSWORD"], "the QA owner");
+  requireEnv(
+    ["ADMIN_EMAIL", "ADMIN_PASSWORD"],
+    "the QA admin (the spec mints its own owner)"
+  );
 
   let token = "";
+  let adminToken = "";
+  let rid: string | null = null;
 
   const patch = (
     body: { locale: string; source: "choice" | "device" | "clear" },
@@ -59,13 +72,21 @@ test.describe("Owner — the language rule (API) @language-policy", () => {
     );
 
   test.beforeAll(async () => {
-    token = (await apiLogin(OWNER_EMAIL, OWNER_PASSWORD)).accessToken;
+    adminToken = (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).accessToken;
+    const owner = await createSecondOwner(adminToken, generateRunId(), {
+      alwaysFresh: true,
+    });
+    token = owner.accessToken;
+    rid = owner.restaurantId;
+    // The probe PATCHes too, so it runs on this throwaway owner.
     requireRelease("languagePolicy", await probeLanguagePolicy(token));
   });
 
   test.afterAll(async () => {
-    if (!token) return;
-    await patch({ locale: "en", source: "clear" });
+    if (adminToken && rid)
+      await deleteTestRestaurant(adminToken, rid).catch(() => {
+        /* archive is best-effort; globalTeardown sweeps the users */
+      });
   });
 
   test("TC-2378: no declaration answers English", async () => {

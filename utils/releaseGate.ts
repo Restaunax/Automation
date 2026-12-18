@@ -1330,8 +1330,8 @@ export async function probeBigPartyTables(
 
 /**
  * Is the language rule deployed? `PATCH /api/users/me/locale` answers
- * `localeChosen` only with the change. Mutating, so it restores the account
- * to English / not chosen (`clear`) in the same call.
+ * `localeChosen` only with the change. Mutating (`clear` to English), so call it
+ * ONLY with a throwaway owner's token, never the shared OWNER_EMAIL account.
  */
 export async function probeLanguagePolicy(token: string): Promise<boolean> {
   const res = await apiRequestRaw<{ localeChosen?: unknown }>(

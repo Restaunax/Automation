@@ -219,7 +219,7 @@ test.describe("Owner — accountant package and Daily Report without the add-on 
         want: NOTHING_YET.en,
       },
       {
-        name: "ES by Accept-Language",
+        name: "ES by X-App-Language",
         extra: "",
         headers: { "Accept-Language": "es", "X-App-Language": "es" },
         want: NOTHING_YET.es,
