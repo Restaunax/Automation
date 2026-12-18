@@ -119,7 +119,7 @@ test.describe("Card total minimum ($0.50) — quote and PaymentIntent (API)", ()
         orderItems: [{ menuItemId: cheapId, quantity: 1 }],
       },
       undefined,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(issuesOf(es.data)[0]?.message).toBe(ES);
   });

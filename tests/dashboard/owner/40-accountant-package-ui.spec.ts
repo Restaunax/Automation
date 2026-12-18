@@ -215,20 +215,20 @@ test.describe("Owner — accountant package and Daily Report without the add-on 
       {
         name: "EN",
         extra: "&lang=en",
-        headers: { "Accept-Language": "en" },
+        headers: { "Accept-Language": "en", "X-App-Language": "en" },
         want: NOTHING_YET.en,
       },
       {
         name: "ES by Accept-Language",
         extra: "",
-        headers: { "Accept-Language": "es" },
+        headers: { "Accept-Language": "es", "X-App-Language": "es" },
         want: NOTHING_YET.es,
       },
       // The dashboard sends the language it is showing (lang=), which wins.
       {
         name: "ES by lang=",
         extra: "&lang=es",
-        headers: { "Accept-Language": "en" },
+        headers: { "Accept-Language": "en", "X-App-Language": "en" },
         want: NOTHING_YET.es,
       },
     ];

@@ -316,19 +316,19 @@ test.describe("Accountant access — invite, read-only, other clients invisible,
       {
         name: "EN",
         extra: "&lang=en",
-        headers: { "X-App-Language": "en" },
+        headers: { "X-App-Language": "en", "Accept-Language": "en" },
         want: "Nothing to include yet: the most recent days are added once they're closed or over.",
       },
       {
         name: "ES by X-App-Language",
         extra: "",
-        headers: { "X-App-Language": "es" },
+        headers: { "X-App-Language": "es", "Accept-Language": "es" },
         want: "Todavía no hay nada que incluir: los días más recientes se agregan cuando se cierran o terminan.",
       },
       {
         name: "ES by lang=",
         extra: "&lang=es",
-        headers: { "X-App-Language": "en" },
+        headers: { "X-App-Language": "en", "Accept-Language": "en" },
         want: "Todavía no hay nada que incluir: los días más recientes se agregan cuando se cierran o terminan.",
       },
     ];

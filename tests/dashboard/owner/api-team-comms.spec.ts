@@ -100,7 +100,10 @@ test.describe("Team comms — mobile clock-in + staff announcements (API) @team-
     body?: unknown,
     lang = "en"
   ) =>
-    apiRequestRaw<Rec>(method, path, body, token, { "Accept-Language": lang });
+    apiRequestRaw<Rec>(method, path, body, token, {
+      "Accept-Language": lang,
+      "X-App-Language": lang,
+    });
   const settingsUrl = () =>
     `/api/staff/payroll/${restaurantId}/mobile-clock-in`;
   const clockUrl = (p = "") =>

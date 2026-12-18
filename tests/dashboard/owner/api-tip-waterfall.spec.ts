@@ -556,6 +556,7 @@ test.describe("Tip-out waterfall (API)", () => {
         body,
         {
           "X-App-Language": "es",
+          "Accept-Language": "es",
         }
       );
       expect(String(rEs.data.message), label).toMatch(es);
@@ -612,6 +613,7 @@ test.describe("Tip-out waterfall (API)", () => {
       credit,
       {
         "X-App-Language": "es",
+        "Accept-Language": "es",
       }
     );
     expect(String(es.data.message)).toMatch(

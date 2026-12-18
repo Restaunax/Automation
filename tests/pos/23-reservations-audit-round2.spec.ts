@@ -780,7 +780,10 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
     const since = Date.now() - 1000;
     const t = await fresh("langes");
     await setZone(t, zoneAtLocalHour(10));
-    const es = { "Accept-Language": "es-MX,es;q=0.9,en;q=0.5" };
+    const es = {
+      "Accept-Language": "es-MX,es;q=0.9,en;q=0.5",
+      "X-App-Language": "es",
+    };
     const guestEmail = email("es");
 
     // A Saturday, so a weekday name with an accent would show up if there were one.
@@ -891,7 +894,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
       expect(res.status, msg(res.data)).toBe(201);
       return guestPhone;
     };
-    const es = await join({ "Accept-Language": "es" });
+    const es = await join({ "Accept-Language": "es", "X-App-Language": "es" });
     const inSpanish = await waitForSms(es, since, /lista de espera/);
     expect(inSpanish).toMatch(GSM7);
     expect(inSpanish).not.toMatch(/You're on the list/);
@@ -929,7 +932,7 @@ test.describe("POS — Reservations audit, round 2 @reservations-phase4", () => 
         guestEmail: staffEmail,
       },
       t.token,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(staff.status, msg(staff.data)).toBeLessThan(300);
     expect(unwrap(staff).guestLocale ?? null).toBeNull();
