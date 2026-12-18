@@ -96,7 +96,7 @@ test.describe("Owner — tables you push together: suggestions from the floor pl
       `/restaurant/${restaurantId}/table-combinations/suggestions`,
       undefined,
       ownerToken,
-      lang ? { "Accept-Language": lang } : undefined
+      lang ? { "Accept-Language": lang, "X-App-Language": lang } : undefined
     );
 
   const suggestions = async (

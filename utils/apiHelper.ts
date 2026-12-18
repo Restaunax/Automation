@@ -2336,7 +2336,9 @@ export function getActiveDealsPublic(
     undefined,
     opts.lang || opts.v2
       ? {
-          ...(opts.lang ? { "Accept-Language": opts.lang } : {}),
+          ...(opts.lang
+            ? { "Accept-Language": opts.lang, "X-App-Language": opts.lang }
+            : {}),
           ...(opts.v2 ? { "X-Promotions-Version": "2" } : {}),
         }
       : undefined
@@ -7110,7 +7112,7 @@ export function getRestaurantDetailsPublicRaw(
 export function getRestaurantSettingsRaw(
   accessToken: string,
   restaurantId: string,
-  /** e.g. { "Accept-Language": "es" } — server-resolved text follows it. */
+  /** e.g. { "Accept-Language": "es", "X-App-Language": "es" } — server-resolved text follows it. */
   headers?: Record<string, string>
 ): Promise<RawResponse<Record<string, unknown>>> {
   return apiRequestRaw(
@@ -7418,7 +7420,7 @@ export function tipsRaw<T = { data?: LooseJson; message?: string }>(
   method: Method,
   path: string,
   body?: unknown,
-  /** e.g. { "Accept-Language": "es" } for messages in Spanish. */
+  /** e.g. { "Accept-Language": "es", "X-App-Language": "es" } for messages in Spanish. */
   headers?: Record<string, string>
 ): Promise<RawResponse<T>> {
   return apiRequestRaw(

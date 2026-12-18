@@ -58,7 +58,11 @@ async function upload(
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   const res = await fetch(`${BACKEND_URL}${path}`, {
     method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "Accept-Language": language },
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Accept-Language": language,
+      "X-App-Language": language,
+    },
     body: form,
   });
   const text = await res.text();
@@ -164,7 +168,7 @@ test.describe("Growth A — prime cost, staff import, cash tip-out sheet (API) @
       `${pc()}/weeks/${weekStart}`,
       { foodCents: -1 },
       ownerToken,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(neg.status).toBe(400);
     expect(neg.data.message).toBe("Ingresa cada costo como 0 o más.");
@@ -385,7 +389,7 @@ test.describe("Growth A — prime cost, staff import, cash tip-out sheet (API) @
         lines: [{ staffMemberId: importedId, amountCents: 100 }],
       },
       ownerToken,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(pay.status).toBe(400);
     expect((pay.data.details as Rec).code).toBe("DRAWER_NOT_OPEN");

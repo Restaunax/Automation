@@ -156,7 +156,10 @@ test.describe("Shift checkout at clock-out (POS API)", () => {
   });
 
   test("TC-1501: the checkout reads back the shift with resolved labels and the estimate note", async () => {
-    const res = await get(checkoutToken, { "accept-language": "en" });
+    const res = await get(checkoutToken, {
+      "accept-language": "en",
+      "X-App-Language": "en",
+    });
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const c = res.data.data as Rec;
     expect(c.shift.id).toBe(shiftId);
@@ -192,7 +195,10 @@ test.describe("Shift checkout at clock-out (POS API)", () => {
   });
 
   test("TC-1502: labels follow the request language", async () => {
-    const res = await get(checkoutToken, { "accept-language": "es" });
+    const res = await get(checkoutToken, {
+      "accept-language": "es",
+      "X-App-Language": "es",
+    });
     expect(res.status).toBe(200);
     const c = res.data.data as Rec;
     expect(c.title).toBe("Cierre de turno");

@@ -865,7 +865,7 @@ test.describe("Paid add-ons outside the back office gate their routes (API)", ()
       "/api/menu-tv/me",
       undefined,
       tvToken,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     // D1: never 401/403 for the TV — 200, empty menu, a resolved message.
     expect(paused.status).toBe(200);

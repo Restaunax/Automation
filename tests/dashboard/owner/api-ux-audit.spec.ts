@@ -401,6 +401,7 @@ test.describe("UX-audit fixes (API)", () => {
     const read = async (lang: string) => {
       const r = await getRestaurantSettingsRaw(ownerToken, restaurantId, {
         "Accept-Language": lang,
+        "X-App-Language": lang,
       });
       expect(r.status).toBe(200);
       return r.data as Rec;
@@ -448,7 +449,7 @@ test.describe("UX-audit fixes (API)", () => {
       "/settings",
       undefined,
       undefined,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(tablet.status).toBe(200);
     const reasons = (tablet.data.data ?? tablet.data).posApprovalPolicy.reasons;

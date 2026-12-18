@@ -59,7 +59,7 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
 
 type Rec = Record<string, LooseJson>;
 const cents = (d: number) => Math.round(d * 100);
-const ES = { "Accept-Language": "es" };
+const ES = { "Accept-Language": "es", "X-App-Language": "es" };
 
 /** The online card fee on a share (cents), the backend's rule: 2.9% + $0.30,
  *  floored to the 3% network cap, never above the share. */

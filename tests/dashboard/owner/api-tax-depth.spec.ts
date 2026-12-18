@@ -441,7 +441,7 @@ test.describe("Sales tax depth — rates, classes, periods, certificates, DAVO f
       "/api/tablet/tax-exempt-certificates",
       undefined,
       tablet,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(res.status).toBe(200);
     const row = list(res.data.data).find((c) => c.id === certificateId);

@@ -78,7 +78,9 @@ export const complianceRulesRaw = (
     `/api/compliance/${rid}/rules${opts.date ? `?date=${encodeURIComponent(opts.date)}` : ""}`,
     undefined,
     token,
-    opts.lang ? { "Accept-Language": opts.lang } : undefined
+    opts.lang
+      ? { "Accept-Language": opts.lang, "X-App-Language": opts.lang }
+      : undefined
   );
 
 /**

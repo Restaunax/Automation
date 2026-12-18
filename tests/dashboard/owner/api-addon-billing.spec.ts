@@ -984,7 +984,7 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
       `/restaurant/restaurantId/${restaurantId}/features`,
       undefined,
       ownerToken,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(list(es.data.data?.availableProducts)[0]?.reasonText).toBe(
       MSG.reasonTextEs
@@ -1220,7 +1220,7 @@ test.describe("Add-on billing — Add-ons page, requests, refusals, RestauNax Te
       `/api/menu-tv/restaurants/${seedId}/pair-billing`,
       undefined,
       seedToken,
-      { "Accept-Language": lang }
+      { "Accept-Language": lang, "X-App-Language": lang }
     );
   const needSeed = () =>
     test.skip(

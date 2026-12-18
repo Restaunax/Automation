@@ -258,7 +258,7 @@ test.describe("Back-office setup interview (API) @staff-setup", () => {
       ownerToken,
       restaurantId,
       { ...ANSWERS, payrollMode: "RESTAUNAX_PAYROLL" },
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(res.status, JSON.stringify(res.data)).toBe(200);
     const skipped = list((res.data.data as Rec).skipped);

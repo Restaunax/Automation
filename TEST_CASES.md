@@ -4645,3 +4645,15 @@ customers; QA sends no SMS, so the texted code is the fixed test code.
 | **TC-2375** | Dashboard: a late guest cancel without Refund anyway keeps the deposit.                                                                 |
 | **TC-2376** | Dashboard, Close this day: the dialog counts bookings and money, then cancels and refunds them all.                                     |
 | **TC-2377** | Dashboard: closing a date with bookings on it offers to settle them; saying no leaves them, the row's button does it later.             |
+
+## TC-2378 → TC-2382 — The language rule (RestauNax feat/language-known-else-english)
+
+### `dashboard/owner/api-language.spec.ts`
+
+| TC          | What it checks                            |
+| ----------- | ----------------------------------------- |
+| **TC-2378** | No declaration answers English.           |
+| **TC-2379** | Accept-Language es alone answers English. |
+| **TC-2380** | X-App-Language es answers Spanish.        |
+| **TC-2381** | A device update never replaces a choice.  |
+| **TC-2382** | Clear forgets the choice.                 |

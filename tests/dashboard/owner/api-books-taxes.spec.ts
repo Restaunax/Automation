@@ -299,7 +299,7 @@ test.describe("Books & taxes — tax calendar, year-end package, card deposits (
       "GET",
       "/tax-calendar",
       undefined,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     const esItems = list((es.data.data as Rec).items);
     expect(String(esItems.find((i) => i.kind === "SALES_TAX")?.title)).toMatch(

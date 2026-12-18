@@ -158,7 +158,10 @@ test.describe(
      * changing the key alone flips straight back.
      */
     const setLocale = async (locale: "en" | "es") => {
-      const saved = await usersRaw(owner, "PATCH", "/me/locale", { locale });
+      const saved = await usersRaw(owner, "PATCH", "/me/locale", {
+        locale,
+        source: "clear",
+      });
       expect(saved.status, JSON.stringify(saved.data)).toBe(200);
       await page().evaluate((lng) => {
         localStorage.setItem("i18nextLng", lng);
