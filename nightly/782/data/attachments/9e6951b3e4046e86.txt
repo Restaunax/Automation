@@ -1,0 +1,1 @@
+[gc-chain] chain group left on QA (no admin delete; members established): "Auto GC chain 49def5ec" (6992c4c6-d5e1-41b0-95ec-a57d0c1e32a7)
