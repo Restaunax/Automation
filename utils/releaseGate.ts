@@ -441,10 +441,18 @@ export const RELEASED_ON_QA = {
    *  `scheduledEnd`, and the dashboard shows the line. Backend and dashboard
    *  deploy together. Flip once it is on QA and TC-2423..2426 are green. */
   uberScheduledWindow: false,
-  /** The dashboard half of Task 29: the window line and change note on the
-   *  Orders list and sheet (`data-testid` `order-scheduled-window`). Deployed
-   *  separately from the backend. Flip with `uberScheduledWindow`. */
+  /** The dashboard half of Tasks 29 and 30: the Orders list's "Placed" /
+   *  "Wanted" lines and "Scheduled" chip, and the sheet's "Scheduled order"
+   *  block with the change note. Deployed separately from the backend. Flip
+   *  with `uberScheduledWindow`. */
   uberScheduledWindowDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage, Task 30: the backend writes the
+   *  window as separate pieces (`externalScheduledWanted`, `…Summary`,
+   *  `…ReleaseNote`) and keeps the window a change replaced
+   *  (`externalScheduledPrevStart/End`), so the change note says "(was …)".
+   *  Ships with Task 29. Flip with `uberScheduledWindow`, once TC-2423..2426
+   *  are green on QA. */
+  uberScheduledWindowTimes: false,
   /** RestauNax feat/language-known-else-english (backend): the API answers in
    *  the language a client declares with `X-App-Language: en|es` and ignores
    *  `Accept-Language`; `PATCH /api/users/me/locale` takes
@@ -585,7 +593,9 @@ const REASON: Record<ReleasePart, string> = {
   uberScheduledWindow:
     "Uber Eats scheduled orders' delivery window (RestauNax feat/marketplace-menu-stage, Task 29) is not on this environment yet: POST /api/e2e/marketplace-order-window answers 404",
   uberScheduledWindowDashboard:
-    "The Uber Eats delivery window on the Orders list and sheet (RestauNax feat/marketplace-menu-stage, Task 29) is not on this dashboard yet: no served script holds the order-scheduled-window test id",
+    "The Uber Eats order-for-later times on the Orders list and sheet (RestauNax feat/marketplace-menu-stage, Tasks 29-30) are not on this dashboard yet: locales/en/orders.json has no details.marketplaceWindow.wanted",
+  uberScheduledWindowTimes:
+    "The Uber Eats window pieces and the change note's \"(was …)\" (RestauNax feat/marketplace-menu-stage, Task 30) are not on this backend yet: the fake store's answer has no externalScheduledWanted",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1516,48 +1526,35 @@ export async function probeUberScheduledWindow(
 }
 
 /**
- * Is the dashboard's delivery-window line deployed? The text is the server's,
- * so there is no locale key to read: look for the `order-scheduled-window`
- * test id in what the dashboard serves. A dev server answers the source file;
- * a build keeps it in a lazy chunk, found by following the script and chunk
- * names from index.html (bounded). Read-only, no auth.
+ * Is the dashboard's Uber Eats order-for-later layout deployed (Tasks 29-30)?
+ * `locales/en/orders.json` has `details.marketplaceWindow.wanted` (the list
+ * row's "Wanted" label) only with it. Read-only, no auth.
  */
 export async function probeUberScheduledWindowDashboard(): Promise<boolean> {
-  const base = FRONTEND_URL.replace(/\/+$/, "");
-  const NEEDLE = "order-scheduled-window";
-  const get = async (url: string): Promise<string | null> => {
-    try {
-      const res = await fetch(url);
-      return res.ok ? await res.text() : null;
-    } catch {
-      return null;
-    }
-  };
-  const dev = await get(
-    `${base}/src/components/OrderStatistics/OrderDetailsDialog.tsx`
-  );
-  if (dev?.includes(NEEDLE)) return true;
-  const html = await get(`${base}/`);
-  if (!html) return false;
-  const queue: string[] = [
-    ...html.matchAll(/(?:src|href)="(\/[^"]+\.js)"/g),
-  ].map((m) => m[1] ?? "");
-  const seen = new Set<string>(queue);
-  for (let i = 0; i < queue.length && i < 300; i++) {
-    const path = queue[i] ?? "";
-    const js = await get(`${base}${path}`);
-    if (!js) continue;
-    if (js.includes(NEEDLE)) return true;
-    const dir = path.replace(/[^/]+$/, "");
-    for (const m of js.matchAll(/["'`]\.?\/?([\w.-]+\.js)["'`]/g)) {
-      const next = `${dir}${m[1] ?? ""}`;
-      if (!seen.has(next)) {
-        seen.add(next);
-        queue.push(next);
-      }
-    }
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/orders.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      details?: { marketplaceWindow?: { wanted?: unknown } };
+    };
+    return typeof json.details?.marketplaceWindow?.wanted === "string";
+  } catch {
+    return false;
   }
-  return false;
+}
+
+/**
+ * Does the backend write the window as separate pieces (Task 30)? Read off
+ * the fake store's answer for a scheduled order (`marketplace-order` returns
+ * the stored window with the server's text): `externalScheduledWanted` is new
+ * with the change. No request of its own.
+ */
+export function hasUberScheduledWindowPieces(answer: {
+  externalScheduledWanted?: unknown;
+}): boolean {
+  return typeof answer.externalScheduledWanted === "string";
 }
 
 /**
