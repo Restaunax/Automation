@@ -338,7 +338,7 @@ test.describe("Books exports — Simple accounts, QuickBooks / Xero files, sales
     const csv = await downloadRaw(
       ownerToken,
       `/api/accounting/${restaurantId}/sales-summary.csv${range()}`,
-      { "Accept-Language": "en" }
+      { "Accept-Language": "en", "X-App-Language": "en" }
     );
     expect(csv.status).toBe(200);
     const rows = rowsOf(csv.body.toString("utf8").replace(/^\uFEFF/, ""));

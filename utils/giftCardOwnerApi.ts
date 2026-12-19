@@ -52,7 +52,7 @@ const scopeHeaders = (
   lang?: "en" | "es"
 ): Record<string, string> => ({
   ...("restaurantId" in scope ? { "X-Restaurant-Id": scope.restaurantId } : {}),
-  ...(lang ? { "Accept-Language": lang } : {}),
+  ...(lang ? { "Accept-Language": lang, "X-App-Language": lang } : {}),
 });
 
 /** Any owner gift card call for a restaurant or a chain. */

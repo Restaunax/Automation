@@ -711,7 +711,7 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
       await apiRequestRaw(
         "PATCH",
         "/api/users/me/locale",
-        { locale: "en" },
+        { locale: "en", source: "clear" },
         t.token
       );
       await page.evaluate(() => localStorage.setItem("i18nextLng", "en"));

@@ -86,7 +86,10 @@ test.describe("Manager dashboard role (API)", () => {
     body?: unknown,
     lang = "en"
   ) =>
-    apiRequestRaw<Rec>(method, path, body, token, { "Accept-Language": lang });
+    apiRequestRaw<Rec>(method, path, body, token, {
+      "Accept-Language": lang,
+      "X-App-Language": lang,
+    });
 
   test.beforeAll(async () => {
     test.setTimeout(240_000);

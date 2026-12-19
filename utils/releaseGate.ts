@@ -26,7 +26,7 @@
  * `--grep @addon-trials`, `--grep @demo-copy-contact`,
  * `--grep @big-party-tables`, `--grep @card-offers`,
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
- * `--grep @pause-and-uber-eats`.
+ * `--grep @pause-and-uber-eats`, `--grep @language-policy`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -434,11 +434,20 @@ export const RELEASED_ON_QA = {
    *  with `pauseAndUberEats`, once TC-2411..2414, TC-2421, TC-2422 and the
    *  reworded TC-2383..2385 are green on QA. */
   pauseAndUberEatsDashboard: false,
+  /** RestauNax feat/language-known-else-english (backend): the API answers in
+   *  the language a client declares with `X-App-Language: en|es` and ignores
+   *  `Accept-Language`; `PATCH /api/users/me/locale` takes
+   *  `{ locale, source: "choice" | "device" | "clear" }` and answers
+   *  `localeChosen`. Flip once it is merged and deployed to QA and
+   *  api-language.spec.ts (TC-2378..2382) is green there. */
+  languagePolicy: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  languagePolicy:
+    "The language rule (RestauNax feat/language-known-else-english) is not on this environment yet: PATCH /api/users/me/locale answers no localeChosen",
   reservationsFinalPass:
     "The reservations final pass (RestauNax fix/reservations-final-pass) is not on this environment yet: an impossible date on public availability does not answer 400",
   addonTrials:
@@ -1400,6 +1409,21 @@ export async function probeBigPartyTables(
     token
   );
   return res.status === 200 || res.status === 403;
+}
+
+/**
+ * Is the language rule deployed? `PATCH /api/users/me/locale` answers
+ * `localeChosen` only with the change. Mutating (`clear` to English), so call it
+ * ONLY with a throwaway owner's token, never the shared OWNER_EMAIL account.
+ */
+export async function probeLanguagePolicy(token: string): Promise<boolean> {
+  const res = await apiRequestRaw<{ localeChosen?: unknown }>(
+    "PATCH",
+    "/api/users/me/locale",
+    { locale: "en", source: "clear" },
+    token
+  );
+  return res.status === 200 && typeof res.data?.localeChosen === "boolean";
 }
 
 /**

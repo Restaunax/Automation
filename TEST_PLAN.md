@@ -887,6 +887,11 @@ Deposits are paid and refunded in Stripe test mode on throwaway restaurants.
 | TC-2375 | Dashboard: a late guest cancel without Refund anyway keeps the deposit                                                                                                          | Browser |
 | TC-2376 | Dashboard, Close this day: the dialog counts bookings and money, then cancels and refunds them all                                                                              | Browser |
 | TC-2377 | Dashboard: closing a date with bookings on it offers to settle them; saying no leaves them, the row's button does it later                                                      | Browser |
+| TC-2378 | API, language rule: no declaration answers English.                                                                                                                             | API     |
+| TC-2379 | API, language rule: accept-Language es alone answers English.                                                                                                                   | API     |
+| TC-2380 | API, language rule: x-App-Language es answers Spanish.                                                                                                                          | API     |
+| TC-2381 | API, language rule: a device update never replaces a choice.                                                                                                                    | API     |
+| TC-2382 | API, language rule: clear forgets the choice.                                                                                                                                   | API     |
 
 ---
 

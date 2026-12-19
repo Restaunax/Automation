@@ -555,6 +555,7 @@ test.describe("Tip-out waterfall (API)", () => {
         "/policy",
         body,
         {
+          "X-App-Language": "es",
           "Accept-Language": "es",
         }
       );
@@ -611,6 +612,7 @@ test.describe("Tip-out waterfall (API)", () => {
       "/policy",
       credit,
       {
+        "X-App-Language": "es",
         "Accept-Language": "es",
       }
     );

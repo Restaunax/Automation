@@ -833,7 +833,7 @@ test.describe("POS — Reservation deposits (phase 4) @reservations-phase4", () 
       `/api/public/restaurants/${t.restaurantId}/reservation-availability?date=${date}&partySize=2`,
       undefined,
       undefined,
-      { "Accept-Language": "es" }
+      { "Accept-Language": "es", "X-App-Language": "es" }
     );
     expect(es.data.data.depositPolicy.text).not.toBe(en.depositPolicy.text);
     expect(es.data.data.depositPolicy.text).toMatch(/dep[oó]sito/i);
