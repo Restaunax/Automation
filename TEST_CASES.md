@@ -4791,3 +4791,19 @@ Gated on `uberScheduledWindow` + `marketplaceOrders`; the browser cases also on 
 | **TC-2380** | X-App-Language es answers Spanish.        |
 | **TC-2381** | A device update never replaces a choice.  |
 | **TC-2382** | Clear forgets the choice.                 |
+
+## TC-2383 → TC-2393 — Social accounts, the two connect doors (RestauNax `feat/social-connect`, fake Meta on QA)
+
+| ID          | What it proves                                                                                                                                                  |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2383** | The seed restaurant has Social and connecting is open for it; it starts with no fake accounts.                                                                  |
+| **TC-2384** | Both doors start a login at the fake Meta dialog, which offers its scenarios; an unknown door, no scope and two scopes are refused 400.                         |
+| **TC-2385** | Instagram door: the session lists the account (no tokens), confirm connects it, a second confirm answers 410 expired, disconnect removes it.                    |
+| **TC-2386** | Instagram door: a personal account, a Meta error and a cancel each end on the error redirect and connect nothing.                                               |
+| **TC-2387** | Facebook door with several Pages: Pages and the linked Instagram are listed, a chosen subset connects and only that subset.                                     |
+| **TC-2388** | Disconnecting a Page also disconnects its Instagram, leaves an unrelated Page, and another owner cannot disconnect it.                                          |
+| **TC-2389** | Facebook door errors: no Pages, Meta error, cancel; a Page that cannot post is flagged and refused; declined posting shows as a note.                           |
+| **TC-2390** | A connect session cannot be read or confirmed by another user or a signed-out caller, and another owner cannot start a connect on the restaurant.               |
+| **TC-2391** | Publishing: a post to a failing Page ends Failed, retry re-sends it, after a healthy reconnect retry publishes; a photo post goes to a Page and its Instagram.  |
+| **TC-2392** | Closed state: no add-on is refused `notAllowed`, a granted restaurant outside early access `connectNotOpen`; asking us creates one open CONNECT add-on request. |
+| **TC-2393** | UI: the owner sees both Connect buttons, goes through the fake consent page, picks the account, sees it connected, then disconnects it.                         |
