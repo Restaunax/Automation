@@ -292,7 +292,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
         /^The customer wants to pick it up \w{3}, \w{3} \d{1,2}, .*\d{1,2}:\d{2}.*\.$/
       );
       expect(scheduled.externalScheduledReleaseNote).toBe(
-        "Uber Eats sends it to you when it's time to start."
+        "Uber Eats sends a scheduled order when it's time to start cooking."
       );
       for (const fed of [one, row]) {
         expect(fed?.externalScheduledWanted).toBe(wanted);
@@ -365,7 +365,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
       scheduled.externalScheduledSummary ?? ""
     );
     await expect(sheet.getByTestId("order-scheduled-release-note")).toHaveText(
-      "Uber Eats sends it to you when it's time to start."
+      "Uber Eats sends a scheduled order when it's time to start cooking."
     );
     await expect(sheet.getByTestId("order-schedule-change-note")).toHaveCount(
       0
