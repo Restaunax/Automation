@@ -1,6 +1,6 @@
 /**
  * 48-uber-scheduled-orders.spec.ts — an Uber Eats order for later shows its
- * delivery window on the dashboard and follows a change (TC-2423 → TC-2426;
+ * delivery window on the dashboard and follows a change (TC-2434 → TC-2437;
  * RestauNax feat/marketplace-menu-stage, Task 29, the Uber Eats orders-only
  * launch).
  *
@@ -26,26 +26,26 @@
  * on their own lines, never truncated, with a "Scheduled" chip beside the
  * type chip; the sheet opens with a "Scheduled order" block.
  *
- * TC-2423 API: the order payloads (list, detail) carry externalScheduledStart
+ * TC-2434 API: the order payloads (list, detail) carry externalScheduledStart
  *         and End, the exact line and no change note; `scheduledFor` stays
  *         null (the order is not one of the dashboard's own scheduled
  *         orders); an ASAP Uber order carries no line and no note. With Task
  *         30, also the exact wanted phrase, summary and release line.
- * TC-2424 The Orders list row shows "Placed …" and "Wanted pick up …" (exact,
+ * TC-2435 The Orders list row shows "Placed …" and "Wanted pick up …" (exact,
  *         not cut off) and the "Scheduled" chip; the order's sheet shows the
  *         "Scheduled order" block (exact summary and release line), with no
  *         change note and no "Scheduled For" line of its own.
- * TC-2425 Uber moves the window: once the backend has it (polled over the
+ * TC-2436 Uber moves the window: once the backend has it (polled over the
  *         API, no sleeps) and the page is reloaded, the list shows the NEW
  *         wanted time and the sheet the note "Uber Eats changed the pickup
  *         time to <new> (was <old>)." exactly; the old time is gone.
- * TC-2426 An ASAP Uber Eats order shows no window lines, no chip, and no
+ * TC-2437 An ASAP Uber Eats order shows no window lines, no chip, and no
  *         block in its sheet.
  *
  * One throwaway tenant (fresh owner, one published restaurant, the fake
  * store), removed in afterAll after the connection is let go. Deploy gates:
  * `RELEASED_ON_QA.uberScheduledWindow` and `marketplaceOrders`; the three
- * browser cases also `uberScheduledWindowDashboard`, and TC-2424/2425 also
+ * browser cases also `uberScheduledWindowDashboard`, and TC-2435/2425 also
  * `uberScheduledWindowTimes` (Task 30's backend pieces).
  * `@uber-scheduled-orders`.
  */
@@ -242,7 +242,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
     await page().setViewportSize(DESKTOP);
   });
 
-  test("TC-2423: the order payloads carry the window and the server's line, scheduledFor stays empty, and an ASAP order carries none", async () => {
+  test("TC-2434: the order payloads carry the window and the server's line, scheduledFor stays empty, and an ASAP order carries none", async () => {
     await allure.description(
       "The fake store sent an Uber Eats order for later (window 3 h out, 30 minutes long). The " +
         "action's answer, the dashboard's detail feed and its list feed all hold the same " +
@@ -308,7 +308,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
     }
   });
 
-  test("TC-2424: the Orders list row labels when it was placed and when it is wanted, with a Scheduled chip, and the sheet opens with the Scheduled order block", async () => {
+  test("TC-2435: the Orders list row labels when it was placed and when it is wanted, with a Scheduled chip, and the sheet opens with the Scheduled order block", async () => {
     requireRelease("uberScheduledWindowDashboard", dashboardPresent);
     requireRelease("uberScheduledWindowTimes", piecesPresent);
     await allure.description(
@@ -375,7 +375,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
     await expect(sheet).toBeHidden();
   });
 
-  test("TC-2425: Uber moves the window; after the backend picks it up and the page reloads, the new time and the change note with the old time show", async () => {
+  test("TC-2436: Uber moves the window; after the backend picks it up and the page reloads, the new time and the change note with the old time show", async () => {
     requireRelease("uberScheduledWindowDashboard", dashboardPresent);
     requireRelease("uberScheduledWindowTimes", piecesPresent);
     await allure.description(
@@ -458,7 +458,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
     await expect(sheet).toBeHidden();
   });
 
-  test("TC-2426: an ASAP Uber Eats order shows no window lines, no chip and no block, in the list or in its sheet", async () => {
+  test("TC-2437: an ASAP Uber Eats order shows no window lines, no chip and no block, in the list or in its sheet", async () => {
     requireRelease("uberScheduledWindowDashboard", dashboardPresent);
     await allure.description(
       "Next to the scheduled order, the ASAP Uber Eats order's row has no Wanted line, no " +

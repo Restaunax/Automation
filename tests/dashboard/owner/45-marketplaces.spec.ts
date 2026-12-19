@@ -1,6 +1,6 @@
 /**
  * 45-marketplaces.spec.ts — Uber Eats on the Connections card and on the
- * publish checklist (TC-2383, TC-2384; RestauNax feat/marketplace-stage-1).
+ * publish checklist (TC-2394, TC-2395; RestauNax feat/marketplace-stage-1).
  *
  * A restaurant's Uber Eats orders can arrive in RestauNax instead of on
  * Uber's own tablet. Whether a restaurant may connect is decided by the
@@ -28,11 +28,11 @@
  * used, as it has no marketplace connection; if it ever gets one the tests
  * skip with that reason rather than assert a state they did not set up.
  *
- * TC-2383 Connections card: the "Delivery apps" heading (it was
+ * TC-2394 Connections card: the "Delivery apps" heading (it was
  *         "Marketplaces"), what a delivery app is and how it differs from
  *         Uber Direct, and the Uber Eats card in whichever state the server
  *         says.
- * TC-2384 Publish checklist (company staff see this page): the optional row
+ * TC-2395 Publish checklist (company staff see this page): the optional row
  *         is there exactly when the server says Uber Eats is open, optional
  *         and not red, and Set up opens the Delivery apps card.
  *
@@ -115,7 +115,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     );
   });
 
-  test("TC-2383: the Connections card explains delivery apps and shows Uber Eats with Connect, or asks the owner to ask us, as the server says", async ({
+  test("TC-2394: the Connections card explains delivery apps and shows Uber Eats with Connect, or asks the owner to ask us, as the server says", async ({
     ownerPage,
   }) => {
     await allure.description(
@@ -173,7 +173,7 @@ test.describe("Owner — Uber Eats on the Connections card and the publish check
     ).toHaveCount(0);
   });
 
-  test("TC-2384: the publish checklist has the optional 'Receive marketplace orders' row only when Uber Eats is open, and Set up opens the card", async ({
+  test("TC-2395: the publish checklist has the optional 'Receive marketplace orders' row only when Uber Eats is open, and Set up opens the card", async ({
     employeePage,
   }) => {
     test.skip(

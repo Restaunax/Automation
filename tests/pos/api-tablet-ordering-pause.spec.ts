@@ -1,6 +1,6 @@
 /**
  * api-tablet-ordering-pause.spec.ts — the POS pauses orders and Uber Eats
- * orders through the same server steps as the dashboard (TC-2409; RestauNax
+ * orders through the same server steps as the dashboard (TC-2420; RestauNax
  * feat/marketplace-menu-stage, the Uber Eats orders-only launch, Task 8;
  * restaunax docs/features/HOLIDAY_HOURS.md "Endpoints (POS)").
  *
@@ -24,12 +24,12 @@
  * same time" and, ticked, sends the store's id in `alsoPauseMarketplaces`.
  * Close the day asks the same, pre-ticked.
  *
- *   TC-2409 Any staff member pauses and resumes both; the plain switch with
+ *   TC-2420 Any staff member pauses and resumes both; the plain switch with
  *           false keeps a live timer; the history names them.
- *   TC-2419 The box ticked on the POS pauses the store with the same end
+ *   TC-2430 The box ticked on the POS pauses the store with the same end
  *           (the history names the staff member for it too); resuming online
  *           orders leaves it paused; without the field it is untouched.
- *   TC-2420 Close the day on the POS: the preview offers the box ticked; a
+ *   TC-2431 Close the day on the POS: the preview offers the box ticked; a
  *           close that keeps online ordering open ignores it; a close that
  *           pauses with it pauses the store until the next opening, and
  *           Open now leaves that pause on.
@@ -234,7 +234,7 @@ test.describe(
       await allure.label("severity", "critical");
     });
 
-    test("TC-2409: any staff member pauses and resumes orders and Uber Eats orders from the POS; the plain switch with false keeps a live timer", async () => {
+    test("TC-2420: any staff member pauses and resumes orders and Uber Eats orders from the POS; the plain switch with false keeps a live timer", async () => {
       await allure.description(
         "A plain STAFF member signed in on the POS reads the status view with canChange true and the " +
           "four choices. They pause online orders for 30 minutes (PAUSED, the POS banner 'Not taking online orders " +
@@ -413,7 +413,7 @@ test.describe(
       );
     });
 
-    test("TC-2419: the POS's 'Also pause Uber Eats orders' box pauses the store with the same end; resuming online orders leaves it paused", async () => {
+    test("TC-2430: the POS's 'Also pause Uber Eats orders' box pauses the store with the same end; resuming online orders leaves it paused", async () => {
       await allure.description(
         "The status view the POS reads offers the box ('Also pause Uber Eats orders for the same time', " +
           "naming the store). The staff member pauses online orders for 30 minutes without the field (the " +
@@ -511,7 +511,7 @@ test.describe(
       );
     });
 
-    test("TC-2420: Close the day on the POS asks about Uber Eats (pre-ticked); ticked, the store is paused until the next opening, and Open now leaves it paused", async () => {
+    test("TC-2431: Close the day on the POS asks about Uber Eats (pre-ticked); ticked, the store is paused until the next opening, and Open now leaves it paused", async () => {
       await allure.description(
         "Open every day 00:00–23:59. The POS Close Day preview carries the box ('Also pause Uber Eats " +
           "orders for the same time', 'Uber Eats customers can't order from you until your next opening " +

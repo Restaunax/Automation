@@ -386,7 +386,7 @@ export const RELEASED_ON_QA = {
    *  `uberEats.available`, the publish checklist's `marketplaceOrders` step,
    *  `POST /api/marketplace/orders/:id/accept|deny`, and the e2e actions
    *  `marketplace-order` / `marketplace-calls` that make an order without
-   *  Uber. Flip once it is merged and deployed to QA and TC-2383..2386 are
+   *  Uber. Flip once it is merged and deployed to QA and TC-2394..2397 are
    *  green there. */
   marketplaceOrders: false,
   /** The dashboard half of feat/marketplace-stage-1: the "Receive
@@ -401,7 +401,7 @@ export const RELEASED_ON_QA = {
    *  e2e actions `marketplace-menu-fixture` / `marketplace-menu-sent`; and
    *  the follow-up of 2026-12-15 (owner-level `canConnect`, no Change store,
    *  the editor's `matched`). Flip once it is merged and deployed to QA and
-   *  TC-2387..2391 and TC-2396..2399 are green there. QA offers the menu tools
+   *  TC-2398..2402 and TC-2407..2410 are green there. QA offers the menu tools
    *  by itself (one release check, live everywhere but production; no env
    *  switch); where a server does not, the specs skip on its own
    *  `menu.offered`. */
@@ -410,7 +410,7 @@ export const RELEASED_ON_QA = {
    *  "Manage my Uber Eats menu from RestauNax", the managed card and the item
    *  editor's "Where it's sold", its line about where an edit goes, and the
    *  greyed owner-level buttons. Deployed separately from the backend. Flip
-   *  with `marketplaceMenu`, once TC-2392..2395 and TC-2400..2402 are green on
+   *  with `marketplaceMenu`, once TC-2403..2406 and TC-2411..2413 are green on
    *  QA. */
   marketplaceMenuDashboard: false,
   /** RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch
@@ -424,22 +424,22 @@ export const RELEASED_ON_QA = {
    *  Task 26's "Also pause Uber Eats orders" (`alsoPauseMarketplaces` on the
    *  pause and close-day requests, the box's offer on the status view and the
    *  close preview; the main pause alone never closes the store). Flip once
-   *  it is on QA and TC-2406..2410 and TC-2415..2420 are green there. */
+   *  it is on QA and TC-2417..2421 and TC-2426..2431 are green there. */
   pauseAndUberEats: false,
   /** The dashboard half: Store status's four choices and the Uber Eats row,
    *  the renamed Uber Eats card ("Delivery apps", "Take Uber Eats orders on
    *  the Uber tablet instead", Details), the order sheet's Uber Eats code
    *  and Ready question, the sold-out dialog's Uber Eats line, and the Close
    *  Day wizard's Uber Eats box. Deployed separately from the backend. Flip
-   *  with `pauseAndUberEats`, once TC-2411..2414, TC-2421, TC-2422 and the
-   *  reworded TC-2383..2385 are green on QA. */
+   *  with `pauseAndUberEats`, once TC-2422..2425, TC-2432, TC-2433 and the
+   *  reworded TC-2394..2396 are green on QA. */
   pauseAndUberEatsDashboard: false,
   /** RestauNax feat/marketplace-menu-stage, Task 29 (the Uber Eats orders-only
    *  launch): a scheduled Uber Eats order keeps the customer's delivery
    *  window (`externalScheduledStart/End`, the server's `externalScheduledLine`
    *  and `externalScheduleChangeNote`), the fake store takes `scheduledStart` /
    *  `scheduledEnd`, and the dashboard shows the line. Backend and dashboard
-   *  deploy together. Flip once it is on QA and TC-2423..2426 are green. */
+   *  deploy together. Flip once it is on QA and TC-2434..2437 are green. */
   uberScheduledWindow: false,
   /** The dashboard half of Tasks 29 and 30: the Orders list's "Placed" /
    *  "Wanted" lines and "Scheduled" chip, and the sheet's "Scheduled order"
@@ -450,7 +450,7 @@ export const RELEASED_ON_QA = {
    *  window as separate pieces (`externalScheduledWanted`, `…Summary`,
    *  `…ReleaseNote`) and keeps the window a change replaced
    *  (`externalScheduledPrevStart/End`), so the change note says "(was …)".
-   *  Ships with Task 29. Flip with `uberScheduledWindow`, once TC-2423..2426
+   *  Ships with Task 29. Flip with `uberScheduledWindow`, once TC-2434..2437
    *  are green on QA. */
   uberScheduledWindowTimes: false,
   /** RestauNax feat/language-known-else-english (backend): the API answers in

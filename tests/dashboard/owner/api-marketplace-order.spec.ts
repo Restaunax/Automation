@@ -1,6 +1,6 @@
 /**
  * api-marketplace-order.spec.ts — a restaurant's Uber Eats order, from
- * arrival to handed over, without Uber (TC-2385, TC-2386; RestauNax
+ * arrival to handed over, without Uber (TC-2396, TC-2397; RestauNax
  * feat/marketplace-stage-1).
  *
  * Uber gives no way to place a test order on demand, so the backend has a
@@ -28,7 +28,7 @@
  * the backend's memory, so a QA with several backend instances may not show a
  * call made on another one.
  *
- * TC-2385 The order is in the owner's list with the Uber Eats badge and opens
+ * TC-2396 The order is in the owner's list with the Uber Eats badge and opens
  *         on a decision: the accept clock, the store, "Ready in" choices from
  *         the server with one preselected; Refuse needs a reason as a second
  *         press and Back undoes it, sending nothing. Accept with 15 min →
@@ -39,7 +39,7 @@
  *         ids that match no menu item, so a dish is "not matched": the "Dish
  *         not matched" mark on its row, and in the sheet the explanation with
  *         a "Match dishes" button.
- * TC-2386 Privacy: the eater's name and contact stay on the order and are
+ * TC-2397 Privacy: the eater's name and contact stay on the order and are
  *         never a customer. The owner's customer list (the route the
  *         dashboard's Customers tab calls) holds nothing for the order, by
  *         name, phone or email and unfiltered, while an ordinary order from
@@ -48,7 +48,7 @@
  *
  * Deploy gates: `RELEASED_ON_QA.marketplaceOrders` (backend) and
  * `marketplaceOrdersDashboard` (Accept / Refuse bar), both off until RestauNax
- * feat/marketplace-stage-1 is merged and deployed to QA; TC-2385 also needs
+ * feat/marketplace-stage-1 is merged and deployed to QA; TC-2396 also needs
  * `pauseAndUberEatsDashboard` (the words of the Uber Eats orders-only launch:
  * "Dish not matched", "Match dishes", the Ready question). `@marketplace-orders`.
  */
@@ -182,7 +182,7 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
       fulfillment: "PICKUP",
     });
 
-    // An ordinary order, from a named customer, for TC-2386's control.
+    // An ordinary order, from a named customer, for TC-2397's control.
     const food = await createMenuGroupNamed(ownerToken, `Food ${runId}`, {
       restaurantId,
     });
@@ -249,7 +249,7 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
     await page().setViewportSize(DESKTOP);
   });
 
-  test("TC-2385: an Uber Eats order arrives with its badge, is accepted with 15 minutes (the marketplace is told), and goes Preparing → Ready → Picked Up", async () => {
+  test("TC-2396: an Uber Eats order arrives with its badge, is accepted with 15 minutes (the marketplace is told), and goes Preparing → Ready → Picked Up", async () => {
     requireRelease("pauseAndUberEatsDashboard", launchWordsPresent);
     await allure.description(
       "The injected order is in the owner's Orders list with the Uber Eats source badge and the " +
@@ -351,7 +351,7 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         await expect(orders.markAsNextButton()).toHaveText("Mark as Ready");
         await orders.clickMarkAsNext();
         // Uber said nothing about cancelling (the fake answers no
-        // eligibility), so the Ready question is asked (TC-2413 reads its
+        // eligibility), so the Ready question is asked (TC-2424 reads its
         // words).
         await expect(market.readyDialog()).toBeVisible();
         await market.readyYesButton().click();
@@ -387,7 +387,7 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
     );
   });
 
-  test("TC-2386: the eater's name and contact stay on the order and never become a customer", async () => {
+  test("TC-2397: the eater's name and contact stay on the order and never become a customer", async () => {
     await allure.description(
       "The order's Customer Info tab shows the eater (the data is kept there). The owner's customer " +
         "list, called as the Customers tab does, has nothing for the eater by name, phone or email, " +
