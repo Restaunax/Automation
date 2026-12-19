@@ -56,7 +56,7 @@ export const createOwnerMenuPage = (page: Page) => {
   // Step 1: Modifiers → Next (skip)
   // Step 2: Allergens → Next (skip)
   // Step 3: Image Upload → Next (skip)
-  // Step 4: Review → Save Item → navigates back to /restaurant/restaurantId/:id
+  // Step 4: Review → Save Item (Next never saves) → back to /restaurant/restaurantId/:id
   const createMenuItem = async (
     categoryName: string,
     itemName: string,
@@ -101,19 +101,21 @@ export const createOwnerMenuPage = (page: Page) => {
       .waitFor({ state: "visible", timeout: 10_000 });
     await page.getByRole("button", { name: "Next" }).click();
 
-    // Step 4 — Review. The current build auto-submits on entering Review
-    // (same behavior as the edit wizard): the Save Item button stays disabled
-    // and the wizard navigates back to the menu page, firing the success
-    // toast. Wait for that; if a future build stops auto-submitting, fall
-    // back to clicking Save Item once RHF validation enables it.
-    const successToast = page.getByText("Menu item created successfully!");
-    try {
-      await successToast.waitFor({ state: "visible", timeout: 10_000 });
-    } catch {
-      const saveItemButton = page.getByRole("button", { name: "Save Item" });
-      await expect(saveItemButton).toBeEnabled({ timeout: 10_000 });
-      await saveItemButton.click();
-    }
+    // Step 4 — Review. Nothing is saved until Save Item is pressed (since
+    // RestauNax feat/marketplace-menu-stage; before it, entering Review
+    // submitted the form). Save Item is off for 0.7 s after Review opens, so
+    // wait for it to come on rather than for a fixed time.
+    await saveOnReview();
+  };
+
+  // The Review step, then "Save Item": shared by the add and edit wizards.
+  const saveOnReview = async () => {
+    await expect(
+      page.getByRole("heading", { name: "Review and Save", level: 2 })
+    ).toBeVisible({ timeout: 15_000 });
+    const saveItemButton = page.getByRole("button", { name: "Save Item" });
+    await expect(saveItemButton).toBeEnabled({ timeout: 10_000 });
+    await saveItemButton.click();
   };
 
   // Opens the Add Item wizard and stops at Step 0 (Basic Information) —
@@ -233,8 +235,8 @@ export const createOwnerMenuPage = (page: Page) => {
   // input to hold a non-empty value confirms reset() has run, so our fills
   // can't be wiped by a late reset.
   //
-  // Navigating to step 3 (Review) triggers an automatic form submission in the
-  // current build; we rely on that auto-submit rather than clicking Save Item.
+  // Next walks Basic Information → Modifiers → Allergens → Image → Review;
+  // the edit is saved only by Save Item on the Review step.
   const editItemInWizard = async (newName: string, newPrice: string) => {
     const nameInput = page.getByPlaceholder("Enter the menu item name");
     await nameInput.waitFor({ state: "visible", timeout: 15_000 });
@@ -254,6 +256,7 @@ export const createOwnerMenuPage = (page: Page) => {
     await nextBtn.click();
     await nextBtn.waitFor({ state: "visible", timeout: 10_000 });
     await nextBtn.click();
+    await saveOnReview();
   };
 
   const assertEditSuccessToast = () =>

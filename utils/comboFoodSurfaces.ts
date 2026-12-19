@@ -1,5 +1,20 @@
 import { expect } from "@playwright/test";
-import { apiRequestRaw, stripePublicRaw } from "./apiHelper";
+import { BACKEND_URL, apiRequestRaw, stripePublicRaw } from "./apiHelper";
+import { fireStripeEvent } from "./stripeTestMode";
+
+/**
+ * Is the backend under test on this machine? Stripe's webhooks cannot reach
+ * localhost, so only there does a test deliver `payment_intent.succeeded`
+ * itself. A bare or malformed value is not local.
+ */
+export function isLocalBackend(url: string = BACKEND_URL): boolean {
+  try {
+    const host = new URL(url).hostname;
+    return host === "localhost" || host === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Place a PAID online order with no browser — the storefront's own calls, in
@@ -8,8 +23,15 @@ import { apiRequestRaw, stripePublicRaw } from "./apiHelper";
  *   2. POST /api/stripe/payment-intent {orderId} → clientSecret
  *   3. Stripe (PUBLISHABLE key only): a card PaymentMethod from tok_visa, then
  *      confirm the intent with its client secret — never a secret key
- *   4. POST /api/stripe/confirm-payment {paymentIntentId} → the order is paid
- *      and leaves INITIALIZED.
+ *   4. POST /api/stripe/confirm-payment {paymentIntentId} (it records the
+ *      payment, but does not move the order on purpose: the webhook does)
+ *   5. LOCAL backend only: Stripe's real `payment_intent.succeeded`, delivered
+ *      to the backend's webhook through e2e support (fireStripeEvent) → the
+ *      order is paid and leaves INITIALIZED. Stripe can't reach localhost, so
+ *      without this the order stays INITIALIZED there and every report leaves
+ *      it out; a failure there is fatal. On QA Stripe's own webhook delivers
+ *      it, so the test does not: a redelivery there only adds a failure path
+ *      (Stripe's event list lags, or the endpoint answers 400+).
  * The restaurant needs a Stripe TEST Connect account
  * (stripeTestOnboardingRaw) and open business hours. Returns the order as
  * placeOrder recorded it (server-priced).
@@ -60,5 +82,8 @@ export async function placePaidOnlineOrder(
   expect(done.status, `confirm-payment: ${JSON.stringify(done.data)}`).toBe(
     200
   );
+  // A capture-later intent has no `succeeded` event until it is captured.
+  if (String(confirmed.data.status) === "succeeded" && isLocalBackend())
+    await fireStripeEvent("payment_intent.succeeded", String(piId));
   return { id: orderId, total: Number(placed.data.total) };
 }

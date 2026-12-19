@@ -75,6 +75,7 @@ import {
   orderingStatusRaw,
   settingChangesRaw,
 } from "../../utils/backOfficeApi";
+import { probePauseAndUberEats, releasePresent } from "../../utils/releaseGate";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
@@ -407,9 +408,19 @@ test.describe("POS day close and day open (API)", () => {
     expect(status.data.data).toMatchObject({
       state: "CLOSED_FOR_NIGHT",
       closedForNight: true,
-      detail:
-        "You closed the day. Online ordering reopens by itself at your next opening time.",
     });
+    // The line names everything the close stopped (it said "Online ordering
+    // reopens by itself…" before the Uber Eats orders-only launch). Checked
+    // where the server has the new words; the flag makes it a must.
+    if (
+      releasePresent(
+        "pauseAndUberEats",
+        await probePauseAndUberEats(ownerToken, restaurantId)
+      )
+    )
+      expect(status.data.data?.detail).toBe(
+        "You closed the day. New orders are stopped on your website, app, kiosk, POS and phone, and come back by themselves at your next opening time."
+      );
   });
 
   test("TC-1056: the morning — the preview shows last night; the owner opens and orders come back", async () => {
