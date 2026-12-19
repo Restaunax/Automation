@@ -29,10 +29,10 @@
  *         and taking them back brings them here again.
  * TC-2424 An Uber Eats order shows "Uber Eats code …"; on a pickup order the
  *         Ready question never mentions a courier, Not yet changes nothing
- *         and tells Uber nothing, Yes marks it Ready. A second test makes a
- *         taxed Uber Eats order (total without the tax, as Uber sends it):
- *         "Tax (Uber Eats collects and pays it): $1.23" is an info line and
- *         the Total stays $26.24.
+ *         and tells Uber nothing, Yes marks it Ready.
+ * TC-2438 A taxed Uber Eats order (total without the tax, as Uber sends
+ *         it): "Tax (Uber Eats collects and pays it): $1.23" is an info
+ *         line and the Total stays $26.24.
  * TC-2425 The sold-out dialog's Uber Eats line, where it is true: none
  *         without a connection; with a live store that does not take our
  *         menu, a dish matched to one of theirs gets no line (its mark
@@ -892,7 +892,7 @@ test.describe(
       );
     });
 
-    test("TC-2424: the tax on an Uber Eats order reads 'Uber Eats collects and pays it'", async () => {
+    test("TC-2438: the tax on an Uber Eats order reads 'Uber Eats collects and pays it'", async () => {
       await allure.description(
         "An Uber Eats order arrives the way Uber sends it: subtotal $26.24, tax $1.23, total $26.24 (Uber " +
           "collects and pays the tax, so the total leaves it out). The server's breakdown moves the tax to an " +

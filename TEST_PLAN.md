@@ -845,7 +845,7 @@ object `OrderingPausePage`.
   default menu has Burger, Salad, Fries, Beer and Water, which name-matching
   picks up: the unmatched dish is a "Lemon Tart".
 - **The tax line:** `marketplace-order` takes `tax` (dollars) and stores it
-  as Uber sends it, total = subtotal; TC-2424's second test fails, never
+  as Uber sends it, total = subtotal; TC-2438 fails, never
   skips, if the tax isn't stored.
 
 | TC      | Case                                                                                                                                                                                                                                 | Layer         |
@@ -857,7 +857,8 @@ object `OrderingPausePage`.
 | TC-2421 | A manager may not hand Uber Eats orders to the Uber tablet (404); the owner may, that ends the Uber Eats pause, and take-back works (Mailpit)                                                                                        | API           |
 | TC-2422 | Store status: the four choices, each asks with the Uber Eats box (ticked for the untimed one, unticked for 30 minutes, which leaves Uber Eats taking orders), Resume now doesn't; the Uber Eats row pauses (Resume only) and resumes | Browser + API |
 | TC-2423 | The Uber Eats card: no 30-day line, no Last webhook / Store ID (Details); the hand-over asks, Cancel sends nothing, confirm hands over, take-back returns                                                                            | Browser + API |
-| TC-2424 | The order sheet: "Uber Eats code …", Check with Uber Eats; the Ready question on pickup never mentions a courier; the tax info line, total without it                                                                                | Browser + API |
+| TC-2424 | The order sheet: "Uber Eats code …", Check with Uber Eats; the Ready question on pickup never mentions a courier                                                                                                                     | Browser + API |
+| TC-2438 | The tax on an Uber Eats order: the info line, total without it                                                                                                                                                                       | Browser + API |
 | TC-2425 | The sold-out dialog's Uber Eats line: none without a connection; for an unmatched dish on a live store, not for a matched one; store-wide once on the Uber tablet                                                                    | Browser + API |
 | TC-2426 | The status view offers the "Also pause" box: label, store, default per choice (ticked for Rest of today and the untimed one), its line; gone while Uber Eats is paused until turned back on                                          | API           |
 | TC-2427 | The main pause alone (no field, `false`, `[]`, old `{ minutes }`) leaves Uber Eats taking orders: no push, an Uber Eats order taken                                                                                                  | API           |
