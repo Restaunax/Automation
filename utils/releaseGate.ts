@@ -434,6 +434,13 @@ export const RELEASED_ON_QA = {
    *  with `pauseAndUberEats`, once TC-2411..2414, TC-2421, TC-2422 and the
    *  reworded TC-2383..2385 are green on QA. */
   pauseAndUberEatsDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage, Task 29 (the Uber Eats orders-only
+   *  launch): a scheduled Uber Eats order keeps the customer's delivery
+   *  window (`externalScheduledStart/End`, the server's `externalScheduledLine`
+   *  and `externalScheduleChangeNote`), the fake store takes `scheduledStart` /
+   *  `scheduledEnd`, and the dashboard shows the line. Backend and dashboard
+   *  deploy together. Flip once it is on QA and TC-2423..2426 are green. */
+  uberScheduledWindow: false,
   /** RestauNax feat/language-known-else-english (backend): the API answers in
    *  the language a client declares with `X-App-Language: en|es` and ignores
    *  `Accept-Language`; `PATCH /api/users/me/locale` takes
@@ -571,6 +578,8 @@ const REASON: Record<ReleasePart, string> = {
     "Pausing orders for the rest of today and pausing Uber Eats on its own (RestauNax feat/marketplace-menu-stage, Uber Eats orders-only launch) are not on this environment yet: GET …/ordering-status has no pauseChoices with REST_OF_TODAY",
   pauseAndUberEatsDashboard:
     "The pause choices, the Uber Eats pause row and the renamed Uber Eats card (RestauNax feat/marketplace-menu-stage, Uber Eats orders-only launch) are not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.handOver",
+  uberScheduledWindow:
+    "Uber Eats scheduled orders' delivery window (RestauNax feat/marketplace-menu-stage, Task 29) is not on this environment yet: POST /api/e2e/marketplace-order-window answers 404",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1481,6 +1490,23 @@ export async function probeMarketplaceOrdersDashboard(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Is the Uber Eats scheduled-order window deployed? The e2e action
+ * `marketplace-order-window` is new with it: 404 before it, 400 with it (an
+ * empty body names no order, so nothing is read or written). Needs ADMIN.
+ */
+export async function probeUberScheduledWindow(
+  adminToken: string
+): Promise<boolean> {
+  const res = await apiRequestRaw(
+    "POST",
+    "/api/e2e/marketplace-order-window",
+    {},
+    adminToken
+  );
+  return res.status === 400;
 }
 
 /**
