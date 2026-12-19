@@ -1,6 +1,6 @@
 /**
  * api-marketplace-menu.spec.ts — RestauNax runs a restaurant's Uber Eats menu
- * (TC-2382 → TC-2386, TC-2391 → TC-2394; RestauNax feat/marketplace-menu-stage
+ * (TC-2387 → TC-2391, TC-2396 → TC-2399; RestauNax feat/marketplace-menu-stage
  * and its follow-up of 2026-12-15), over the API.
  *
  * The marketplace is the backend's fake store, given the fixture menu by the
@@ -19,37 +19,37 @@
  * The file starts clean from any state (freshMarketplaceMenu: a managed menu
  * is let go and an open review cancelled before the fixture is loaded).
  *
- * TC-2382 Reading their menu: `POST …/menu/read` gives the counts (2 matched,
+ * TC-2387 Reading their menu: `POST …/menu/read` gives the counts (2 matched,
  *         1 suggested, 3 with no match), the list says which dish matches
  *         which, with Uber's prices, and nothing is sent to the store.
- * TC-2383 Their menu changes between the review and the send: 409
+ * TC-2388 Their menu changes between the review and the send: 409
  *         TAKEOVER_REVIEW_STALE with words to show, the review is read again
  *         (a new fingerprint, now saying their menu can't be read), and
  *         nothing is sent or added.
- * TC-2384 A takeover with every default: the review keeps every price
+ * TC-2389 A takeover with every default: the review keeps every price
  *         (Uber's prices are about 10% above ours, so that is the rule
  *         proposed), the send is ACCEPTED, the menu is managed, and the menu
  *         the store got holds the fixture's dishes at the fixture's prices
  *         (the suggested match goes under our name, the review's default).
- * TC-2385 A dish brought in is sold on Uber Eats only: marked so on the
+ * TC-2390 A dish brought in is sold on Uber Eats only: marked so on the
  *         owner's menu, absent from the storefront's menu, a website order
  *         for it is refused (one for the Burger is taken), and an Uber Eats
  *         order that names it by our id is that dish.
- * TC-2386 After a price edit and "send now", the menu the store gets carries
+ * TC-2391 After a price edit and "send now", the menu the store gets carries
  *         the new price, by the rule (Burger $13.00 + 10%, up to .99 =
  *         $14.99), and nothing else moves.
- * TC-2391 Before the hand-over (two menus), the item read says which dishes
+ * TC-2396 Before the hand-over (two menus), the item read says which dishes
  *         are matched: Burger and Fries yes, the suggested Salad no (the
  *         editor's "Changes here don't reach Uber Eats" line).
- * TC-2392 After it (one shared menu), the Burger and the Beer read managed
+ * TC-2397 After it (one shared menu), the Burger and the Beer read managed
  *         and sold there (the "Changes here also go to your Uber Eats menu"
  *         line, and the delete / option-removal questions).
- * TC-2393 Who may: the owner reads canConnect; RestauNax staff read
+ * TC-2398 Who may: the owner reads canConnect; RestauNax staff read
  *         canConnect false, canManage true, are refused the takeover, Stop
  *         managing, Disconnect (and the Uber sign-in) with 403
  *         NOT_RESTAURANT_OWNER, nothing changes, Send now still works; the
  *         Change store routes are gone (404).
- * TC-2394 A co-owner (canConnect true) stops managing, starts and cancels a
+ * TC-2399 A co-owner (canConnect true) stops managing, starts and cancels a
  *         takeover and disconnects; a manager (both flags false) is refused
  *         all three. Needs Mailpit (the two are invited by email); it runs
  *         last, as it lets the menu go and disconnects the store.
@@ -60,7 +60,7 @@
  * where RestauNax's release check keeps the marketplace off) the tests skip
  * and say so until
  * `marketplaceMenu` is flipped; then they fail with that reason. The tests
- * that hand the menu over (TC-2383..2386, TC-2392..2394) also need the
+ * that hand the menu over (TC-2388..2391, TC-2397..2399) also need the
  * takeover offered (`menu.takeoverOffered`: on locally and on QA, off in
  * production until menu management is released).
  * `@marketplace-menu`.
@@ -185,7 +185,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     restaurantId = tenant.restaurantId;
     token = tenant.accessToken;
     // A menu without opening hours is not sent (TAKEOVER_MENU_PROBLEM
-    // NO_HOURS); the website order of TC-2385 needs the rest.
+    // NO_HOURS); the website order of TC-2390 needs the rest.
     await ensureBusinessHours(token, restaurantId);
     await ensureTaxRate(token, restaurantId, TAX_PERCENT);
     await updateRestaurantSettingsApi(token, restaurantId, {
@@ -246,7 +246,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     await allure.label("severity", "critical");
   });
 
-  test("TC-2382: reading their menu gives the counts and the matches, and sends nothing", async () => {
+  test("TC-2387: reading their menu gives the counts and the matches, and sends nothing", async () => {
     await allure.description(
       "POST …/menu/read on the fixture menu answers readable with 2 matched (Burger, Fries), 1 " +
         "suggested (their Salad → our Garden Salad) and 3 with no match (Beer, Water, Tostada). The " +
@@ -295,7 +295,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     expect(await sentCount(), "nothing is sent while matching").toBe(before);
   });
 
-  test("TC-2391: before the menu is handed over, the item read says which dishes are matched (the two-menus line)", async () => {
+  test("TC-2396: before the menu is handed over, the item read says which dishes are matched (the two-menus line)", async () => {
     await allure.description(
       "GET /api/marketplace/menu-settings for our dishes while Uber Eats keeps its own menu: the Uber " +
         "Eats entry is not managed and names the platform ('Uber Eats'); the Burger and the Fries are " +
@@ -323,7 +323,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     expect(salad.matched, "a suggestion is not a match").toBe(false);
   });
 
-  test("TC-2383: their menu changes between the review and the send: 409, the review is read again, nothing is sent", async () => {
+  test("TC-2388: their menu changes between the review and the send: 409, the review is read again, nothing is sent", async () => {
     requireTakeover();
     await allure.description(
       "The suggestion is confirmed, a review is made, then the store's menu changes (the fixture's " +
@@ -386,7 +386,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     }
   });
 
-  test("TC-2384: a takeover with every default is accepted, and the store gets the fixture's dishes at its prices", async () => {
+  test("TC-2389: a takeover with every default is accepted, and the store gets the fixture's dishes at its prices", async () => {
     requireTakeover();
     await allure.description(
       "A new review: readable, no problems, Beer, Water and Tostada brought in at $6.00, $3.00 and " +
@@ -444,7 +444,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     );
   });
 
-  test("TC-2392: once the menu is handed over, the item read says it is one shared menu (the shared-menu line)", async () => {
+  test("TC-2397: once the menu is handed over, the item read says it is one shared menu (the shared-menu line)", async () => {
     requireTakeover();
     await allure.description(
       "After the takeover, GET /api/marketplace/menu-settings for the Burger and for the Beer brought " +
@@ -467,7 +467,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     }
   });
 
-  test("TC-2385: a dish brought in is sold on Uber Eats only: not on the storefront, refused on the website, ordered on Uber by our id", async () => {
+  test("TC-2390: a dish brought in is sold on Uber Eats only: not on the storefront, refused on the website, ordered on Uber by our id", async () => {
     requireTakeover();
     await allure.description(
       "After the takeover, Beer, Water and Tostada are on the owner's menu marked notOnOwnMenu and " +
@@ -527,7 +527,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     expect(lines?.map((l) => l.menuItemId)).toEqual([beer!.id]);
   });
 
-  test("TC-2386: after a price edit and send now, the menu the store gets carries the new price", async () => {
+  test("TC-2391: after a price edit and send now, the menu the store gets carries the new price", async () => {
     requireTakeover();
     await allure.description(
       "The Burger's menu price goes from $11.29 to $13.00. 'Send now' answers how the menu stands; " +
@@ -557,7 +557,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     expect(pricesIn(newest!)).toEqual({ ...pricesIn(last), Burger: 1499 });
   });
 
-  test("TC-2393: owner-level: the owner may connect and hand over; RestauNax staff may do the everyday work only, and Change store is gone", async () => {
+  test("TC-2398: owner-level: the owner may connect and hand over; RestauNax staff may do the everyday work only, and Change store is gone", async () => {
     requireTakeover();
     await allure.description(
       "GET /api/marketplace/connections says who may do what: the owner reads canConnect and canManage " +
@@ -613,7 +613,7 @@ test.describe("Owner — RestauNax runs the Uber Eats menu: matching, takeover, 
     expect(change.status, "POST …/change-store is gone").toBe(404);
   });
 
-  test("TC-2394: a co-owner may hand the menu over, stop managing it and disconnect; a manager may do none of it", async () => {
+  test("TC-2399: a co-owner may hand the menu over, stop managing it and disconnect; a manager may do none of it", async () => {
     requireTakeover();
     test.skip(
       !MAILPIT,
