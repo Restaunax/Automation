@@ -32,7 +32,8 @@
  *
  * One throwaway tenant (fresh owner, one published restaurant, the fake
  * store), removed in afterAll after the connection is let go. Deploy gates:
- * `RELEASED_ON_QA.uberScheduledWindow` and `marketplaceOrders`.
+ * `RELEASED_ON_QA.uberScheduledWindow` and `marketplaceOrders`; the three
+ * browser cases also `uberScheduledWindowDashboard`.
  * `@uber-scheduled-orders`.
  */
 import type { Page } from "@playwright/test";
@@ -57,6 +58,7 @@ import {
 import {
   probeMarketplaceOrders,
   probeUberScheduledWindow,
+  probeUberScheduledWindowDashboard,
   requireRelease,
 } from "../../../utils/releaseGate";
 
@@ -106,6 +108,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
   let restaurantId = "";
   let backendPresent = false;
   let windowPresent = false;
+  let dashboardPresent = false;
   let scheduled: Injected;
   let asap: Injected;
   let session: UiLoginSession | undefined;
@@ -141,6 +144,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
     adminToken = (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).accessToken;
     backendPresent = await probeMarketplaceOrders(adminToken);
     windowPresent = await probeUberScheduledWindow(adminToken);
+    dashboardPresent = await probeUberScheduledWindowDashboard();
     if (!backendPresent || !windowPresent) return;
 
     const tenant = await createSecondOwner(adminToken, runId, {
@@ -253,6 +257,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
   });
 
   test("TC-2424: the Orders list and the order's sheet show the window line, as the server wrote it", async () => {
+    requireRelease("uberScheduledWindowDashboard", dashboardPresent);
     await allure.description(
       "Orders tab: exactly one row carries the window line (the scheduled order's), with the " +
         "server's text. Its sheet shows the same text, no change note, and no 'Scheduled For' line."
@@ -287,6 +292,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
   });
 
   test("TC-2425: Uber moves the window; after the backend picks it up and the page reloads, the new window and the change note show", async () => {
+    requireRelease("uberScheduledWindowDashboard", dashboardPresent);
     await allure.description(
       "marketplace-order-window moves the fake order to 5 h out. Polled over the API until the " +
         "detail feed holds the change note (no sleeps), then the page is reloaded: the list and " +
@@ -353,6 +359,7 @@ test.describe("Owner — an Uber Eats order for later shows its delivery window 
   });
 
   test("TC-2426: an ASAP Uber Eats order shows no window line, in the list or in its sheet", async () => {
+    requireRelease("uberScheduledWindowDashboard", dashboardPresent);
     await allure.description(
       "Next to the scheduled order, the ASAP Uber Eats order's row has no window line and its " +
         "sheet has neither the line nor a change note."

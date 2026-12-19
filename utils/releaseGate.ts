@@ -441,6 +441,10 @@ export const RELEASED_ON_QA = {
    *  `scheduledEnd`, and the dashboard shows the line. Backend and dashboard
    *  deploy together. Flip once it is on QA and TC-2423..2426 are green. */
   uberScheduledWindow: false,
+  /** The dashboard half of Task 29: the window line and change note on the
+   *  Orders list and sheet (`data-testid` `order-scheduled-window`). Deployed
+   *  separately from the backend. Flip with `uberScheduledWindow`. */
+  uberScheduledWindowDashboard: false,
   /** RestauNax feat/language-known-else-english (backend): the API answers in
    *  the language a client declares with `X-App-Language: en|es` and ignores
    *  `Accept-Language`; `PATCH /api/users/me/locale` takes
@@ -580,6 +584,8 @@ const REASON: Record<ReleasePart, string> = {
     "The pause choices, the Uber Eats pause row and the renamed Uber Eats card (RestauNax feat/marketplace-menu-stage, Uber Eats orders-only launch) are not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.handOver",
   uberScheduledWindow:
     "Uber Eats scheduled orders' delivery window (RestauNax feat/marketplace-menu-stage, Task 29) is not on this environment yet: POST /api/e2e/marketplace-order-window answers 404",
+  uberScheduledWindowDashboard:
+    "The Uber Eats delivery window on the Orders list and sheet (RestauNax feat/marketplace-menu-stage, Task 29) is not on this dashboard yet: no served script holds the order-scheduled-window test id",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1507,6 +1513,51 @@ export async function probeUberScheduledWindow(
     adminToken
   );
   return res.status === 400;
+}
+
+/**
+ * Is the dashboard's delivery-window line deployed? The text is the server's,
+ * so there is no locale key to read: look for the `order-scheduled-window`
+ * test id in what the dashboard serves. A dev server answers the source file;
+ * a build keeps it in a lazy chunk, found by following the script and chunk
+ * names from index.html (bounded). Read-only, no auth.
+ */
+export async function probeUberScheduledWindowDashboard(): Promise<boolean> {
+  const base = FRONTEND_URL.replace(/\/+$/, "");
+  const NEEDLE = "order-scheduled-window";
+  const get = async (url: string): Promise<string | null> => {
+    try {
+      const res = await fetch(url);
+      return res.ok ? await res.text() : null;
+    } catch {
+      return null;
+    }
+  };
+  const dev = await get(
+    `${base}/src/components/OrderStatistics/OrderDetailsDialog.tsx`
+  );
+  if (dev?.includes(NEEDLE)) return true;
+  const html = await get(`${base}/`);
+  if (!html) return false;
+  const queue: string[] = [
+    ...html.matchAll(/(?:src|href)="(\/[^"]+\.js)"/g),
+  ].map((m) => m[1] ?? "");
+  const seen = new Set<string>(queue);
+  for (let i = 0; i < queue.length && i < 300; i++) {
+    const path = queue[i] ?? "";
+    const js = await get(`${base}${path}`);
+    if (!js) continue;
+    if (js.includes(NEEDLE)) return true;
+    const dir = path.replace(/[^/]+$/, "");
+    for (const m of js.matchAll(/["'`]\.?\/?([\w.-]+\.js)["'`]/g)) {
+      const next = `${dir}${m[1] ?? ""}`;
+      if (!seen.has(next)) {
+        seen.add(next);
+        queue.push(next);
+      }
+    }
+  }
+  return false;
 }
 
 /**
