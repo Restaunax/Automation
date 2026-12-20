@@ -5,9 +5,12 @@ import { type Page, type Locator, expect } from "@playwright/test";
  *   create  …/restaurant/restaurantId/:rid/groupId/:gid   (+ ?cloneFrom=:iid, ?ownerOnly=1)
  *   edit    …/restaurant/restaurantId/:rid/groupId/:gid/itemId/:iid/edit
  *   chain   /chain/:groupId/groupId/:gid[/itemId/:iid/edit]
- * Steps: Basic Information → Modifiers → Allergens → Image Upload → Review. The current
- * build AUTO-SUBMITS on entering Review (Save Item stays disabled) and lands
- * back on the builder; `finish()` handles both that and a future explicit save.
+ * Steps: Basic Information → Modifiers → Allergens → Image Upload → Review.
+ * "Next" never saves (RestauNax feat/marketplace-menu-stage, Task 19: before
+ * it, the Next button turned into Save Item under the click and Review
+ * submitted itself). The Review step shows, "Save Item" stays off for 0.7 s
+ * after it opens (a double click on Next is not a save), and only a press on
+ * it saves. `finish()` does exactly that, and fails if anything saved first.
  *
  * ROLE-AGNOSTIC (owner / employee / admin reach the same screen). Selectors
  * verified on QA 2026-08-16:
@@ -20,6 +23,10 @@ import { type Page, type Locator, expect } from "@playwright/test";
  *    are checkboxes next to a label span (the same-named BUTTON is an info
  *    popover — never click it, it aria-hides the page).
  *  - image step: hidden `input[type=file]` (multiple, images only) — use setInputFiles.
+ *  - "Where it's sold" (step 0, data-testid where-its-sold): shown for a
+ *    saved item at a location whose marketplace menu RestauNax manages, or
+ *    for an item sold on marketplaces only. Its changes save at once, apart
+ *    from the item's own Save.
  */
 export type PricingModeLabel =
   | "Free / Included"
@@ -163,6 +170,20 @@ export const createMenuItemWizardPage = (page: Page) => {
       .locator("input[type=checkbox]");
   const addOptionButton = (g: number) =>
     groupPanel(g).getByRole("button", { name: /^Add (First )?Option$/ });
+  /** Remove group g: the bin in its header (no accessible name; it is the
+   *  panel's first Delete icon, the options' bins come after it), then
+   *  "Yes, Delete" in "Delete Modifier Group?". */
+  const removeModifierGroup = async (g: number) => {
+    await groupPanel(g)
+      .locator('button:has(svg[data-testid="DeleteIcon"])')
+      .first()
+      .click();
+    const ask = page
+      .getByRole("dialog")
+      .filter({ hasText: "Delete Modifier Group?" });
+    await ask.getByRole("button", { name: "Yes, Delete", exact: true }).click();
+    await expect(ask).toBeHidden();
+  };
 
   const selectPricing = async (g: number, mode: PricingModeLabel) => {
     await groupPricingSelect(g).click();
@@ -214,45 +235,99 @@ export const createMenuItemWizardPage = (page: Page) => {
     page.getByRole("button", { name: "Replace Image" });
 
   // ── Navigation / finish ────────────────────────────────────────────────
-  const next = async () => {
-    await nextButton().click();
+  const STEPS = [
+    "Basic Information",
+    "Modifiers Configuration",
+    "Allergens & food safety",
+    "Menu Item Image",
+    "Review and Save",
+  ] as const;
+  const currentStep = async (): Promise<number> => {
+    for (const [i, name] of STEPS.entries())
+      if (await stepHeading(name).isVisible()) return i;
+    return -1;
   };
 
+  /** Next until the Review step shows (Next never saves). */
+  const goToReview = async () => {
+    for (let i = 0; i < STEPS.length - 1; i++) {
+      if (await stepHeading("Review and Save").isVisible()) break;
+      await next();
+    }
+    await expect(stepHeading("Review and Save")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect(saveItemButton()).toBeEnabled({ timeout: 10_000 });
+  };
+
+  /** Next, and wait for the step after this one. */
+  const next = async () => {
+    const from = await currentStep();
+    await nextButton().click();
+    if (from >= 0 && from < STEPS.length - 1)
+      await expect(stepHeading(STEPS[from + 1]!)).toBeVisible({
+        timeout: 15_000,
+      });
+  };
+
+  const isItemSave = (method: string, url: string) =>
+    (method === "POST" && /\/menu\/item\/new/.test(url)) ||
+    (method === "PUT" && /\/menu\/menu-items\/[^/]+\/changes/.test(url));
+
   /**
-   * Drive from the current step to Review and let the item save. Resolves with
-   * the create/update response (POST /menu/item/new | PUT …/changes) so the
-   * caller can grab the item id. Falls back to clicking "Save Item" if a build
-   * stops auto-submitting.
+   * Drive from the current step to Review, then press "Save Item" (off for
+   * 0.7 s after Review opens). Resolves with the create/update response
+   * (POST /menu/item/new | PUT …/changes) so the caller can grab the item id.
+   * Fails if the item was saved before Save Item was pressed: Next must never
+   * save.
+   *
+   * `answerFanOut`: a shared chain item edited at a location opens the
+   * "Heads up — chain-wide change" dialog on the Save Item press, and the save
+   * waits for Continue. Waited for from that press, against the save itself,
+   * so the steps before it never eat into the time.
    */
-  const finish = async (): Promise<{ status: number; itemId?: string }> => {
-    const saveResponse = page.waitForResponse(
-      (r) =>
-        (r.request().method() === "POST" &&
-          /\/menu\/item\/new/.test(r.url())) ||
-        (r.request().method() === "PUT" &&
-          /\/menu\/menu-items\/[^/]+\/changes/.test(r.url())),
+  const finish = async (
+    opts: { answerFanOut?: boolean } = {}
+  ): Promise<{ status: number; itemId?: string }> => {
+    const early: string[] = [];
+    const onRequest = (r: { method(): string; url(): string }) => {
+      if (isItemSave(r.method(), r.url())) early.push(r.url());
+    };
+    page.on("request", onRequest);
+    try {
+      for (let i = 0; i < STEPS.length - 1; i++) {
+        if (await stepHeading("Review and Save").isVisible()) break;
+        await next();
+      }
+      await expect(stepHeading("Review and Save")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expect(saveItemButton()).toBeEnabled({ timeout: 10_000 });
+    } finally {
+      page.off("request", onRequest);
+    }
+    expect(early, "the item was saved before Save Item was pressed").toEqual(
+      []
+    );
+    const saved = page.waitForResponse(
+      (r) => isItemSave(r.request().method(), r.url()),
       { timeout: 30_000 }
     );
-    // Walk forward until Review (max 4 clicks).
-    for (let i = 0; i < 4; i++) {
-      const onReview = await stepHeading("Review and Save")
-        .isVisible()
-        .catch(() => false);
-      if (onReview) break;
-      await nextButton().click();
-      await page.waitForTimeout(300);
+    await saveItemButton().click();
+    if (opts.answerFanOut) {
+      const dialog = fanOutDialog();
+      const first = await Promise.race([
+        dialog
+          .waitFor({ state: "visible", timeout: 30_000 })
+          .then(() => "dialog" as const)
+          .catch(() => "none" as const),
+        saved.then(() => "saved" as const),
+      ]);
+      if (first === "dialog") {
+        await dialog.getByRole("button", { name: "Continue" }).click();
+      }
     }
-    // Auto-submit fires on entering Review; else click Save Item.
-    const raced = await Promise.race([
-      saveResponse.then((r) => r),
-      page.waitForTimeout(6_000).then(() => null),
-    ]);
-    let res = raced;
-    if (!res) {
-      await expect(saveItemButton()).toBeEnabled({ timeout: 10_000 });
-      await saveItemButton().click();
-      res = await saveResponse;
-    }
+    const res = await saved;
     let itemId: string | undefined;
     if (res.request().method() === "POST") {
       const json = (await res.json().catch(() => ({}))) as {
@@ -268,9 +343,56 @@ export const createMenuItemWizardPage = (page: Page) => {
   const successToast = (kind: "created" | "updated") =>
     page.getByText(`Menu item ${kind} successfully!`);
 
+  // ── "Where it's sold" (step 0) ─────────────────────────────────────────
+  const whereItsSold = (): Locator => page.getByTestId("where-its-sold");
+  /** A marketplace's own row: "Uber Eats", Sold / Not sold, its price line. */
+  const marketplaceRow = (marketplace: string): Locator =>
+    whereItsSold()
+      .getByTestId("sold-row-item")
+      .filter({ has: page.getByText(marketplace, { exact: true }) });
+  /** The row's price line, e.g. "$15.50 · own price". */
+  const marketplacePriceLine = (marketplace: string): Locator =>
+    marketplaceRow(marketplace).getByText(/^\$\d[\d,]*\.\d{2} · /);
+  /** Set the item's own price on a marketplace; saved at once, apart from Save Item. */
+  const setMarketplacePrice = async (marketplace: string, price: string) => {
+    const row = marketplaceRow(marketplace);
+    await row
+      .getByRole("button", {
+        name: new RegExp(
+          `^(Set a different price|Change price): Price on ${marketplace}$`
+        ),
+      })
+      .click();
+    const field = row.getByLabel(`Price on ${marketplace}`, { exact: true });
+    await field.fill(price);
+    const [res] = await Promise.all([
+      page.waitForResponse(
+        (r) =>
+          r.request().method() === "PUT" &&
+          /\/api\/marketplace\/menu-settings(\?|$)/.test(r.url()),
+        { timeout: 20_000 }
+      ),
+      row.getByRole("button", { name: "Save price", exact: true }).click(),
+    ]);
+    return res.status();
+  };
+
   // ── Chain banners ──────────────────────────────────────────────────────
+  /** The editor's line(s) about where an edit goes on a marketplace (D5),
+   *  above the form on every step: "Changes here don't reach Uber Eats.
+   *  Change it there too." (two menus) or "Changes here also go to your Uber
+   *  Eats menu." (one shared menu). */
+  const marketplaceEditLines = (): Locator =>
+    page.getByTestId("marketplace-edit-line");
+  /** Save Item's question before options leave a shared marketplace menu
+   *  (D5): "This also changes your <platform> menu", Save / Cancel. */
+  const marketplaceRemovalConfirm = (platform: string): Locator =>
+    page
+      .getByRole("dialog")
+      .filter({ hasText: `This also changes your ${platform} menu` });
+
   const sharedItemBanner = () =>
-    page.getByText(/Shared chain menu item — changes to its name/);
+    page.getByText(/This item is shared with the chain: a change to its name/);
   const locationOnlyBanner = () =>
     page.getByText(/This item is for this location only/);
   const fanOutDialog = () =>
@@ -305,14 +427,22 @@ export const createMenuItemWizardPage = (page: Page) => {
     optionPriceInput,
     optionCheckbox,
     addOptionButton,
+    removeModifierGroup,
     selectPricing,
     addModifierGroup,
     fileInput,
     uploadImage,
     replaceImageButton,
     next,
+    goToReview,
     finish,
     successToast,
+    whereItsSold,
+    marketplaceRow,
+    marketplacePriceLine,
+    setMarketplacePrice,
+    marketplaceEditLines,
+    marketplaceRemovalConfirm,
     sharedItemBanner,
     locationOnlyBanner,
     fanOutDialog,

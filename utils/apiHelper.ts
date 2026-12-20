@@ -7934,8 +7934,11 @@ export function ownerAddonRequestCancelRaw(
 
 /** POST `/restaurant/:rid/daily-close` — close the current business day from
  *  the dashboard (fires the partner API's `day.closed`). `pauseOrdering`
- *  (W0:J4-b): absent or true pauses online ordering until the next opening;
- *  only `false` keeps it open (`data.orderingPaused` says which). */
+ *  (W0:J4-b): absent or true stops orders on the website, app, phone,
+ *  registers and kiosks until the next opening; only `false` keeps them open
+ *  (`data.orderingPaused` says which). `alsoPauseMarketplaces` (Task 26):
+ *  the ticked "Also pause Uber Eats orders" box, `true` or the connection
+ *  ids; absent leaves the delivery-app stores taking orders. */
 export function closeDayWebRaw(
   token: string,
   restaurantId: string,
@@ -7944,6 +7947,7 @@ export function closeDayWebRaw(
     note?: string;
     reclose?: boolean;
     pauseOrdering?: boolean;
+    alsoPauseMarketplaces?: boolean | string[];
   } = {
     depositAmount: 0,
   }

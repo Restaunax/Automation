@@ -8,3 +8,7 @@ test-results/
 # Generated / state files
 package-lock.json
 *.tmp.json
+
+# Local-only folders (ignored by git through .git/info/exclude, not .gitignore)
+.claude/worktrees/
+.tmp-mobile/

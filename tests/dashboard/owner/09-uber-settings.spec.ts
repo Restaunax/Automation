@@ -6,18 +6,18 @@ import { readSharedState } from "../../../utils/testData";
 const OWNER_EMAIL = process.env.OWNER_EMAIL ?? "";
 const OWNER_PASSWORD = process.env.OWNER_PASSWORD ?? "";
 
-test.describe("Owner — Uber Eats Delivery Settings", () => {
+test.describe("Owner — Uber Direct Delivery Settings", () => {
   test.skip(
     !OWNER_EMAIL || !OWNER_PASSWORD,
     "OWNER_EMAIL / OWNER_PASSWORD not set in .env"
   );
 
   test.beforeEach(async () => {
-    await allure.label("feature", "Owner Uber Eats Settings");
+    await allure.label("feature", "Owner Uber Direct Settings");
     await allure.label("severity", "normal");
   });
 
-  test("TC-82: owner can reach the Uber Eats delivery settings page", async ({
+  test("TC-82: owner can reach the Uber Direct delivery settings page", async ({
     ownerPage,
   }) => {
     await allure.description(
@@ -29,7 +29,7 @@ test.describe("Owner — Uber Eats Delivery Settings", () => {
     const { restaurantId } = readSharedState();
     const uberPage = createOwnerUberSettingsPage(ownerPage);
 
-    await allure.step("Navigate to Uber Eats settings", async () => {
+    await allure.step("Navigate to Uber Direct settings", async () => {
       await uberPage.goto(restaurantId);
       await allure.parameter("restaurantId", restaurantId);
       await allure.parameter("URL", ownerPage.url());
@@ -44,7 +44,7 @@ test.describe("Owner — Uber Eats Delivery Settings", () => {
     );
   });
 
-  test("TC-83: Uber Eats delivery settings page shows the delivery configuration section", async ({
+  test("TC-83: Uber Direct delivery settings page shows the delivery configuration section", async ({
     ownerPage,
   }) => {
     await allure.description(
@@ -54,7 +54,7 @@ test.describe("Owner — Uber Eats Delivery Settings", () => {
     const { restaurantId } = readSharedState();
     const uberPage = createOwnerUberSettingsPage(ownerPage);
 
-    await allure.step("Navigate to Uber Eats settings", async () => {
+    await allure.step("Navigate to Uber Direct settings", async () => {
       await uberPage.goto(restaurantId);
     });
 

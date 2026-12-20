@@ -25,10 +25,12 @@
  * `--grep @reservations-final-pass`,
  * `--grep @addon-trials`, `--grep @demo-copy-contact`,
  * `--grep @big-party-tables`, `--grep @card-offers`,
- * `--grep @language-policy`.
+ * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
+ * `--grep @pause-and-uber-eats`, `--grep @language-policy`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
+import { offeredGate } from "./offeredGate";
 import { FRONTEND_URL } from "./testData";
 
 export const RELEASED_ON_QA = {
@@ -378,6 +380,79 @@ export const RELEASED_ON_QA = {
    *  Add button. Deployed separately from the backend. Flip once it is on QA
    *  and TC-2357 is green there. */
   bigPartyTablesDashboard: true,
+  /** RestauNax feat/marketplace-stage-1 (PR number goes here once it is
+   *  opened): a restaurant's Uber Eats orders arrive in RestauNax and are
+   *  accepted or refused there. The backend half: the Connections card's
+   *  `uberEats.available`, the publish checklist's `marketplaceOrders` step,
+   *  `POST /api/marketplace/orders/:id/accept|deny`, and the e2e actions
+   *  `marketplace-order` / `marketplace-calls` that make an order without
+   *  Uber. Flip once it is merged and deployed to QA and TC-2394..2397 are
+   *  green there. */
+  marketplaceOrders: false,
+  /** The dashboard half of feat/marketplace-stage-1: the "Receive
+   *  marketplace orders" checklist row and the Accept / Refuse bar on an
+   *  Uber Eats order. Deployed separately from the backend. Flip with
+   *  `marketplaceOrders`. */
+  marketplaceOrdersDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage: RestauNax runs a restaurant's
+   *  Uber Eats menu. The backend half: matching (`POST …/menu/read`,
+   *  `…/menu/matches`), the takeover (`…/menu/takeover` and its send), "send
+   *  now", where an item is sold (`/api/marketplace/menu-settings`), and the
+   *  e2e actions `marketplace-menu-fixture` / `marketplace-menu-sent`; and
+   *  the follow-up of 2026-12-15 (owner-level `canConnect`, no Change store,
+   *  the editor's `matched`). Flip once it is merged and deployed to QA and
+   *  TC-2398..2402 and TC-2407..2410 are green there. QA offers the menu tools
+   *  by itself (one release check, live everywhere but production; no env
+   *  switch); where a server does not, the specs skip on its own
+   *  `menu.offered`. */
+  marketplaceMenu: false,
+  /** The dashboard half of feat/marketplace-menu-stage: the matching panel,
+   *  "Manage my Uber Eats menu from RestauNax", the managed card and the item
+   *  editor's "Where it's sold", its line about where an edit goes, and the
+   *  greyed owner-level buttons. Deployed separately from the backend. Flip
+   *  with `marketplaceMenu`, once TC-2403..2406 and TC-2411..2413 are green on
+   *  QA. */
+  marketplaceMenuDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch
+   *  (plan 2026-12-15-uber-orders-only-launch). The backend half: the four
+   *  pause choices (`pauseChoices`, Rest of today, `{ choice }`), the Uber
+   *  Eats pause (`POST …/marketplace-orders/:connectionId/pause|resume`, the
+   *  status view's `marketplaces[]` rows, `bannerLine`), the POS doors
+   *  (`/api/tablet/ordering-status`, `/api/tablet/ordering/*`,
+   *  `/api/tablet/marketplace-orders/*`), the owner-level hand-over to the
+   *  Uber tablet, the status lines that name everything a pause stops, and
+   *  Task 26's "Also pause Uber Eats orders" (`alsoPauseMarketplaces` on the
+   *  pause and close-day requests, the box's offer on the status view and the
+   *  close preview; the main pause alone never closes the store). Flip once
+   *  it is on QA and TC-2417..2421 and TC-2426..2431 are green there. */
+  pauseAndUberEats: false,
+  /** The dashboard half: Store status's four choices and the Uber Eats row,
+   *  the renamed Uber Eats card ("Delivery apps", "Take Uber Eats orders on
+   *  the Uber tablet instead", Details), the order sheet's Uber Eats code
+   *  and Ready question, the sold-out dialog's Uber Eats line, and the Close
+   *  Day wizard's Uber Eats box. Deployed separately from the backend. Flip
+   *  with `pauseAndUberEats`, once TC-2422..2425, TC-2432, TC-2433 and the
+   *  reworded TC-2394..2396 are green on QA. */
+  pauseAndUberEatsDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage, Task 29 (the Uber Eats orders-only
+   *  launch): a scheduled Uber Eats order keeps the customer's delivery
+   *  window (`externalScheduledStart/End`, the server's `externalScheduledLine`
+   *  and `externalScheduleChangeNote`), the fake store takes `scheduledStart` /
+   *  `scheduledEnd`, and the dashboard shows the line. Backend and dashboard
+   *  deploy together. Flip once it is on QA and TC-2434..2437 are green. */
+  uberScheduledWindow: false,
+  /** The dashboard half of Tasks 29 and 30: the Orders list's "Placed" /
+   *  "Wanted" lines and "Scheduled" chip, and the sheet's "Scheduled order"
+   *  block with the change note. Deployed separately from the backend. Flip
+   *  with `uberScheduledWindow`. */
+  uberScheduledWindowDashboard: false,
+  /** RestauNax feat/marketplace-menu-stage, Task 30: the backend writes the
+   *  window as separate pieces (`externalScheduledWanted`, `…Summary`,
+   *  `…ReleaseNote`) and keeps the window a change replaced
+   *  (`externalScheduledPrevStart/End`), so the change note says "(was …)".
+   *  Ships with Task 29. Flip with `uberScheduledWindow`, once TC-2434..2437
+   *  are green on QA. */
+  uberScheduledWindowTimes: false,
   /** RestauNax feat/language-known-else-english (backend): the API answers in
    *  the language a client declares with `X-App-Language: en|es` and ignores
    *  `Accept-Language`; `PATCH /api/users/me/locale` takes
@@ -503,6 +578,24 @@ const REASON: Record<ReleasePart, string> = {
     "Big parties across joined tables (RestauNax feat/big-party-tables) are not on this environment yet: GET /restaurant/:id/table-combinations/suggestions answers 404",
   bigPartyTablesDashboard:
     "The tables you push together panel (RestauNax feat/big-party-tables) is not on this dashboard yet: locales/en/tables.json has no combinations.suggestions block",
+  marketplaceOrders:
+    "Marketplace orders (RestauNax feat/marketplace-stage-1) are not on this environment yet: POST /api/e2e/marketplace-calls answers 404",
+  marketplaceOrdersDashboard:
+    "The marketplace order screens (RestauNax feat/marketplace-stage-1) are not on this dashboard yet: locales/en/orders.json has no marketplace.decision.accept",
+  marketplaceMenu:
+    "Marketplace menus run from RestauNax (RestauNax feat/marketplace-menu-stage) are not on this environment yet: POST /api/e2e/marketplace-menu-sent answers 404",
+  marketplaceMenuDashboard:
+    "The marketplace menu screens (RestauNax feat/marketplace-menu-stage) are not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.matching.headline_one",
+  pauseAndUberEats:
+    "Pausing orders for the rest of today and pausing Uber Eats on its own (RestauNax feat/marketplace-menu-stage, Uber Eats orders-only launch) are not on this environment yet: GET …/ordering-status has no pauseChoices with REST_OF_TODAY",
+  pauseAndUberEatsDashboard:
+    "The pause choices, the Uber Eats pause row and the renamed Uber Eats card (RestauNax feat/marketplace-menu-stage, Uber Eats orders-only launch) are not on this dashboard yet: locales/en/restaurant.json has no settings.marketplaces.handOver",
+  uberScheduledWindow:
+    "Uber Eats scheduled orders' delivery window (RestauNax feat/marketplace-menu-stage, Task 29) is not on this environment yet: POST /api/e2e/marketplace-order-window answers 404",
+  uberScheduledWindowDashboard:
+    "The Uber Eats order-for-later times on the Orders list and sheet (RestauNax feat/marketplace-menu-stage, Tasks 29-30) are not on this dashboard yet: locales/en/orders.json has no details.marketplaceWindow.wanted",
+  uberScheduledWindowTimes:
+    "The Uber Eats window pieces and the change note's \"(was …)\" (RestauNax feat/marketplace-menu-stage, Task 30) are not on this backend yet: the fake store's answer has no externalScheduledWanted",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -519,6 +612,21 @@ export function requireRelease(
     return;
   }
   test.skip(!present, reason);
+}
+
+/**
+ * For a switch the environment must turn on beside the deploy (the
+ * marketplace menu tools): skip while the part is not released, fail with
+ * `reason` once it is (offeredGate).
+ */
+export function requireOffered(
+  part: ReleasePart,
+  offered: boolean,
+  reason: string
+): void {
+  const gate = offeredGate(RELEASED_ON_QA[part], offered);
+  if (gate === "FAIL") expect(offered, reason).toBe(true);
+  test.skip(gate === "SKIP", reason);
 }
 
 /**
@@ -1358,6 +1466,201 @@ export async function probeBigPartyTablesDashboard(): Promise<boolean> {
       combinations?: { suggestions?: { heading?: unknown } };
     };
     return typeof json.combinations?.suggestions?.heading === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are marketplace orders deployed? The e2e action `marketplace-calls` is new
+ * with the change: 404 before it (and on a stack with no test support); with
+ * it, 200 and the calls the fake marketplace has received (a list, possibly
+ * empty). A read that changes nothing. Needs an ADMIN token.
+ */
+export async function probeMarketplaceOrders(
+  adminToken: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ success?: boolean }>(
+    "POST",
+    "/api/e2e/marketplace-calls",
+    {},
+    adminToken
+  );
+  return res.status === 200 && res.data?.success === true;
+}
+
+/**
+ * Is the dashboard's Accept / Refuse bar deployed? `locales/en/orders.json`
+ * has `marketplace.decision.accept` only with the change. Read-only, no auth.
+ */
+export async function probeMarketplaceOrdersDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/orders.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      marketplace?: { decision?: { accept?: unknown } };
+    };
+    return typeof json.marketplace?.decision?.accept === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is the Uber Eats scheduled-order window deployed? The e2e action
+ * `marketplace-order-window` is new with it: 404 before it, 400 with it (an
+ * empty body names no order, so nothing is read or written). Needs ADMIN.
+ */
+export async function probeUberScheduledWindow(
+  adminToken: string
+): Promise<boolean> {
+  const res = await apiRequestRaw(
+    "POST",
+    "/api/e2e/marketplace-order-window",
+    {},
+    adminToken
+  );
+  return res.status === 400;
+}
+
+/**
+ * Is the dashboard's Uber Eats order-for-later layout deployed (Tasks 29-30)?
+ * `locales/en/orders.json` has `details.marketplaceWindow.wanted` (the list
+ * row's "Wanted" label) only with it. Read-only, no auth.
+ */
+export async function probeUberScheduledWindowDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/orders.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      details?: { marketplaceWindow?: { wanted?: unknown } };
+    };
+    return typeof json.details?.marketplaceWindow?.wanted === "string";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Does the backend write the window as separate pieces (Task 30)? Read off
+ * the fake store's answer for a scheduled order (`marketplace-order` returns
+ * the stored window with the server's text): `externalScheduledWanted` is new
+ * with the change. No request of its own.
+ */
+export function hasUberScheduledWindowPieces(answer: {
+  externalScheduledWanted?: unknown;
+}): boolean {
+  return typeof answer.externalScheduledWanted === "string";
+}
+
+/**
+ * Are marketplace menus deployed? The e2e action `marketplace-menu-sent` is
+ * new with the change: 404 before it (and on a stack with no test support);
+ * with it, 200 and the menus the fake store of that restaurant was sent (none
+ * for a made-up id). A read that changes nothing. Needs an ADMIN token.
+ */
+export async function probeMarketplaceMenu(
+  adminToken: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{
+    success?: boolean;
+    data?: { menus?: unknown };
+  }>(
+    "POST",
+    "/api/e2e/marketplace-menu-sent",
+    { restaurantId: "release-gate-probe" },
+    adminToken
+  );
+  return (
+    res.status === 200 &&
+    res.data?.success === true &&
+    Array.isArray(res.data.data?.menus)
+  );
+}
+
+/**
+ * Are the marketplace menu screens deployed? `locales/en/restaurant.json` has
+ * `settings.marketplaces.matching.headline_one` (the matching panel's
+ * headline; the key is plural-suffixed) only with the change. Read-only, no
+ * auth.
+ */
+export async function probeMarketplaceMenuDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/restaurant.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as {
+      settings?: {
+        marketplaces?: { matching?: { headline_one?: unknown } };
+      };
+    };
+    return (
+      typeof json.settings?.marketplaces?.matching?.headline_one === "string"
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are the four pause choices and the Uber Eats pause deployed (the Uber Eats
+ * orders-only launch)? The owner's `GET /api/restaurantId/:rid/ordering-status`
+ * lists `pauseChoices` (with REST_OF_TODAY) and `marketplaces` only with the
+ * change. A read that changes nothing. Needs a token that may read the
+ * restaurant's status (its owner).
+ */
+export async function probePauseAndUberEats(
+  ownerToken: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{
+    data?: { pauseChoices?: Array<{ key?: string }>; marketplaces?: unknown };
+  }>(
+    "GET",
+    `/api/restaurantId/${restaurantId}/ordering-status`,
+    undefined,
+    ownerToken
+  );
+  const view = res.data?.data;
+  return (
+    res.status === 200 &&
+    Array.isArray(view?.marketplaces) &&
+    Array.isArray(view?.pauseChoices) &&
+    view.pauseChoices.some((c) => c.key === "REST_OF_TODAY")
+  );
+}
+
+/**
+ * Are the dashboard's pause choices, Uber Eats pause row and renamed Uber Eats
+ * card deployed? `locales/en/restaurant.json` has `settings.marketplaces.
+ * handOver` and `storeStatus.marketplace.pause`, and `locales/en/orders.json`
+ * has `readyConfirm.bodyPickup`, only with the change. Read-only, no auth.
+ */
+export async function probePauseAndUberEatsDashboard(): Promise<boolean> {
+  const base = FRONTEND_URL.replace(/\/+$/, "");
+  try {
+    const [restaurant, orders] = await Promise.all([
+      fetch(`${base}/locales/en/restaurant.json`),
+      fetch(`${base}/locales/en/orders.json`),
+    ]);
+    if (!restaurant.ok || !orders.ok) return false;
+    const r = (await restaurant.json()) as {
+      settings?: { marketplaces?: { handOver?: unknown } };
+      storeStatus?: { marketplace?: { pause?: unknown } };
+    };
+    const o = (await orders.json()) as {
+      readyConfirm?: { bodyPickup?: unknown };
+    };
+    return (
+      typeof r.settings?.marketplaces?.handOver === "string" &&
+      typeof r.storeStatus?.marketplace?.pause === "string" &&
+      typeof o.readyConfirm?.bodyPickup === "string"
+    );
   } catch {
     return false;
   }

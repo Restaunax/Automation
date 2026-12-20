@@ -87,3 +87,30 @@ export async function createRestaurantManager(
   }
   return { staffMemberId };
 }
+
+/**
+ * A co-owner of the restaurant: the same team member with their own account
+ * as `createRestaurantManager` (not promoted to manager), then made a
+ * co-owner by the owner (`POST /restaurant/:rid/staff/co-owners`, which
+ * grants at once because the person has claimed their account). Needs
+ * MAILPIT_BASE_URL, as the invite travels by email.
+ */
+export async function createRestaurantCoOwner(
+  opts: Omit<CreateRestaurantManagerOptions, "promote">
+): Promise<{ staffMemberId: string }> {
+  const tag = opts.tag ?? "[co-owner]";
+  const { staffMemberId } = await createRestaurantManager({
+    ...opts,
+    promote: false,
+    tag,
+  });
+  const made = await apiRequestRaw<{ data?: { status?: string } }>(
+    "POST",
+    `/restaurant/${opts.restaurantId}/staff/co-owners`,
+    { staffMemberId },
+    opts.ownerToken
+  );
+  if (made.status !== 200 || made.data?.data?.status !== "ACTIVE")
+    throw new Error(`${tag} make co-owner: ${JSON.stringify(made.data)}`);
+  return { staffMemberId };
+}

@@ -174,7 +174,7 @@ test.describe("Owner — Menu builder, item wizard & item detail", () => {
     await allure.description(
       "Add-item wizard end to end: Basic Information → three modifier groups (Size = Sets Final Price, " +
         "min1/max1, Small default + Large; Extras = Adds to Price with Allow Multiples; Remove = Free) → " +
-        "skip image → Review auto-saves. The item detail page lists the groups under 'Customization " +
+        "skip image → Review → Save Item (Next never saves). The item detail page lists the groups under 'Customization " +
         "Options' with Min/Max and the API stores the pricing modes and prices as entered (Free options at $0)."
     );
     const wizard = createMenuItemWizardPage(ownerPage);
