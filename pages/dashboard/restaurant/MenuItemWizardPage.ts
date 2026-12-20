@@ -170,13 +170,19 @@ export const createMenuItemWizardPage = (page: Page) => {
       .locator("input[type=checkbox]");
   const addOptionButton = (g: number) =>
     groupPanel(g).getByRole("button", { name: /^Add (First )?Option$/ });
-  /** Remove group g: the bin in its header (no accessible name; it is the
-   *  panel's first Delete icon, the options' bins come after it), then
-   *  "Yes, Delete" in "Delete Modifier Group?". */
+  /** Remove group g: the bin in its header, then "Yes, Delete" in "Delete
+   *  Modifier Group?". The bin has no accessible name, and MUI drops an
+   *  icon's `data-testid` ("DeleteIcon") from a production build, so on QA
+   *  it is found by place: the last button of the header row, the row that
+   *  holds the group's "Collapse group" / "Expand group" button (the
+   *  chevron sits in a tooltip <span> whose parent is that row). */
   const removeModifierGroup = async (g: number) => {
     await groupPanel(g)
-      .locator('button:has(svg[data-testid="DeleteIcon"])')
+      .getByRole("button", { name: /^(Collapse|Expand) group$/ })
       .first()
+      .locator("xpath=ancestor::span[1]/parent::*")
+      .getByRole("button")
+      .last()
       .click();
     const ask = page
       .getByRole("dialog")
