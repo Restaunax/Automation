@@ -388,12 +388,12 @@ export const RELEASED_ON_QA = {
    *  `marketplace-order` / `marketplace-calls` that make an order without
    *  Uber. Flip once it is merged and deployed to QA and TC-2394..2397 are
    *  green there. */
-  marketplaceOrders: false,
+  marketplaceOrders: true,
   /** The dashboard half of feat/marketplace-stage-1: the "Receive
    *  marketplace orders" checklist row and the Accept / Refuse bar on an
    *  Uber Eats order. Deployed separately from the backend. Flip with
    *  `marketplaceOrders`. */
-  marketplaceOrdersDashboard: false,
+  marketplaceOrdersDashboard: true,
   /** RestauNax feat/marketplace-menu-stage: RestauNax runs a restaurant's
    *  Uber Eats menu. The backend half: matching (`POST …/menu/read`,
    *  `…/menu/matches`), the takeover (`…/menu/takeover` and its send), "send
@@ -405,14 +405,14 @@ export const RELEASED_ON_QA = {
    *  by itself (one release check, live everywhere but production; no env
    *  switch); where a server does not, the specs skip on its own
    *  `menu.offered`. */
-  marketplaceMenu: false,
+  marketplaceMenu: true,
   /** The dashboard half of feat/marketplace-menu-stage: the matching panel,
    *  "Manage my Uber Eats menu from RestauNax", the managed card and the item
    *  editor's "Where it's sold", its line about where an edit goes, and the
    *  greyed owner-level buttons. Deployed separately from the backend. Flip
    *  with `marketplaceMenu`, once TC-2403..2406 and TC-2411..2413 are green on
    *  QA. */
-  marketplaceMenuDashboard: false,
+  marketplaceMenuDashboard: true,
   /** RestauNax feat/marketplace-menu-stage, the Uber Eats orders-only launch
    *  (plan 2026-12-15-uber-orders-only-launch). The backend half: the four
    *  pause choices (`pauseChoices`, Rest of today, `{ choice }`), the Uber
@@ -425,7 +425,7 @@ export const RELEASED_ON_QA = {
    *  pause and close-day requests, the box's offer on the status view and the
    *  close preview; the main pause alone never closes the store). Flip once
    *  it is on QA and TC-2417..2421 and TC-2426..2431 are green there. */
-  pauseAndUberEats: false,
+  pauseAndUberEats: true,
   /** The dashboard half: Store status's four choices and the Uber Eats row,
    *  the renamed Uber Eats card ("Delivery apps", "Take Uber Eats orders on
    *  the Uber tablet instead", Details), the order sheet's Uber Eats code
@@ -433,26 +433,26 @@ export const RELEASED_ON_QA = {
    *  Day wizard's Uber Eats box. Deployed separately from the backend. Flip
    *  with `pauseAndUberEats`, once TC-2422..2425, TC-2432, TC-2433 and the
    *  reworded TC-2394..2396 are green on QA. */
-  pauseAndUberEatsDashboard: false,
+  pauseAndUberEatsDashboard: true,
   /** RestauNax feat/marketplace-menu-stage, Task 29 (the Uber Eats orders-only
    *  launch): a scheduled Uber Eats order keeps the customer's delivery
    *  window (`externalScheduledStart/End`, the server's `externalScheduledLine`
    *  and `externalScheduleChangeNote`), the fake store takes `scheduledStart` /
    *  `scheduledEnd`, and the dashboard shows the line. Backend and dashboard
    *  deploy together. Flip once it is on QA and TC-2434..2437 are green. */
-  uberScheduledWindow: false,
+  uberScheduledWindow: true,
   /** The dashboard half of Tasks 29 and 30: the Orders list's "Placed" /
    *  "Wanted" lines and "Scheduled" chip, and the sheet's "Scheduled order"
    *  block with the change note. Deployed separately from the backend. Flip
    *  with `uberScheduledWindow`. */
-  uberScheduledWindowDashboard: false,
+  uberScheduledWindowDashboard: true,
   /** RestauNax feat/marketplace-menu-stage, Task 30: the backend writes the
    *  window as separate pieces (`externalScheduledWanted`, `…Summary`,
    *  `…ReleaseNote`) and keeps the window a change replaced
    *  (`externalScheduledPrevStart/End`), so the change note says "(was …)".
    *  Ships with Task 29. Flip with `uberScheduledWindow`, once TC-2434..2437
    *  are green on QA. */
-  uberScheduledWindowTimes: false,
+  uberScheduledWindowTimes: true,
   /** RestauNax feat/language-known-else-english (backend): the API answers in
    *  the language a client declares with `X-App-Language: en|es` and ignores
    *  `Accept-Language`; `PATCH /api/users/me/locale` takes
