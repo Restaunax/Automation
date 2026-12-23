@@ -219,14 +219,15 @@ export const createMarketplacesPage = (page: Page) => {
     page.getByRole("button", { name: "Accept", exact: true });
   const refuseButton = (): Locator =>
     page.getByRole("button", { name: "Refuse", exact: true });
-  const refuseReasonGroup = (): Locator =>
-    page.getByRole("radiogroup", {
-      name: "Why are you refusing this order?",
-    });
+  // Refuse opens a window of its own: one full-width button per reason, and
+  // tapping a reason sends it (except Closed, which asks, and Other, which
+  // takes a note).
+  const refuseDialog = (): Locator =>
+    page.getByRole("dialog", { name: "Why are you refusing this order?" });
   const refuseReason = (label: string): Locator =>
-    refuseReasonGroup().getByRole("radio", { name: label, exact: true });
+    refuseDialog().getByRole("button", { name: label, exact: true });
   const refuseOrderButton = (): Locator =>
-    page.getByRole("button", { name: "Refuse order", exact: true });
+    refuseDialog().getByRole("button", { name: "Refuse order", exact: true });
   const backButton = (): Locator =>
     page.getByRole("button", { name: "Back", exact: true });
 
@@ -408,7 +409,7 @@ export const createMarketplacesPage = (page: Page) => {
     prepChip,
     acceptButton,
     refuseButton,
-    refuseReasonGroup,
+    refuseDialog,
     refuseReason,
     refuseOrderButton,
     backButton,

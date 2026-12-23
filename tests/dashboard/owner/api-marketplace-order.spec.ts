@@ -30,7 +30,7 @@
  *
  * TC-2396 The order is in the owner's list with the Uber Eats badge and opens
  *         on a decision: the accept clock, the store, "Ready in" choices from
- *         the server with one preselected; Refuse needs a reason as a second
+ *         the server with one preselected; Refuse opens a window of reasons (tapping one sends it)
  *         press and Back undoes it, sending nothing. Accept with 15 min →
  *         Confirmed, and the marketplace was told exactly that (prepMinutes
  *         15) and never told "deny". Preparing → Ready, after the Ready
@@ -301,14 +301,17 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
     );
 
     await allure.step(
-      "Refuse takes two presses and a reason; Back sends nothing",
+      "Refuse opens a window of reasons; Back sends nothing",
       async () => {
         await market.refuseButton().click();
-        await expect(market.refuseReasonGroup()).toBeVisible();
-        await expect(market.refuseOrderButton()).toBeDisabled();
-        await market.refuseReason("Too busy").click();
-        await expect(market.refuseOrderButton()).toBeEnabled();
-        await market.backButton().click();
+        await expect(market.refuseDialog()).toBeVisible();
+        await expect(market.refuseReason("Too busy")).toBeEnabled();
+        await expect(market.refuseOrderButton()).toHaveCount(0);
+        await market
+          .refuseDialog()
+          .getByRole("button", { name: "Back", exact: true })
+          .click();
+        await expect(market.refuseDialog()).toHaveCount(0);
         await expect(market.prepGroup()).toBeVisible();
         await expect(orders.statusChip()).toHaveText("Pending");
         expect(
