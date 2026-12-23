@@ -254,8 +254,8 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
     await allure.description(
       "The injected order is in the owner's Orders list with the Uber Eats source badge and the " +
         "'Dish not matched' mark. Its sheet shows the accept clock, 'From E2E Test Store', the " +
-        "'Match dishes' notice and the 'Ready in' choices with one chosen; Refuse then needs a " +
-        "reason before 'Refuse order' is enabled, and Back sends nothing. Accept with 15 min → " +
+        "'Match dishes' notice and the 'Ready in' choices with one chosen; Refuse then opens a " +
+        "window of reasons, and Back sends nothing. Accept with 15 min → " +
         "Confirmed; the fake marketplace got acceptOrder with prepMinutes 15 and no denyOrder. " +
         "Mark Preparing, then Ready: the Ready question is answered 'Yes, it's ready' " +
         "(pushOrderStatus READY_FOR_PICKUP reaches the marketplace), then Picked Up; nothing is " +
