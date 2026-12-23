@@ -465,16 +465,16 @@ export const RELEASED_ON_QA = {
    *  SMS marketing only when send-otp carries `smsMarketingOptIn: true`
    *  (before it, every sign-up was opted in); a promo card claim adds SMS
    *  only when ticked. Flip once it is on QA and TC-2439..2440 are green. */
-  smsConsentBackend: false,
+  smsConsentBackend: true,
   /** Template-wind fix/sms-marketing-consent: the checkout's SMS marketing box
    *  (`sms-marketing-optin`) starts unticked with the full consent wording,
    *  and the /promo claim form has its own unticked box (`promo-sms-optin`).
    *  Flip once it is on the QA website and TC-2441..2443 are green. */
-  smsConsentWind: false,
+  smsConsentWind: true,
   /** Template-lima fix/sms-marketing-consent: the checkout's SMS marketing box
    *  (`sms-marketing-optin`) starts unticked with the full consent wording.
    *  Flip once it is on QA and TC-L91..L92 are green. */
-  smsConsentLima: false,
+  smsConsentLima: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
