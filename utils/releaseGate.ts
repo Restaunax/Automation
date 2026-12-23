@@ -26,7 +26,8 @@
  * `--grep @addon-trials`, `--grep @demo-copy-contact`,
  * `--grep @big-party-tables`, `--grep @card-offers`,
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
- * `--grep @pause-and-uber-eats`, `--grep @language-policy`.
+ * `--grep @pause-and-uber-eats`, `--grep @language-policy`,
+ * `--grep @sms-consent`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -460,11 +461,31 @@ export const RELEASED_ON_QA = {
    *  `localeChosen`. Flip once it is merged and deployed to QA and
    *  api-language.spec.ts (TC-2378..2382) is green there. */
   languagePolicy: false,
+  /** RestauNax fix/sms-marketing-consent (backend): an app sign-up opts in to
+   *  SMS marketing only when send-otp carries `smsMarketingOptIn: true`
+   *  (before it, every sign-up was opted in); a promo card claim adds SMS
+   *  only when ticked. Flip once it is on QA and TC-2439..2440 are green. */
+  smsConsentBackend: false,
+  /** Template-wind fix/sms-marketing-consent: the checkout's SMS marketing box
+   *  (`sms-marketing-optin`) starts unticked with the full consent wording,
+   *  and the /promo claim form has its own unticked box (`promo-sms-optin`).
+   *  Flip once it is on the QA website and TC-2441..2443 are green. */
+  smsConsentWind: false,
+  /** Template-lima fix/sms-marketing-consent: the checkout's SMS marketing box
+   *  (`sms-marketing-optin`) starts unticked with the full consent wording.
+   *  Flip once it is on QA and TC-L91..L92 are green. */
+  smsConsentLima: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  smsConsentBackend:
+    "SMS marketing consent (RestauNax fix/sms-marketing-consent) is not on this environment yet: an app sign-up without smsMarketingOptIn is still opted in to SMS marketing",
+  smsConsentWind:
+    "The unticked SMS marketing box (Template-wind fix/sms-marketing-consent) is not on this website yet: there is no sms-marketing-optin / promo-sms-optin",
+  smsConsentLima:
+    "The unticked SMS marketing box (Template-lima fix/sms-marketing-consent) is not on this ordering site yet: checkout has no sms-marketing-optin",
   languagePolicy:
     "The language rule (RestauNax feat/language-known-else-english) is not on this environment yet: PATCH /api/users/me/locale answers no localeChosen",
   reservationsFinalPass:
