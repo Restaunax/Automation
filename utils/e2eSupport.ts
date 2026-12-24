@@ -186,6 +186,41 @@ export const runMorningSummary = (restaurantId: string, date: string) =>
 
 export const runReservationReminders = () => e2e("job-reminders");
 
+// ── Google review requests ──────────────────────────────────────────────────
+
+export interface ReviewSweepResult {
+  sent: number;
+  skipped: number;
+  failed: number;
+}
+
+/** The "How was your order?" sweep for this restaurant only. */
+export const runReviewRequests = (restaurantId: string, now?: Date) =>
+  e2e<ReviewSweepResult>("job-review-requests", {
+    restaurantId,
+    ...(now ? { now: now.toISOString() } : {}),
+  });
+
+/** What the sweep decided for the order, or null when it has not yet. */
+export const readReviewRequest = async (
+  orderId: string
+): Promise<{ status: string; reason: string | null } | null> =>
+  (
+    await e2e<{
+      request: { status: string; reason: string | null } | null;
+    }>("review-request-read", { orderId })
+  ).request;
+
+/** Are the review request actions on this backend? A read that changes nothing. */
+export async function probeReviewRequestJob(): Promise<boolean> {
+  try {
+    await readReviewRequest("probe");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const resendStaffConfirmation = (
   restaurantId: string,
   reservationId: string
