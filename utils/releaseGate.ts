@@ -179,6 +179,16 @@ export const RELEASED_ON_QA = {
    *  and the link-host test; flip once the backend and BOTH storefronts are
    *  on QA. */
   receiptStorefront: true,
+  /** RestauNax feat/google-review-requests (PR #1327) + template-wind #184 +
+   *  template-lima #161: the "Leave a Google review" button in customer
+   *  emails and on every receipt page, the "How was your order?" email and its
+   *  unsubscribe (GET/POST /api/review-requests/unsubscribe, the dashboard's
+   *  /review-requests/unsubscribe page). On QA since 2026-12-24. */
+  googleReviewAsk: true,
+  /** RestauNax test/review-request-e2e-support: the e2e actions
+   *  `job-review-requests` (the sweep for one restaurant) and
+   *  `review-request-read`. Flip once it is on QA. */
+  reviewRequestJob: false,
   /** RestauNax feat/gift-cards-owner-ux (backend): GET config carries
    *  `canEditPlatformFields`; an owner PUT silently drops `isEnabled`,
    *  `allowCashFunding` and `allowPhysicalActivation` (RestauNax staff still
@@ -559,6 +569,10 @@ const REASON: Record<ReleasePart, string> = {
     "Send any receipt (RestauNax feat/send-receipt) is not on this environment yet: /api/order/statistics/:id/receipt-sends answers 404",
   sendReceiptDashboard:
     "The send-receipt dialog (RestauNax feat/send-receipt) is not on this dashboard yet: locales/en/orders.json has no sendReceipt block",
+  googleReviewAsk:
+    "Google review requests (RestauNax feat/google-review-requests, PR #1327) are not on this environment yet: GET /api/review-requests/unsubscribe answers no JSON 400",
+  reviewRequestJob:
+    "The review request test actions (RestauNax test/review-request-e2e-support) are not on this environment yet: POST /api/e2e/review-request-read answers 404",
   receiptStorefront:
     "The receipt page on the storefront (RestauNax feat/send-receipt, template-wind and template-lima /receipt/:token) is not on this environment yet: GET /api/public/receipts/:token answers no JSON 404 or a storefront has no receipt page",
   ownerGiftCards:
@@ -1223,6 +1237,26 @@ export async function probeReceiptEndpoint(
       `${backendUrl.replace(/\/+$/, "")}/api/public/receipts/${"A".repeat(22)}`
     );
     if (res.status !== 404) return false;
+    const json = (await res.json()) as { success?: unknown };
+    return json.success === false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Are Google review requests deployed? The unsubscribe route answers a bad
+ * token with a JSON 400 `{success:false}`; before the change it is an Express
+ * HTML 404. Read-only: a bad token changes nothing.
+ */
+export async function probeGoogleReviewAsk(
+  backendUrl: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${backendUrl.replace(/\/+$/, "")}/api/review-requests/unsubscribe?token=probe`
+    );
+    if (res.status !== 400) return false;
     const json = (await res.json()) as { success?: unknown };
     return json.success === false;
   } catch {
