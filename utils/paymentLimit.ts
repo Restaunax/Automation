@@ -43,10 +43,19 @@ export async function readPaymentRoom(
   };
 }
 
-/** Wait, and give the running test that much more time. */
-async function waitInTest(ms: number): Promise<void> {
+/**
+ * Wait, and give what is running that much more time. `info.timeout` is always
+ * the TEST's budget, while `setTimeout` changes the one that is running: in a
+ * beforeAll / afterAll that is the hook's own, which can't be read. So a hook
+ * goes on without a limit (0) rather than with a guess that could be less than
+ * it had; its requests keep their own timeouts.
+ */
+export async function waitInTest(ms: number): Promise<void> {
   const info = test.info();
-  if (info.timeout > 0) info.setTimeout(info.timeout + ms);
+  const budget = info.timeout;
+  info.setTimeout(0);
+  const testIsRunning = info.timeout !== budget;
+  if (testIsRunning) info.setTimeout(budget + ms);
   await new Promise((r) => setTimeout(r, ms));
 }
 

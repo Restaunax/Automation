@@ -214,8 +214,11 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   const runId = generateRunId();
   let released = false;
-  /** pn's website token, saved by TC-2277 and deleted by TC-2294. */
+  /** pn's website token, saved by TC-2277. */
   let pnToken = "";
+  /** pn's session; signs in only when a case runs without TC-2277 (`-g`). */
+  const pnSession = async (): Promise<string> =>
+    (pnToken ||= signedIn(await webSignInRaw(pn, rA), "pn web sign-in").token);
   let releaseDetail = "";
   let adminToken = "";
   // Restaurant A
@@ -1234,8 +1237,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       page,
     }) => {
       // pn (TC-2277/2278): still a non-member at A.
-      const token = pnToken;
-      expect(token, "TC-2277's website token").toBeTruthy();
+      const token = await pnSession();
       await open(page, siteA(), "/loyalty", token);
       await page.getByTestId("nav-account-menu").click({ timeout: 20_000 });
       await expect(page.getByText("Signed in", { exact: true })).toBeVisible();
@@ -1275,8 +1277,7 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     }) => {
       // pn (TC-2277/2278/2296) is done with: delete that account, no new
       // sign-in.
-      test.skip(!pnToken, "TC-2277 did not leave a signed-in session");
-      await open(page, siteA(), "/account", pnToken);
+      await open(page, siteA(), "/account", await pnSession());
       const section = accountPage(page).deleteSection();
       await expect(section).toBeVisible({ timeout: 20_000 });
       await section.getByRole("button", { name: "Delete my account" }).click();

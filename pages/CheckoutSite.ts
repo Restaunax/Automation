@@ -38,12 +38,14 @@ export const windSite = (tenant: () => CheckoutTenant): CheckoutSite => ({
     await pinWind(page, { restaurantId }, { token });
     await seedWindCartOnce(page, restaurantId, item);
     await page.goto(windUrl("/checkout"), { waitUntil: "domcontentloaded" });
-    // The customer form's own badge. "Welcome back, …" is on the page twice:
-    // in this form and in the rewards section.
+    // The customer form's pencil button: there exactly while someone is signed
+    // in, whichever face the form opened with. "Logged In" shows only in the
+    // read-only face, which a session restored after the form mounted never
+    // gets; "Welcome back, …" is on the page twice (rewards section).
     if (token)
-      await expect(page.getByText("Logged In", { exact: true })).toBeVisible({
-        timeout: 30_000,
-      });
+      await expect(
+        page.getByTitle(/^(Edit information|Save changes)$/)
+      ).toBeVisible({ timeout: 30_000 });
   },
   toPayment: async (page, guest) => {
     const checkout = createCustomerCheckoutPage(page);

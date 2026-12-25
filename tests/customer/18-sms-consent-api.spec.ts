@@ -88,6 +88,10 @@ test.describe("SMS marketing consent — app sign-up @sms-consent", () => {
   });
 
   test("TC-2440: an app sign-up with the box ticked is opted in to SMS marketing", async () => {
+    await allure.description(
+      "Only that ticking the box works. That nobody is opted in WITHOUT it is " +
+        "TC-2439: a backend that opts everyone in passes this case too."
+    );
     const body = await appSignUp(readRestaurantId(), true);
     expect(body.customer?.smsMarketingOptIn).toBe(true);
   });

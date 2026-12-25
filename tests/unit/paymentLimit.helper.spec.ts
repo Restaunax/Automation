@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import {
   pastPaymentLimit,
   roomForPayments,
+  waitInTest,
   type PaymentRoom,
 } from "../../utils/paymentLimit";
 
@@ -77,5 +78,46 @@ test.describe("paymentLimit: wait for the backend's payment limit", () => {
     const f = fake([{ left: 9, resetSeconds: 60 }]);
     const res = await pastPaymentLimit<unknown>(async () => refusal, f);
     expect(res.status).toBe(429);
+  });
+});
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test.describe("paymentLimit: waiting never shortens a time budget", () => {
+  // The tests' budget is far below the hooks', as in the specs that place paid
+  // orders in a beforeAll.
+  test.describe.configure({ mode: "serial", timeout: 400 });
+  let hookFinished = false;
+
+  test.beforeAll(async () => {
+    test.setTimeout(5_000);
+    await sleep(500);
+    await waitInTest(10);
+    await sleep(500);
+    hookFinished = true;
+  });
+
+  test.afterAll(async () => {
+    test.setTimeout(5_000);
+    await sleep(500);
+    await waitInTest(10);
+    await sleep(500);
+  });
+
+  test("a hook keeps the longer budget it set", () => {
+    expect(hookFinished).toBe(true);
+    expect(test.info().timeout, "the test's own is untouched").toBe(400);
+  });
+
+  test("a test gets exactly the time it waited on top", async () => {
+    await waitInTest(300);
+    expect(test.info().timeout).toBe(700);
+    await sleep(200);
+  });
+
+  test("a test without a limit stays without one", async () => {
+    test.setTimeout(0);
+    await waitInTest(10);
+    expect(test.info().timeout).toBe(0);
   });
 });
