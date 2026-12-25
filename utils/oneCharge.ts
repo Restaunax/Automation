@@ -19,8 +19,8 @@ import { e2eSupportOn } from "./e2eSupport";
 import { ownerOrder, ownerOrdersFor, paymentIntentStatus } from "./stripe3ds";
 import {
   fireStripeEvent,
+  listStripeEvents,
   retrieveIntent,
-  stripeApi,
   type StripeObject,
 } from "./stripeTestMode";
 
@@ -33,6 +33,8 @@ export interface PagePayment {
 }
 
 export interface PaymentTracker {
+  /** When the tracking began (Unix seconds): no payment here is older. */
+  since: number;
   /** Every payment the page asked for so far, in order. */
   all(): Promise<PagePayment[]>;
   /** The newest one; waits for it when the page has not asked yet. */
@@ -44,6 +46,8 @@ export interface PaymentTracker {
  * `orders` collects the orders it asked to pay, for the clean-up.
  */
 export function trackPayments(page: Page, orders: string[]): PaymentTracker {
+  // A minute early, in case this machine's clock is ahead of Stripe's.
+  const since = Math.floor(Date.now() / 1000) - 60;
   const seen: Promise<PagePayment>[] = [];
   page.on("response", (r: Response) => {
     if (
@@ -78,6 +82,7 @@ export function trackPayments(page: Page, orders: string[]): PaymentTracker {
   });
   const all = () => Promise.all(seen);
   return {
+    since,
     all,
     latest: async (count = 1) => {
       await expect
@@ -92,16 +97,13 @@ export function trackPayments(page: Page, orders: string[]): PaymentTracker {
 }
 
 /** Successful charges Stripe reported for these payments or their orders. */
-async function chargeEvents(payments: PagePayment[]): Promise<string[]> {
+async function chargeEvents(
+  payments: PagePayment[],
+  since: number
+): Promise<string[]> {
   const intents = new Set(payments.map((p) => p.paymentIntentId));
   const orders = new Set(payments.map((p) => p.orderId));
-  const res = await stripeApi("GET", "/events", {
-    type: "charge.succeeded",
-    "created[gte]": String(Math.floor(Date.now() / 1000) - 900),
-    limit: "100",
-  });
-  expect(res.status, "Stripe events").toBe(200);
-  const ids = (res.data.data as StripeObject[])
+  const ids = (await listStripeEvents("charge.succeeded", since))
     .map((e) => e.data.object as StripeObject)
     .filter(
       (c) =>
@@ -193,13 +195,14 @@ export async function assertOneCharge(opts: {
         cents(opts.shownTotal)
       );
 
+    const charges = () => chargeEvents(payments, opts.payments.since);
     await expect
-      .poll(async () => (await chargeEvents(payments)).length, {
+      .poll(async () => (await charges()).length, {
         timeout: 45_000,
         message: "Stripe reported the charge",
       })
       .toBeGreaterThan(0);
-    expect(await chargeEvents(payments), "successful charges").toHaveLength(1);
+    expect(await charges(), "successful charges").toHaveLength(1);
   }
   return paid;
 }

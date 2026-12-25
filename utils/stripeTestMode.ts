@@ -54,6 +54,33 @@ export const confirmIntent = (
     payment_method: paymentMethod,
   });
 
+/**
+ * Every event of this type since `since` (Unix seconds), newest first, over as
+ * many pages as Stripe has: the test account is shared, so one test's event can
+ * be past the first 100. `since` is what ends the paging, so keep it recent.
+ */
+export async function listStripeEvents(
+  type: string,
+  since: number,
+  call: typeof stripeApi = stripeApi
+): Promise<StripeObject[]> {
+  const events: StripeObject[] = [];
+  for (;;) {
+    const last = events.at(-1);
+    const res = await call("GET", "/events", {
+      type,
+      "created[gte]": String(since),
+      limit: "100",
+      ...(last ? { starting_after: String(last.id) } : {}),
+    });
+    if (res.status !== 200)
+      throw new Error(`Stripe events answered ${res.status}`);
+    const page = res.data.data as StripeObject[];
+    events.push(...page);
+    if (!res.data.has_more || page.length === 0) return events;
+  }
+}
+
 /** The real event Stripe emitted for this object (polls: events lag a moment). */
 export async function findStripeEvent(
   type: string,
