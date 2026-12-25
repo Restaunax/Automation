@@ -13,6 +13,7 @@ import { getOrderByIdRaw, setPassProcessingFee } from "./apiHelper";
 import { e2eSupportOn } from "./e2eSupport";
 import {
   assertOneCharge,
+  reportCharge,
   trackPayments,
   type PagePayment,
   type PaymentTracker,
@@ -82,6 +83,7 @@ async function paidOnce(
   v: Visit,
   shownTotal?: number
 ): Promise<PagePayment> {
+  await reportCharge(v.payment);
   await ctx.site.expectConfirmed(v.page, v.payment.orderId);
   const paid = await assertOneCharge({
     payments: v.payments,

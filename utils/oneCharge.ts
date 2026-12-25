@@ -112,6 +112,18 @@ async function chargeEvents(payments: PagePayment[]): Promise<string[]> {
   return [...new Set(ids)];
 }
 
+/**
+ * Hand Stripe's "paid" event to a backend on this machine, which Stripe can't
+ * reach; QA gets it from Stripe. Call before waiting for the confirmation: the
+ * page says "confirmed" only once the backend has that event.
+ */
+export async function reportCharge(
+  payment: Pick<PagePayment, "paymentIntentId">
+): Promise<void> {
+  if (isLocalBackend())
+    await fireStripeEvent("payment_intent.succeeded", payment.paymentIntentId);
+}
+
 const cents = (dollars: number) => Math.round(dollars * 100);
 
 /**
@@ -152,9 +164,8 @@ export async function assertOneCharge(opts: {
   ).toEqual([]);
   const paid = intents[final.indexOf("succeeded")]!;
 
-  // Stripe can't reach a backend on this machine; QA gets the webhook itself.
-  if (isLocalBackend())
-    await fireStripeEvent("payment_intent.succeeded", paid.paymentIntentId);
+  // Again for the cases that waited for a page first: twice does no harm.
+  await reportCharge(paid);
 
   await expect
     .poll(

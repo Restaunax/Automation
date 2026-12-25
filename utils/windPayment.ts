@@ -8,7 +8,18 @@ import * as allure from "allure-js-commons";
 import { expect } from "../fixtures/base";
 import { createCustomerCheckoutPage } from "../pages/customer/CustomerCheckoutPage";
 import { createCustomerOrderConfirmationPage } from "../pages/customer/CustomerOrderConfirmationPage";
+import { isLocalBackend } from "./comboFoodSurfaces";
+import { reportCharge } from "./oneCharge";
+import { capturePaymentIntent } from "./stripe3ds";
 import { STRIPE_CARDS } from "./stripeCards";
+
+/**
+ * For `payWithTestCard` against a backend on this machine: the payment whose
+ * event it must deliver. Call before "Proceed to Payment". Nothing on QA,
+ * where Stripe delivers it.
+ */
+export const paymentToReport = (page: Page) =>
+  isLocalBackend() ? capturePaymentIntent(page) : undefined;
 
 /**
  * Pays the wind checkout with the Stripe test card and waits for "Order
@@ -17,7 +28,8 @@ import { STRIPE_CARDS } from "./stripeCards";
  */
 export async function payWithTestCard(
   page: Page,
-  testInfo: TestInfo
+  testInfo: TestInfo,
+  intent?: Promise<{ paymentIntentId: string }>
 ): Promise<void> {
   const checkout = createCustomerCheckoutPage(page);
   const confirmation = createCustomerOrderConfirmationPage(page);
@@ -44,6 +56,7 @@ export async function payWithTestCard(
       try {
         await checkout.fillStripeCard(STRIPE_CARDS.VISA_SUCCESS);
         await checkout.completeOrder();
+        if (intent) await reportCharge(await intent);
         await confirmation.assertConfirmed();
         return true;
       } catch (err) {

@@ -199,12 +199,16 @@ own restaurants. They need the wind and lima servers above, built from
 npx playwright test -c playwright.local.config.ts --grep "@saved-cards|@one-charge"
 ```
 
-On a new, empty local database, four things stop these tests before they
+On a new, empty local database, five things stop these tests before they
 start:
 
 - **Role permissions.** The backend writes them to the database each time its
   normal server start runs, just after it begins to listen. If you start it any
   other way, run `initializePermissions()` once, or owners are refused.
+- **`ENCRYPTION_KEY` of 64 characters.** The backend encrypts with it as 32
+  bytes in hex and throws on any other length; make one with
+  `openssl rand -hex 32`. The placeholder in the backend's `.env.example` is too
+  short.
 - **A mail target.** Giving the new owner their restaurant sends an email, and
   the call answers 500 when that fails. In the backend's environment set
   `EMAIL_SANDBOX_PROVIDER=mailpit`, `MAILPIT_SMTP_HOST=localhost` and
@@ -217,6 +221,34 @@ start:
 - **`ORDERING_HOST=localhost` for lima's server**, as in the command above.
   Without it lima doesn't read the restaurant from the path. Leave its
   restaurant and chain ids unset: a pinned lima ignores the path too.
+
+Stripe can't reach a local backend, and both websites say an order is confirmed
+only once the backend has Stripe's event. The tests deliver it (`reportCharge` in
+`utils/oneCharge.ts`), so call that before waiting for a confirmation. Don't run
+`stripe listen` beside them: it hides a test that forgot.
+
+These older checkout specs use QA's seed restaurant, so `globalSetup`, which the
+local config leaves out, would normally prepare them:
+
+| Spec                               | Needs                                                                                                                                   |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `customer/12-3ds-bank-check`       | The restaurant, a menu item, its owner's login (`OWNER_EMAIL` / `OWNER_PASSWORD`)                                                       |
+| `customer/13-member-points`        | The same, plus a rewards program (100 points = $5) and an admin login                                                                   |
+| `customer/18-sms-consent-api`      | The restaurant                                                                                                                          |
+| `customer-lima/12-rewards-otp`     | The restaurant, a rewards program and its ordering slug                                                                                 |
+| `customer-lima/16-3ds-bank-check`  | The restaurant, a menu item, its owner's login and its ordering slug                                                                    |
+| `customer/16-customer-account-api` | Only the promo card part of TC-2270: `SEED_RESTAURANT_ID` with a website and supply shop items. Leave it unset and that part is skipped |
+
+To run one locally, make such a restaurant (`mintCheckoutTenant` does most of it)
+and write it to the git-ignored `shared-state.tmp.json` (`writeSharedState` in
+`utils/testData.ts`).
+
+Wind must also know that this restaurant is its own. Plain `localhost` belongs to
+none, and the `?restaurantId=` in the first address is lost on a full reload, so
+checkout stays on "Calculating total…" (TC-917). Add the host name (`localhost`,
+without the port) to the backend's `SiteDomain` table for that restaurant, or
+start wind with `NEXT_PUBLIC_RESTAURANT_ID=<id>`. The specs that make their own
+restaurant don't need this: they answer wind's `/api/config` themselves.
 
 With `SKIP_RATE_LIMIT=true` the backend has no payment or sign-in limits, so
 only a QA run shows that the tests stay inside them.

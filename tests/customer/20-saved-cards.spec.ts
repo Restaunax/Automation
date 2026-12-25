@@ -68,6 +68,7 @@ import {
   probeSavedCardsBackend,
   requireRelease,
 } from "../../utils/releaseGate";
+import { reportCharge } from "../../utils/oneCharge";
 import {
   hiddenWhenSignedOut,
   removeCard,
@@ -352,6 +353,8 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       expect(paid.data.status, "the first location's payment").toBe(
         "succeeded"
       );
+      // So the clean-up sees a paid order and refunds it.
+      await reportCharge({ paymentIntentId: first.paymentIntentId! });
       if (await e2eSupportOn()) {
         const intent = await retrieveIntent(first.paymentIntentId!);
         expect(intent.customer, "the card's Stripe Customer").toBe(brand);

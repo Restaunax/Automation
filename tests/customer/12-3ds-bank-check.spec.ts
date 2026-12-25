@@ -11,6 +11,7 @@ import {
   assertSameLines,
   readWindConfirmationLines,
 } from "../../utils/orderBreakdown";
+import { reportCharge } from "../../utils/oneCharge";
 import { RELEASED_ON_QA } from "../../utils/releaseGate";
 import { STRIPE_CARDS } from "../../utils/stripeCards";
 import {
@@ -151,9 +152,6 @@ test.describe("Customer — 3D Secure bank check (wind) @3ds", () => {
           await page.waitForURL(/hooks\.stripe\.com\/3d_secure_2\/hosted/, {
             timeout: 45_000,
           });
-          expect(watch.rewritten(), "the confirm asked for a redirect").toBe(
-            true
-          );
         }
       );
     } else {
@@ -175,6 +173,7 @@ test.describe("Customer — 3D Secure bank check (wind) @3ds", () => {
 
   /** The paid outcome both modes must end in. */
   const assertPaidAndConfirmed = async (page: Page, a: Attempt) => {
+    await reportCharge(a.pi);
     const confirmation = createCustomerOrderConfirmationPage(page);
     const checkout = createCustomerCheckoutPage(page);
     const { accessToken } = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);

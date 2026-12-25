@@ -43,7 +43,7 @@ import {
   readRestaurantId,
   readSharedState,
 } from "../../utils/testData";
-import { payWithTestCard } from "../../utils/windPayment";
+import { paymentToReport, payWithTestCard } from "../../utils/windPayment";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
@@ -154,9 +154,10 @@ test.describe("Reward member on the website — earn, then spend", () => {
     const { checkout, subtotal } = await startCheckout(page, quantity);
     const earned = await pointsFor(subtotal);
     expect(earned).toBeGreaterThanOrEqual(10);
+    const intent = paymentToReport(page);
     await checkout.clickProceedToPayment();
     await checkout.assertPaymentSectionVisible();
-    await payWithTestCard(page, testInfo);
+    await payWithTestCard(page, testInfo, intent);
     const orderId =
       page.url().match(/order-confirmation\/([0-9a-f-]{36})/)?.[1] ?? "";
     expect(orderId, page.url()).toBeTruthy();
@@ -181,9 +182,10 @@ test.describe("Reward member on the website — earn, then spend", () => {
     ).toBeVisible();
     await rewards.redeem(100);
     await expect(page.getByText("$5.00").first()).toBeVisible();
+    const intent = paymentToReport(page);
     await checkout.clickProceedToPayment();
     await checkout.assertPaymentSectionVisible();
-    await payWithTestCard(page, testInfo);
+    await payWithTestCard(page, testInfo, intent);
     const orderId =
       page.url().match(/order-confirmation\/([0-9a-f-]{36})/)?.[1] ?? "";
     const order = (await getOrderByIdRaw(await ownerToken(), orderId))

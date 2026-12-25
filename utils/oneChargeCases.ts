@@ -13,6 +13,7 @@ import type { CheckoutSite } from "../pages/CheckoutSite";
 import {
   assertOneCharge,
   breakConfirm,
+  reportCharge,
   trackPayments,
   type PagePayment,
   type PaymentTracker,
@@ -78,6 +79,7 @@ async function payAgain(
     a.payment = await a.payments.latest(2);
     await fillStripePaymentElement(page, STRIPE_CARDS.VISA_SUCCESS);
     await site.pay(page);
+    await reportCharge(a.payment);
     await site.expectConfirmed(page, a.payment.orderId);
   });
   return a.payment;
@@ -104,6 +106,7 @@ export async function answerLost(
   const line = await breakConfirm(page, "answer-lost");
   await site.pay(page);
   await line.hit();
+  await reportCharge(a.payment);
   await site.expectConfirmed(page, a.payment.orderId);
   expect((await oneCharge(tenant, a)).orderId).toBe(a.payment.orderId);
 }
@@ -166,6 +169,7 @@ export async function reloadAfterCharge(
   await site.pay(page);
   await line.hit();
   await page.reload({ waitUntil: "domcontentloaded" });
+  await reportCharge(a.payment);
   await site.expectConfirmed(page, a.payment.orderId);
   expect((await oneCharge(tenant, a)).orderId).toBe(a.payment.orderId);
 }
