@@ -199,7 +199,7 @@ own restaurants. They need the wind and lima servers above, built from
 npx playwright test -c playwright.local.config.ts --grep "@saved-cards|@one-charge"
 ```
 
-On a new, empty local database, five things stop these tests before they
+On a new, empty local database, six things stop these tests before they
 start:
 
 - **Role permissions.** The backend writes them to the database each time its
@@ -218,6 +218,9 @@ start:
   `http://127.0.0.1:<PORT>` (9000 when `PORT` is not set), from inside the
   backend. A server bound only to `::1` or another address never gets them, and
   the orders stay unpaid.
+- **`FRONTEND_URLS` with both websites.** The backend answers a browser only
+  from addresses it knows: `http://localhost:3411,http://localhost:3412`, plus
+  your dashboard's. Without them the pages load and every call fails.
 - **`ORDERING_HOST=localhost` for lima's server**, as in the command above.
   Without it lima doesn't read the restaurant from the path. Leave its
   restaurant and chain ids unset: a pinned lima ignores the path too.
@@ -239,7 +242,8 @@ local config leaves out, would normally prepare them:
 | `customer-lima/16-3ds-bank-check`  | The restaurant, a menu item, its owner's login and its ordering slug                                                                    |
 | `customer/16-customer-account-api` | Only the promo card part of TC-2270: `SEED_RESTAURANT_ID` with a website and supply shop items. Leave it unset and that part is skipped |
 
-To run one locally, make such a restaurant (`mintCheckoutTenant` does most of it)
+To run one locally, make such a restaurant (`mintCheckoutTenant`,
+then `createRewardProgramRaw` and `ensureOrderingSlug` where the table asks)
 and write it to the git-ignored `shared-state.tmp.json` (`writeSharedState` in
 `utils/testData.ts`).
 
@@ -247,7 +251,8 @@ Wind must also know that this restaurant is its own. Plain `localhost` belongs t
 none, and the `?restaurantId=` in the first address is lost on a full reload, so
 checkout stays on "Calculating total…" (TC-917). Add the host name (`localhost`,
 without the port) to the backend's `SiteDomain` table for that restaurant, or
-start wind with `NEXT_PUBLIC_RESTAURANT_ID=<id>`. The specs that make their own
+start wind with `NEXT_PUBLIC_RESTAURANT_ID=<id>`. Add the row before starting
+wind: it remembers an unknown host for 15 seconds. The specs that make their own
 restaurant don't need this: they answer wind's `/api/config` themselves.
 
 With `SKIP_RATE_LIMIT=true` the backend has no payment or sign-in limits, so
