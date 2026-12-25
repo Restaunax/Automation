@@ -37,29 +37,33 @@
  * OTP: off production every 555 phone gets the fixed code 123456 and no text.
  * QA's limits (restaunax-backend src/config/rateLimiter.ts):
  *   - per phone: 3 SENDS per (phone, restaurant, IP) per 5 minutes, 5 per
- *     phone per hour. Every phone here: at most 2 sends per restaurant, 3 in
- *     all (P1 web + app at A, web at B; every other phone 1 or 2 at A).
+ *     phone per hour. Every phone here: at most 2 sends per restaurant and 2
+ *     in all (P1 web + app at A; the F11/F14 customer app at A, web at B).
  *   - per IP: 60 per 5 minutes, ONE counter for sends AND verifies, so every
  *     sign-in costs 2 (a wrong-code attempt too).
  * The local backend skips both, so only this arithmetic proves it.
  *
  * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
- *   customer/16-customer-account-api       11 sign-ins = 22 (probe reused
- *                                          as TC-2268's joiner)
- *   customer/17-customer-account-wind       9 sign-ins = 18 on QA (+2
- *                                          locally with CUSTOMER_TOKEN_SECRET)
- *   customer-lima/16-customer-account-lima  6 sign-ins = 12
+ *   customer/13-member-points               1 sign-in  =  2 (+2 on a retry)
+ *   customer/16-customer-account-api        8 sign-ins = 16
+ *   customer/17-customer-account-wind       8 sign-ins = 16 on QA (+2
+ *                                          locally with CUSTOMER_TOKEN_SECRET:
+ *                                          pm's API sign-in)
+ *   customer/18-sms-consent-api             3 sign-ups =  6 (+2 or 4 on a
+ *                                          retry)
+ *   customer/20-saved-cards                 1 sign-in  =  2 (+2 when a case
+ *                                          fails: a new worker signs in)
  *   customer-lima/12-rewards-otp            1 sign-in  =  2
- *   together                               27 sign-ins = 54 of 60 (each
- *                                          measured from the backend's
- *                                          http_request log, 2026-12-05)
- *   That 54 is the theoretical worst: all four files inside one 5-minute
- *   window. CI runs 2 workers in project order (customer -> customer-lima ->
- *   table-qr -> pos), so realistically E1 + E2 overlap (40) and TC-L50 may
- *   join them (about 42); the lima account file starts ~10 files later. POS
- *   combo-food / courier-contact (1 app sign-in each, 4 hits) run after
- *   table-qr, so the old "58" can't be assembled. A new OTP spec must still
- *   fit what is left of the 54.
+ *   customer-lima/16-customer-account-lima  6 sign-ins = 12
+ *   customer-lima/22-saved-cards            1 sign-in  =  2
+ *   together                               29 sign-ins = 58 of 60
+ *   Counted from the code (2026-12-25), not measured. 58 needs all eight files
+ *   inside one 5-minute window. CI runs 2 workers in project order (dashboard
+ *   -> customer -> customer-lima -> table-qr -> pos), so what can really meet
+ *   is the five customer files: 42. dashboard/owner/27-order-breakdown (2
+ *   member sign-ins, 4) and POS combo-food / courier-contact (1 each, 4) run
+ *   well before and after them. Almost nothing is left: a new OTP spec must
+ *   reuse a session or take a sign-in out of these.
  *   The three account files run with retries: 0.
  *
  * TC-2255 mints a website token the way the backend did before 2026-12
@@ -110,6 +114,7 @@ import {
   webSignInRaw,
   type ApiMenuItem,
   type CustomerHistoryOrder,
+  type AppSignInBody,
   type WebSignInBody,
 } from "../../utils/apiHelper";
 import {
@@ -306,6 +311,20 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
   const pm = generateSeedPhone();
   let pmWebBody: WebSignInBody = {};
   let pmWeb = "";
+  /**
+   * A new customer: first sign-in in the app at A, then on the website at B.
+   * Signed in once, for TC-2252, TC-2267 and TC-2272.
+   */
+  let pairSignIns:
+    | Promise<{ app: AppSignInBody; web: WebSignInBody }>
+    | undefined;
+  const appThenWeb = () =>
+    (pairSignIns ??= (async () => {
+      const phone = generateSeedPhone();
+      const app = signedIn(await appSignInRaw(phone, rA), "app first");
+      const web = signedIn(await webSignInRaw(phone, rB), "web second");
+      return { app, web };
+    })());
 
   const orders: Record<
     "plain" | "shared" | "oneTime" | "combo" | "gone" | "initialized" | "atB",
@@ -725,11 +744,11 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
     });
 
     test("TC-2252: a restaurant with no rewards program: signed in, hasRewardProgram false, rewardProgram null", async () => {
-      const res = signedIn(await webSignInRaw(p1, rB), "no program");
+      const { app, web: res } = await appThenWeb();
       expect(res.hasRewardProgram).toBe(false);
       expect(res.isMember).toBe(false);
       expect(res.rewardProgram).toBeNull();
-      expect(res.customer?.customerId).toBe(p1Id);
+      expect(res.customer?.customerId).toBe(app.customer?.id);
       expect(res.customer?.member).toBeNull();
     });
 
@@ -1066,10 +1085,8 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
   // ── F11 Delete account ─────────────────────────────────────────────────────
   test.describe("F11 delete account", () => {
     test("TC-2267: F11 delete account from the website and from the app files a deletion request; signed out is 401", async () => {
-      const phone = generateSeedPhone();
-      const web = signedIn(await webSignInRaw(phone, rA), "web").token;
-      const app = signedIn(await appSignInRaw(phone, rA), "app").token;
-      for (const token of [web, app]) {
+      const { app, web } = await appThenWeb();
+      for (const token of [web.token, app.token]) {
         const res = await deleteCustomerAccountRaw(token);
         expect(res.status, show(res.data)).toBe(200);
         expect(res.data.success).toBe(true);
@@ -1271,13 +1288,12 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
   // ── F14 One account ────────────────────────────────────────────────────────
   test.describe("F14 one account through both doors", () => {
     test("TC-2272: the same phone signs in on the app first, then the website: one customerId", async () => {
-      const phone = generateSeedPhone();
-      const app = signedIn(await appSignInRaw(phone, rA), "app first");
+      const { app, web } = await appThenWeb();
       expect(app.customer?.isNewCustomer).toBe(true);
-      const web = signedIn(await webSignInRaw(phone, rA), "web second");
       expect(web.customer?.customerId).toBe(app.customer?.id);
       // The other order (web first, then app) is P1: TC-2250 checks its web
-      // customerId against the app's (p1Id).
+      // customerId against the app's (p1Id). App first at the SAME
+      // restaurant is TC-2298 (17-customer-account-wind).
     });
 
     test("TC-2273: an order placed in the app is in the website's history, and a website order is in the app's", async () => {

@@ -20,11 +20,16 @@
  *           second order earned. Points are earned on the food less coupons,
  *           NOT less points or gift cards (the documented rule, web and POS
  *           alike), so the order paid partly with points earns full points.
+ *
+ * OTP: the member signs in once (TC-1086); the later cases open with that
+ * saved session, as the member's own browser would. 1 sign-in = 2 hits of QA's
+ * 60 per 5 minutes (table: 17-customer-account-wind header).
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { createCustomerCheckoutPage } from "../../pages/customer/CustomerCheckoutPage";
 import { createCustomerRewardSection } from "../../pages/customer/CustomerRewardSection";
+import { pinWind, windToken } from "../../pages/customer/WindAccount";
 import {
   apiLogin,
   apiRequestRaw,
@@ -38,7 +43,7 @@ import {
   readRestaurantId,
   readSharedState,
 } from "../../utils/testData";
-import { payWithTestCard } from "../../utils/windPayment";
+import { paymentToReport, payWithTestCard } from "../../utils/windPayment";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
@@ -60,6 +65,8 @@ test.describe("Reward member on the website — earn, then spend", () => {
   const email = generateUserEmail("member-points");
   let restaurantId = "";
   let balance = 90;
+  /** The member's website session, from the first sign-in. */
+  let session = "";
   /** The program's own answer: points for a pre-tax amount. */
   const pointsFor = async (amount: number) => {
     const r = await apiRequestRaw<Rec>(
@@ -99,6 +106,7 @@ test.describe("Reward member on the website — earn, then spend", () => {
     const { menuItemId, menuItemName, menuItemPrice } = readSharedState();
     const checkout = createCustomerCheckoutPage(page);
     const rewards = createCustomerRewardSection(page);
+    if (session) await pinWind(page, { restaurantId }, { token: session });
     await checkout.seedCartItems(restaurantId, [
       {
         menuItemId,
@@ -107,17 +115,21 @@ test.describe("Reward member on the website — earn, then spend", () => {
         quantity,
       },
     ]);
-    await checkout.fillCustomerInfo("Points", "Member", email, phone);
-    // Still signed in from an earlier order on this page: no sign-in again.
-    // Wait for the rewards box to settle on one of its two faces first.
-    const signIn = page.getByRole("button", {
-      name: "Sign In to Existing Account",
-    });
     const balanceShown = page.getByText(/\d+ points available/).first();
-    await expect(signIn.or(balanceShown).first()).toBeVisible({
-      timeout: 20_000,
-    });
-    if (!(await balanceShown.isVisible())) await rewards.signIn(phone);
+    if (session) {
+      // Signed in first: that decides whether the details open for typing or
+      // as a read-only card with an edit button.
+      await expect(balanceShown).toBeVisible({ timeout: 20_000 });
+      const edit = page.getByTitle("Edit information");
+      if (await edit.isVisible()) await edit.click();
+    }
+    await checkout.fillCustomerInfo("Points", "Member", email, phone);
+    if (!session) {
+      await rewards.signIn(phone);
+      session = (await windToken(page)) ?? "";
+      expect(session, "the website keeps the session").toBeTruthy();
+    }
+    await expect(balanceShown).toBeVisible({ timeout: 20_000 });
     await checkout.selectPickup();
     return { checkout, rewards, subtotal: menuItemPrice * quantity };
   };
@@ -142,9 +154,10 @@ test.describe("Reward member on the website — earn, then spend", () => {
     const { checkout, subtotal } = await startCheckout(page, quantity);
     const earned = await pointsFor(subtotal);
     expect(earned).toBeGreaterThanOrEqual(10);
+    const intent = paymentToReport(page);
     await checkout.clickProceedToPayment();
     await checkout.assertPaymentSectionVisible();
-    await payWithTestCard(page, testInfo);
+    await payWithTestCard(page, testInfo, intent);
     const orderId =
       page.url().match(/order-confirmation\/([0-9a-f-]{36})/)?.[1] ?? "";
     expect(orderId, page.url()).toBeTruthy();
@@ -169,9 +182,10 @@ test.describe("Reward member on the website — earn, then spend", () => {
     ).toBeVisible();
     await rewards.redeem(100);
     await expect(page.getByText("$5.00").first()).toBeVisible();
+    const intent = paymentToReport(page);
     await checkout.clickProceedToPayment();
     await checkout.assertPaymentSectionVisible();
-    await payWithTestCard(page, testInfo);
+    await payWithTestCard(page, testInfo, intent);
     const orderId =
       page.url().match(/order-confirmation\/([0-9a-f-]{36})/)?.[1] ?? "";
     const order = (await getOrderByIdRaw(await ownerToken(), orderId))

@@ -9,8 +9,9 @@
  * named lock in beforeAll and give it back in afterAll.
  *
  * The lock is a directory (mkdir is atomic) under the OS temp folder, so it
- * works across worker processes on one machine, which is all a run is. A lock
- * older than STALE_MS belongs to a run that died and is taken over.
+ * works across worker processes on one machine, which is all a run is. The
+ * holder touches it every minute, so a lock not touched for STALE_MS belongs
+ * to a run that died and is taken over, however long a live file takes.
  */
 import * as fs from "fs";
 import * as os from "os";
@@ -18,13 +19,15 @@ import * as path from "path";
 
 const ROOT = path.join(os.tmpdir(), "restaunax-e2e-locks");
 const STALE_MS = 15 * 60_000;
+const BEAT_MS = 60_000;
 
 const dirOf = (name: string) => path.join(ROOT, name.replace(/[^\w-]/g, "_"));
 
 /** Wait for the lock (up to `timeoutMs`), then hold it. Returns the release. */
 export async function acquireSuiteLock(
   name: string,
-  timeoutMs = 10 * 60_000
+  timeoutMs = 10 * 60_000,
+  beatMs = BEAT_MS
 ): Promise<() => void> {
   fs.mkdirSync(ROOT, { recursive: true });
   const dir = dirOf(name);
@@ -32,7 +35,19 @@ export async function acquireSuiteLock(
   for (;;) {
     try {
       fs.mkdirSync(dir);
-      return () => fs.rmSync(dir, { recursive: true, force: true });
+      const beat = setInterval(() => {
+        try {
+          const now = new Date();
+          fs.utimesSync(dir, now, now);
+        } catch {
+          // Already released.
+        }
+      }, beatMs);
+      beat.unref();
+      return () => {
+        clearInterval(beat);
+        fs.rmSync(dir, { recursive: true, force: true });
+      };
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
     }

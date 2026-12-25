@@ -61,20 +61,26 @@
  * file runs with retries: 0 (a serial retry reruns beforeAll's sign-ins).
  *
  * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
- *   customer/16-customer-account-api       11 sign-ins = 22
- *   customer/17-customer-account-wind       9 sign-ins = 18 on QA
- *   customer-lima/16-customer-account-lima  6 sign-ins = 12 (this file)
- *   customer-lima/12-rewards-otp            1 sign-in  =  2 (TC-L50)
- *   together                               27 sign-ins = 54 of 60 (each
- *                                          measured from the backend's
- *                                          http_request log, 2026-12-05)
- *   That 54 is the theoretical worst: all four files inside one 5-minute
- *   window. CI runs 2 workers in project order (customer -> customer-lima ->
- *   table-qr -> pos), so realistically E1 + E2 overlap (40) and TC-L50 may
- *   join them (about 42); the lima account file starts ~10 files later. POS
- *   combo-food / courier-contact (1 app sign-in each, 4 hits) run after
- *   table-qr, so the old "58" can't be assembled. A new OTP spec must still
- *   fit what is left of the 54.
+ *   customer/13-member-points               1 sign-in  =  2 (+2 on a retry)
+ *   customer/16-customer-account-api        8 sign-ins = 16
+ *   customer/17-customer-account-wind       8 sign-ins = 16 on QA (+2
+ *                                          locally with CUSTOMER_TOKEN_SECRET:
+ *                                          pm's API sign-in)
+ *   customer/18-sms-consent-api             3 sign-ups =  6 (+2 or 4 on a
+ *                                          retry)
+ *   customer/20-saved-cards                 1 sign-in  =  2 (+2 when a case
+ *                                          fails: a new worker signs in)
+ *   customer-lima/12-rewards-otp            1 sign-in  =  2
+ *   customer-lima/16-customer-account-lima  6 sign-ins = 12
+ *   customer-lima/22-saved-cards            1 sign-in  =  2
+ *   together                               29 sign-ins = 58 of 60
+ *   Counted from the code (2026-12-25), not measured. 58 needs all eight files
+ *   inside one 5-minute window. CI runs 2 workers in project order (dashboard
+ *   -> customer -> customer-lima -> table-qr -> pos), so what can really meet
+ *   is the five customer files: 42. dashboard/owner/27-order-breakdown (2
+ *   member sign-ins, 4) and POS combo-food / courier-contact (1 each, 4) run
+ *   well before and after them. Almost nothing is left: a new OTP spec must
+ *   reuse a session or take a sign-in out of these.
  *
  * TC-2305 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.

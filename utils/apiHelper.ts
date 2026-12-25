@@ -1598,16 +1598,23 @@ export async function createSecondOwner(
   });
   const restaurantId =
     (res.data as { restaurant?: { id?: string } })?.restaurant?.id ?? null;
-  if (restaurantId)
-    await assignRestaurantToUserApi(adminToken, user.id, restaurantId);
-  const login = await apiLogin(email, password);
-  return {
-    accessToken: login.accessToken,
-    userId: user.id,
-    email,
-    password,
-    restaurantId,
-  };
+  try {
+    if (restaurantId)
+      await assignRestaurantToUserApi(adminToken, user.id, restaurantId);
+    const login = await apiLogin(email, password);
+    return {
+      accessToken: login.accessToken,
+      userId: user.id,
+      email,
+      password,
+      restaurantId,
+    };
+  } catch (e) {
+    // The caller never learns its id, so nobody else could delete it.
+    if (restaurantId)
+      await deleteTestRestaurant(adminToken, restaurantId).catch(() => {});
+    throw e;
+  }
 }
 
 // ── Coupons ──────────────────────────────────────────────────────────────────
@@ -8779,4 +8786,76 @@ export function placeCustomerOrderRaw(
     body,
     token
   );
+}
+
+// ── Saved cards at checkout (RestauNax docs/features/SAVED_CARDS.md) ─────────
+
+export interface SavedCardsSwitchBody {
+  success?: boolean;
+  data?: { webEnabled?: boolean; updatedAt?: string | null };
+  errorCode?: string;
+}
+
+/** GET /api/admin/saved-cards — HQ's "Saved cards on restaurant websites". */
+export function getSavedCardsSwitchRaw(
+  token: string | undefined
+): Promise<RawResponse<SavedCardsSwitchBody>> {
+  return apiRequestRaw("GET", "/api/admin/saved-cards", undefined, token);
+}
+
+/**
+ * PUT /api/admin/saved-cards {webEnabled} — ADMIN only, and it reaches EVERY
+ * restaurant website at once. Specs change it only through
+ * `holdSavedCardsSwitch` (utils/savedCards.ts), which takes the lock and puts
+ * it back.
+ */
+export function putSavedCardsSwitchRaw(
+  token: string | undefined,
+  webEnabled: boolean
+): Promise<RawResponse<SavedCardsSwitchBody>> {
+  return apiRequestRaw("PUT", "/api/admin/saved-cards", { webEnabled }, token);
+}
+
+export interface PaymentIntentBody {
+  clientSecret?: string;
+  paymentIntentId?: string;
+  saveCardApplied?: boolean;
+  onBehalfOf?: string | null;
+  /** Only for a signed-in customer paying their own order, switch on. */
+  customerSessionClientSecret?: string;
+  stripeCustomerId?: string;
+  errorCode?: string;
+  message?: string;
+}
+
+/**
+ * POST /api/stripe/payment-intent — the payment for an INITIALIZED order. Send
+ * only `{orderId}` for what app 1.3.0 sends; the websites add
+ * `savedCards: "web"` and `cardNoticeShown: true`.
+ */
+export function paymentIntentRaw(
+  body: {
+    orderId: string;
+    savedCards?: "web" | "app";
+    cardNoticeShown?: boolean;
+  },
+  token?: string
+): Promise<RawResponse<PaymentIntentBody>> {
+  return apiRequestRaw("POST", "/api/stripe/payment-intent", body, token);
+}
+
+/**
+ * POST /api/stripe/payment-intent/release {clientSecret} — cancel a payment
+ * whose outcome the browser lost. No sign-in: the secret is the proof.
+ */
+export function releasePaymentIntentRaw(clientSecret: string): Promise<
+  RawResponse<{
+    success?: boolean;
+    data?: { outcome?: "released" | "paid" | "unknown"; orderId?: string };
+    errorCode?: string;
+  }>
+> {
+  return apiRequestRaw("POST", "/api/stripe/payment-intent/release", {
+    clientSecret,
+  });
 }

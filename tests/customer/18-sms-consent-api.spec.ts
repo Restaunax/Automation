@@ -24,6 +24,10 @@ import {
  *
  * The verify answer carries the customer's per-restaurant
  * `smsMarketingOptIn`, so no extra read is needed.
+ *
+ * OTP: 3 sign-ups = 6 hits of QA's 60 per 5 minutes (table:
+ * 17-customer-account-wind header). TC-2439 is what fails on a backend that
+ * opts everyone in, so TC-2440 does not sign up a second customer to check it.
  */
 
 type AppSignUpBody = AppSignInBody & {
@@ -84,17 +88,11 @@ test.describe("SMS marketing consent — app sign-up @sms-consent", () => {
   });
 
   test("TC-2440: an app sign-up with the box ticked is opted in to SMS marketing", async () => {
-    // Gate on the unticked case: on an old backend everyone is opted in, so a
-    // ticked sign-up passing proves nothing about the change.
-    const restaurantId = readRestaurantId();
-    const probe = await appSignUp(restaurantId, undefined);
-    requireRelease(
-      "smsConsentBackend",
-      probe.customer?.smsMarketingOptIn === false,
-      `an unticked sign-up came back ${String(probe.customer?.smsMarketingOptIn)}`
+    await allure.description(
+      "Only that ticking the box works. That nobody is opted in WITHOUT it is " +
+        "TC-2439: a backend that opts everyone in passes this case too."
     );
-
-    const body = await appSignUp(restaurantId, true);
+    const body = await appSignUp(readRestaurantId(), true);
     expect(body.customer?.smsMarketingOptIn).toBe(true);
   });
 });

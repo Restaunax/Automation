@@ -198,6 +198,34 @@ export const createLimaCheckoutPage = (page: Page) => {
     }
   };
 
+  /**
+   * Press Order Now until the press reaches Stripe, then return (no wait for
+   * an outcome: the caller expects a bank check, a decline, a fee notice or a
+   * cut connection). Lima's Link panel can swallow a press (see above); a lost
+   * press sent nothing, so pressing again cannot pay twice.
+   */
+  const placeOrderReachingStripe = async (): Promise<void> => {
+    let submitted = false;
+    const onRequest = (r: { url: () => string; method: () => string }) => {
+      if (
+        r.method() === "POST" &&
+        /api\.stripe\.com\/v1\/(payment_methods|payment_intents|confirmation_tokens)/.test(
+          r.url()
+        )
+      )
+        submitted = true;
+    };
+    page.on("request", onRequest);
+    try {
+      await expect(async () => {
+        if (!submitted) await placeOrder();
+        expect(submitted, "Order Now reached Stripe").toBe(true);
+      }).toPass({ timeout: 60_000, intervals: [3_000, 5_000, 5_000] });
+    } finally {
+      page.off("request", onRequest);
+    }
+  };
+
   /** Total as rendered, for asserting a discount actually moved it. */
   const readTotal = async (): Promise<number | null> => {
     // OrderSummary's "Total" heading + amount. Wait for the server quote to
@@ -312,6 +340,7 @@ export const createLimaCheckoutPage = (page: Page) => {
     placeOrderButton,
     placeOrder,
     placeOrderAndConfirm,
+    placeOrderReachingStripe,
     readTotal,
     promotionLine,
     codeRow,

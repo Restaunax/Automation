@@ -182,6 +182,86 @@ npx playwright test -c playwright.local.config.ts --project=customer-lima \
 The local config always points `LIMA_ORDERING_URL` at a local lima (default
 `http://localhost:3412`).
 
+**Saved cards and one charge per order** (`@saved-cards`, `@one-charge`:
+`tests/customer/20-*` to `23-*`, `tests/customer-lima/22-*`, `23-*`) mint their
+own restaurants. They need the wind and lima servers above, built from
+`feat/saved-cards-checkout`, plus:
+
+- the backend with a Stripe TEST key and its webhook secret, and Redis; the
+  test support (`/api/e2e/stripe`) delivers the payment events that Stripe
+  can't send to localhost;
+- the same account's `pk_test_…` in both websites
+  (`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` in wind,
+  `VITE_REACT_APP_STRIPE_PUBLISHABLE_KEY` in lima);
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` of an ADMIN in that database.
+
+```bash
+npx playwright test -c playwright.local.config.ts --grep "@saved-cards|@one-charge"
+```
+
+On a new, empty local database, six things stop these tests before they
+start:
+
+- **Role permissions.** The backend writes them to the database each time its
+  normal server start runs, just after it begins to listen. If you start it any
+  other way, run `initializePermissions()` once, or owners are refused.
+- **`ENCRYPTION_KEY` of 64 characters.** The backend encrypts with it as 32
+  bytes in hex and throws on any other length; make one with
+  `openssl rand -hex 32`. The placeholder in the backend's `.env.example` is too
+  short.
+- **A mail target.** Giving the new owner their restaurant sends an email, and
+  the call answers 500 when that fails. In the backend's environment set
+  `EMAIL_SANDBOX_PROVIDER=mailpit`, `MAILPIT_SMTP_HOST=localhost` and
+  `MAILPIT_SMTP_PORT=1025`, leave `ENABLE_LIVE_EMAIL` off, and run Mailpit (or
+  any SMTP server that throws mail away) on that port.
+- **The backend on 127.0.0.1.** The test support posts Stripe's events to
+  `http://127.0.0.1:<PORT>` (9000 when `PORT` is not set), from inside the
+  backend. A server bound only to `::1` or another address never gets them, and
+  the orders stay unpaid.
+- **`FRONTEND_URLS` with both websites.** The backend answers a browser only
+  from addresses it knows: `http://localhost:3411,http://localhost:3412`, plus
+  your dashboard's. Without them the pages load and every call fails.
+- **`ORDERING_HOST=localhost` for lima's server**, as in the command above.
+  Without it lima doesn't read the restaurant from the path. Leave its
+  restaurant and chain ids unset: a pinned lima ignores the path too.
+
+Stripe can't reach a local backend, and both websites say an order is confirmed
+only once the backend has Stripe's event. The tests deliver it (`reportCharge` in
+`utils/oneCharge.ts`), so call that before waiting for a confirmation. Don't run
+`stripe listen` beside them: it hides a test that forgot.
+
+These older checkout specs use QA's seed restaurant, so `globalSetup`, which the
+local config leaves out, would normally prepare them:
+
+| Spec                               | Needs                                                                                                                                   |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `customer/12-3ds-bank-check`       | The restaurant, a menu item, its owner's login (`OWNER_EMAIL` / `OWNER_PASSWORD`)                                                       |
+| `customer/13-member-points`        | The same, plus a rewards program (100 points = $5) and an admin login                                                                   |
+| `customer/18-sms-consent-api`      | The restaurant                                                                                                                          |
+| `customer-lima/12-rewards-otp`     | The restaurant, a rewards program and its ordering slug                                                                                 |
+| `customer-lima/16-3ds-bank-check`  | The restaurant, a menu item, its owner's login and its ordering slug                                                                    |
+| `customer/16-customer-account-api` | Only the promo card part of TC-2270: `SEED_RESTAURANT_ID` with a website and supply shop items. Leave it unset and that part is skipped |
+
+To run one locally, make such a restaurant (`mintCheckoutTenant`,
+then `createRewardProgramRaw` and `ensureOrderingSlug` where the table asks)
+and write it to the git-ignored `shared-state.tmp.json` (`writeSharedState` in
+`utils/testData.ts`).
+
+Wind must also know that this restaurant is its own. Plain `localhost` belongs to
+none, and the `?restaurantId=` in the first address is lost on a full reload, so
+checkout stays on "Calculating total…" (TC-917). Add the host name (`localhost`,
+without the port) to the backend's `SiteDomain` table for that restaurant, or
+start wind with `NEXT_PUBLIC_RESTAURANT_ID=<id>`. Add the row before starting
+wind: it remembers an unknown host for 15 seconds. The specs that make their own
+restaurant don't need this: they answer wind's `/api/config` themselves.
+
+With `SKIP_RATE_LIMIT=true` the backend has no payment or sign-in limits, so
+only a QA run shows that the tests stay inside them.
+
+The `@saved-cards` files change HQ's website switch and put it back. Against
+QA, don't run them from a laptop while CI runs: the lock works on one machine
+only.
+
 ## 4. See the report
 
 Two human-readable reports are generated on **every** run:
