@@ -123,48 +123,52 @@ export function savedCardForm(page: Page) {
     await expect(row(last4)).toBeVisible({ timeout: 20_000 });
     expect(await listed(), `saved card ${last4} is listed`).toContain(last4);
 
-    const openMenuAndRemove = async (): Promise<void> => {
+    /** False, with nothing removed, when the card is gone already. */
+    const openMenuAndRemove = async (): Promise<boolean> => {
       const index = (await listed()).indexOf(last4);
-      if (index < 0) return; // nth(-1) would be another card
+      if (index < 0) return false; // nth(-1) would be another card
       await frame
         .getByRole("button", { name: "More actions" })
         .nth(index)
         .click({ timeout: 5_000 });
+      // Gone meanwhile (a slow removal): this menu is the next card's.
+      if (!(await listed()).includes(last4)) return false;
       await frame
         .locator("button")
         .filter({ hasText: /^Remove$/ })
         .or(frame.locator('button[aria-label^="Remove"]'))
         .nth(index)
         .click({ force: true, timeout: 5_000 });
+      return true;
     };
-    /** Confirm wherever Stripe shows it. False when nothing asks. */
-    const confirm = async (): Promise<boolean> => {
+    let opened = false;
+    let confirmed = false;
+    /** Confirm wherever Stripe shows it, if anything asks. */
+    const confirm = async (): Promise<void> => {
       for (const f of page.frames()) {
         const button = f
           .locator("button:visible")
           .filter({ hasText: /^(remove|confirm|yes)/i });
         if ((await button.count().catch(() => 0)) > 0) {
+          // Before the click: one that throws may still have taken effect.
+          confirmed = true;
           await button.last().click({ timeout: 2_000 });
-          return true;
+          return;
         }
       }
-      return false;
     };
 
     // The menu is still opening when "Remove" is pressed, so that forced click
     // can miss and close it. Only then, with nothing ever to confirm, is the
     // menu opened again: once confirmed, the list may shrink at any moment and
     // the same position would be another card.
-    let opened = false;
-    let confirmed = false;
     await expect(async () => {
       if (!(await listed()).includes(last4)) return;
       // The confirmation may have come up late, over the menu: that first.
-      if (opened) confirmed = (await confirm()) || confirmed;
+      if (opened) await confirm();
       if (!confirmed) {
         opened = true;
-        await openMenuAndRemove();
-        confirmed = await confirm();
+        if (await openMenuAndRemove()) await confirm();
       }
       await expect(row(last4)).toHaveCount(0, { timeout: 4_000 });
     }).toPass({ timeout: 40_000 });

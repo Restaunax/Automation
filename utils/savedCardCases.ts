@@ -230,26 +230,31 @@ export async function savedDebitDropsFee(
   }
 }
 
-/** Needs 4242 and one other card saved (the cases above ran). */
+/** Needs 4242, the 3D Secure and the debit card saved (the cases above ran). */
 export async function removeCard(
   browser: Browser,
   ctx: SavedCardContext
 ): Promise<void> {
   const gone = last4(STRIPE_CARDS.VISA_SUCCESS);
-  const kept = last4(STRIPE_CARDS.VISA_DEBIT);
+  const kept = [STRIPE_CARDS.VISA_3DS_ALWAYS, STRIPE_CARDS.VISA_DEBIT].map(
+    last4
+  );
   await allure.step("Remove the card in the payment form", () =>
     visit(browser, ctx, async ({ page }) => {
       const form = savedCardForm(page);
       await form.remove(gone);
-      expect(await form.listed(), "the other card stays").toContain(kept);
+      expect(await form.listed(), "the other cards stay").toEqual(
+        expect.arrayContaining(kept)
+      );
     })
   );
-  await allure.step("Next checkout: gone, the other one still there", () =>
+  await allure.step("Next checkout: gone, the other two still there", () =>
     visit(browser, ctx, async ({ page }) => {
       const form = savedCardForm(page);
       await form.ready();
-      // The other card first: the list is up, so "gone" is not "not yet".
-      await expect(form.row(kept)).toBeVisible({ timeout: 20_000 });
+      // The other cards first: the list is up, so "gone" is not "not yet".
+      for (const card of kept)
+        await expect(form.row(card)).toBeVisible({ timeout: 20_000 });
       expect(await form.listed()).not.toContain(gone);
     })
   );
