@@ -11,7 +11,8 @@
  *            one then answers `paid` with the order
  *
  * No answer may carry a secret, a key or a Stripe id (checked in every case).
- * Guests on this run's own restaurant: no sign-in, no HQ switch.
+ * Guests on this run's own restaurant: no sign-in, no HQ switch. Its payment
+ * calls wait for QA's limit (utils/paymentLimit.ts).
  *
  * Gated: savedCardsBackend. Tag @one-charge.
  */
@@ -19,7 +20,6 @@ import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import {
   apiLogin,
-  deleteTestRestaurant,
   paymentIntentRaw,
   placeOrderRaw,
   releasePaymentIntentRaw,
@@ -30,11 +30,13 @@ import {
   isLocalBackend,
   placePaidOnlineOrder,
 } from "../../utils/comboFoodSurfaces";
+import { pastPaymentLimit, roomForPayments } from "../../utils/paymentLimit";
 import {
   probeSavedCardsBackend,
   requireRelease,
 } from "../../utils/releaseGate";
 import {
+  discardCheckoutTenant,
   mintCheckoutTenant,
   newCustomer,
   pickupOrderBody,
@@ -69,7 +71,8 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
   });
 
   test.afterAll(async () => {
-    if (tenant) await deleteTestRestaurant(adminToken, tenant.restaurantId);
+    test.setTimeout(120_000);
+    if (tenant) await discardCheckoutTenant(adminToken, tenant);
   });
 
   test.beforeEach(async () => {
@@ -78,6 +81,8 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
     await allure.label("story", "One charge per order");
     await allure.label("severity", "critical");
     requireRelease("savedCardsBackend", released);
+    // Leave the guest checkouts running beside this file room to pay.
+    await roomForPayments(6);
   });
 
   const unpaidOrder = async () => {
@@ -86,11 +91,13 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
       pickupOrderBody(tenant.item, newCustomer("release"))
     );
     expect(placed.status, JSON.stringify(placed.data)).toBe(201);
-    return String((placed.data as { id?: string }).id);
+    const id = String((placed.data as { id?: string }).id);
+    tenant.orders.push(id);
+    return id;
   };
 
   const newPayment = async (orderId: string): Promise<string> => {
-    const res = await paymentIntentRaw({ orderId });
+    const res = await pastPaymentLimit(() => paymentIntentRaw({ orderId }));
     expect(res.status, res.data.message).toBe(200);
     return res.data.clientSecret!;
   };
@@ -154,6 +161,7 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
       tenant.restaurantId,
       pickupOrderBody(tenant.item, newCustomer("release"))
     );
+    tenant.orders.push(order.id);
     const res = await release(order.clientSecret);
     expect(res.status).toBe(200);
     expect(res.data.data).toMatchObject({

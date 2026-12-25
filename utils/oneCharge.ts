@@ -8,16 +8,18 @@
  * is remembered, and each payment is read back from Stripe. A PaymentIntent
  * can take money at most once, so the payments that `succeeded` ARE the
  * charges. Every other payment must be `canceled`: one that is merely unpaid
- * could still charge later, which is how a double charge happens. Where the
- * backend's test support is present, Stripe's own `charge.succeeded` events
- * for those orders are counted as well.
+ * could still charge later, which is how a double charge happens. Through the
+ * backend's test support, the amount Stripe took is compared with the order's
+ * total, and Stripe's own `charge.succeeded` events for those orders are
+ * counted as well.
  */
 import { expect, type Page, type Response, type Route } from "@playwright/test";
 import { isLocalBackend } from "./comboFoodSurfaces";
-import { e2eSupportPresent } from "./e2eSupport";
+import { e2eSupportOn } from "./e2eSupport";
 import { ownerOrder, ownerOrdersFor, paymentIntentStatus } from "./stripe3ds";
 import {
   fireStripeEvent,
+  retrieveIntent,
   stripeApi,
   type StripeObject,
 } from "./stripeTestMode";
@@ -37,8 +39,11 @@ export interface PaymentTracker {
   latest(count?: number): Promise<PagePayment>;
 }
 
-/** Remember every payment this page creates. Call before the first load. */
-export function trackPayments(page: Page): PaymentTracker {
+/**
+ * Remember every payment this page creates. Call before the first load.
+ * `orders` collects the orders it asked to pay, for the clean-up.
+ */
+export function trackPayments(page: Page, orders: string[]): PaymentTracker {
   const seen: Promise<PagePayment>[] = [];
   page.on("response", (r: Response) => {
     if (
@@ -46,6 +51,9 @@ export function trackPayments(page: Page): PaymentTracker {
       !/\/api\/stripe\/payment-intent$/.test(r.url())
     )
       return;
+    const sent = (r.request().postDataJSON() ?? {}) as { orderId?: string };
+    if (sent.orderId && !orders.includes(sent.orderId))
+      orders.push(sent.orderId);
     const read = (async () => {
       const text = await r.text();
       expect(r.status(), `payment-intent: ${text.slice(0, 200)}`).toBe(200);
@@ -53,7 +61,6 @@ export function trackPayments(page: Page): PaymentTracker {
         clientSecret?: string;
         customerSessionClientSecret?: string;
       };
-      const sent = (r.request().postDataJSON() ?? {}) as { orderId?: string };
       const clientSecret = body.clientSecret ?? "";
       const paymentIntentId = clientSecret.split("_secret_")[0] ?? "";
       expect(paymentIntentId).toMatch(/^pi_/);
@@ -105,8 +112,10 @@ async function chargeEvents(payments: PagePayment[]): Promise<string[]> {
   return [...new Set(ids)];
 }
 
+const cents = (dollars: number) => Math.round(dollars * 100);
+
 /**
- * One order, one charge. Returns the payment that paid.
+ * One order, one charge, of the order's total. Returns the payment that paid.
  * `earlierOrders` = orders this customer had already paid before this page.
  */
 export async function assertOneCharge(opts: {
@@ -116,6 +125,8 @@ export async function assertOneCharge(opts: {
   /** The customer's email, unique to them. */
   email: string;
   earlierOrders?: string[];
+  /** The total the customer saw when they pressed pay, in dollars. */
+  shownTotal?: number;
 }): Promise<PagePayment> {
   const payments = await opts.payments.all();
   expect(payments.length, "payments the page asked for").toBeGreaterThan(0);
@@ -161,7 +172,16 @@ export async function assertOneCharge(opts: {
     [...(opts.earlierOrders ?? []), paid.orderId].sort()
   );
 
-  if (await e2eSupportPresent()) {
+  if (await e2eSupportOn()) {
+    const { total } = await ownerOrder(opts.ownerToken, paid.orderId);
+    expect(total, "the order's total").toBeGreaterThan(0);
+    const took = (await retrieveIntent(paid.paymentIntentId)).amount_received;
+    expect(took, "cents Stripe took = the order's total").toBe(cents(total!));
+    if (opts.shownTotal !== undefined)
+      expect(took, "cents Stripe took = the total shown").toBe(
+        cents(opts.shownTotal)
+      );
+
     await expect
       .poll(async () => (await chargeEvents(payments)).length, {
         timeout: 45_000,

@@ -1,6 +1,6 @@
 /**
  * savedCardCases.ts — the saved-card cases, once for both websites. Each spec
- * file (customer/20-saved-cards-wind, customer-lima/22-saved-cards) names its
+ * file (customer/20-saved-cards, customer-lima/22-saved-cards) names its
  * tests and calls these with its own CheckoutSite.
  *
  * Every visit is a NEW browser (empty storage, the customer's saved session
@@ -10,13 +10,14 @@ import * as allure from "allure-js-commons";
 import { expect, type Browser, type Page } from "@playwright/test";
 import type { CheckoutSite } from "../pages/CheckoutSite";
 import { getOrderByIdRaw, setPassProcessingFee } from "./apiHelper";
-import { e2eSupportPresent } from "./e2eSupport";
+import { e2eSupportOn } from "./e2eSupport";
 import {
   assertOneCharge,
   trackPayments,
   type PagePayment,
   type PaymentTracker,
 } from "./oneCharge";
+import { roomForPayments } from "./paymentLimit";
 import { requireRelease } from "./releaseGate";
 import {
   CARD_KEPT_NOTICE,
@@ -57,10 +58,11 @@ async function visit(
   run: (v: Visit) => Promise<void>,
   guest?: CheckoutCustomer
 ): Promise<void> {
+  if (guest) await roomForPayments(1);
   const context = await browser.newContext();
   try {
     const page = await context.newPage();
-    const payments = trackPayments(page);
+    const payments = trackPayments(page, ctx.tenant.orders);
     await ctx.site.open(page, guest ? undefined : ctx.token);
     await ctx.site.toPayment(page, guest);
     const payment = await payments.latest();
@@ -74,8 +76,12 @@ async function visit(
   }
 }
 
-/** The page confirmed THIS order, and it was charged once. */
-async function paidOnce(ctx: SavedCardContext, v: Visit): Promise<PagePayment> {
+/** The page confirmed THIS order, and it was charged once, its total. */
+async function paidOnce(
+  ctx: SavedCardContext,
+  v: Visit,
+  shownTotal?: number
+): Promise<PagePayment> {
   await ctx.site.expectConfirmed(v.page, v.payment.orderId);
   const paid = await assertOneCharge({
     payments: v.payments,
@@ -83,6 +89,7 @@ async function paidOnce(ctx: SavedCardContext, v: Visit): Promise<PagePayment> {
     restaurantId: ctx.tenant.restaurantId,
     email: ctx.customer.email,
     earlierOrders: ctx.paidOrders,
+    shownTotal,
   });
   expect(paid.orderId).toBe(v.payment.orderId);
   ctx.paidOrders.push(paid.orderId);
@@ -116,7 +123,7 @@ async function payAndSave(
 
 /** The second payment used the very card the first one saved. */
 async function sameCard(a: PagePayment, b: PagePayment): Promise<void> {
-  if (!(await e2eSupportPresent())) return;
+  if (!(await e2eSupportOn())) return;
   const [first, second] = await Promise.all([
     retrieveIntent(a.paymentIntentId),
     retrieveIntent(b.paymentIntentId),
@@ -137,13 +144,7 @@ export async function saveAndReuse(
       const shown = await ctx.site.readTotal(v.page);
       await savedCardForm(v.page).pick(last4(card));
       await ctx.site.pay(v.page);
-      const second = await paidOnce(ctx, v);
-      await sameCard(first, second);
-      const order = await getOrderByIdRaw(
-        ctx.tenant.ownerToken,
-        second.orderId
-      );
-      expect(order.data.total, "charged the total shown").toBeCloseTo(shown, 2);
+      await sameCard(first, await paidOnce(ctx, v, shown));
     })
   );
 }
@@ -218,9 +219,9 @@ export async function savedDebitDropsFee(
         );
 
         await ctx.site.pay(page);
-        const paid = await paidOnce(ctx, v);
+        const paid = await paidOnce(ctx, v, lower);
         const order = await getOrderByIdRaw(ownerToken, paid.orderId);
-        expect(order.data.processingFee ?? 0).toBe(0);
+        expect(order.data.processingFee, "no fee on the order").toBe(0);
         expect(order.data.total).toBeCloseTo(lower, 2);
       })
     );

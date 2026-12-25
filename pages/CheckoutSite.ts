@@ -38,8 +38,10 @@ export const windSite = (tenant: () => CheckoutTenant): CheckoutSite => ({
     await pinWind(page, { restaurantId }, { token });
     await seedWindCartOnce(page, restaurantId, item);
     await page.goto(windUrl("/checkout"), { waitUntil: "domcontentloaded" });
+    // The customer form's own badge. "Welcome back, …" is on the page twice:
+    // in this form and in the rewards section.
     if (token)
-      await expect(page.getByText(/^Welcome back, /)).toBeVisible({
+      await expect(page.getByText("Logged In", { exact: true })).toBeVisible({
         timeout: 30_000,
       });
   },

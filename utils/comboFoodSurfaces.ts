@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { BACKEND_URL, apiRequestRaw, stripePublicRaw } from "./apiHelper";
+import { pastPaymentLimit } from "./paymentLimit";
 import { fireStripeEvent } from "./stripeTestMode";
 
 /**
@@ -49,10 +50,13 @@ export async function placePaidOnlineOrder(
   expect(placed.status, `placeOrder: ${JSON.stringify(placed.data)}`).toBe(201);
   const orderId = String(placed.data.id);
 
-  const intent = await apiRequestRaw<{
-    clientSecret?: string;
-    paymentIntentId?: string;
-  }>("POST", "/api/stripe/payment-intent", { orderId });
+  const intent = await pastPaymentLimit(() =>
+    apiRequestRaw<{ clientSecret?: string; paymentIntentId?: string }>(
+      "POST",
+      "/api/stripe/payment-intent",
+      { orderId }
+    )
+  );
   expect(intent.status, `payment-intent: ${JSON.stringify(intent.data)}`).toBe(
     200
   );
@@ -76,9 +80,11 @@ export async function placePaidOnlineOrder(
     String(confirmed.data.status)
   );
 
-  const done = await apiRequestRaw("POST", "/api/stripe/confirm-payment", {
-    paymentIntentId: piId,
-  });
+  const done = await pastPaymentLimit(() =>
+    apiRequestRaw("POST", "/api/stripe/confirm-payment", {
+      paymentIntentId: piId,
+    })
+  );
   expect(done.status, `confirm-payment: ${JSON.stringify(done.data)}`).toBe(
     200
   );

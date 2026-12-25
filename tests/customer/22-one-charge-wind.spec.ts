@@ -14,16 +14,17 @@
  * took money in Stripe, every other payment canceled.
  *
  * Guests only, on this run's own restaurant: no sign-in (no OTP), and HQ's
- * saved-card switch does not matter. The file makes about 12 payment calls
- * (payment-intent + confirm-payment); QA allows 10 a minute per address, and a
- * case takes 20 seconds or more, so keep new cases slow or few.
+ * saved-card switch does not matter. QA allows 10 payment calls a minute for
+ * all guests of a run together, so each case first waits until there is room
+ * (utils/paymentLimit.ts). A refusal that still reaches the page fails the
+ * case and names the limit.
  *
  * Gated: savedCardsBackend + savedCardsWind. Tag @one-charge.
  */
 import * as allure from "allure-js-commons";
 import { test } from "../../fixtures/base";
 import { windSite, type CheckoutSite } from "../../pages/CheckoutSite";
-import { apiLogin, deleteTestRestaurant } from "../../utils/apiHelper";
+import { apiLogin } from "../../utils/apiHelper";
 import {
   answerLost,
   declinedThenGood,
@@ -36,6 +37,7 @@ import {
   requireRelease,
 } from "../../utils/releaseGate";
 import {
+  discardCheckoutTenant,
   mintCheckoutTenant,
   type CheckoutTenant,
 } from "../../utils/savedCards";
@@ -70,7 +72,8 @@ test.describe("One charge per order — template-wind @one-charge", () => {
   });
 
   test.afterAll(async () => {
-    if (tenant) await deleteTestRestaurant(adminToken, tenant.restaurantId);
+    test.setTimeout(120_000);
+    if (tenant) await discardCheckoutTenant(adminToken, tenant);
   });
 
   test.beforeEach(async () => {

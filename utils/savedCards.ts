@@ -16,6 +16,7 @@ import {
   createMenuGroupNamed,
   createMenuItemFull,
   createSecondOwner,
+  deleteTestRestaurant,
   customerProfileRaw,
   getSavedCardsSwitchRaw,
   putSavedCardsSwitchRaw,
@@ -27,6 +28,7 @@ import {
   type ApiMenuItem,
 } from "./apiHelper";
 import { holdSharedSwitch, type HeldSwitch } from "./sharedSwitch";
+import { cleanUpOrders } from "./stripe3ds";
 import { generateSeedPhone, generateUserEmail } from "./testData";
 
 // ── The switch ──────────────────────────────────────────────────────────────
@@ -46,9 +48,9 @@ export const holdSavedCardsSwitch = (
     read: async () => {
       const res = await getSavedCardsSwitchRaw(adminToken);
       expect(res.status, JSON.stringify(res.data)).toBe(200);
-      const on = res.data.data?.webEnabled;
-      expect(typeof on, "webEnabled").toBe("boolean");
-      return on!;
+      const { webEnabled, updatedAt } = res.data.data ?? {};
+      expect(typeof webEnabled, "webEnabled").toBe("boolean");
+      return { on: webEnabled!, stamp: String(updatedAt) };
     },
     write: async (on) => {
       const res = await putSavedCardsSwitchRaw(adminToken, on);
@@ -62,6 +64,9 @@ export interface CheckoutTenant {
   restaurantId: string;
   ownerToken: string;
   item: ApiMenuItem;
+  /** Every order made here: `discardCheckoutTenant` refunds or cancels them. */
+  orders: string[];
+  owner: { email: string; password: string };
 }
 
 /** A fresh restaurant: open all day, no tax, Stripe test account, one item. */
@@ -76,19 +81,43 @@ export async function mintCheckoutTenant(
   if (!owner.restaurantId) throw new Error(`no restaurant minted for ${runId}`);
   const restaurantId = owner.restaurantId;
   const ownerToken = owner.accessToken;
-  await updateRestaurantSettingsApi(ownerToken, restaurantId, {
-    acceptingOrders: true,
-    tax: 0,
-  });
-  await setOpenAllDayHours(ownerToken, restaurantId);
-  await setRestaurantPublishedApi(adminToken, restaurantId, true);
-  const onboarded = await stripeTestOnboardingRaw(ownerToken, restaurantId);
-  expect(onboarded.status, JSON.stringify(onboarded.data)).toBe(200);
-  const group = await createMenuGroupNamed(ownerToken, `Food ${runId}`, {
-    restaurantId,
-  });
-  const item = await createMenuItemFull(ownerToken, group.id, "Burger", 20);
-  return { restaurantId, ownerToken, item };
+  try {
+    await updateRestaurantSettingsApi(ownerToken, restaurantId, {
+      acceptingOrders: true,
+      tax: 0,
+    });
+    await setOpenAllDayHours(ownerToken, restaurantId);
+    await setRestaurantPublishedApi(adminToken, restaurantId, true);
+    const onboarded = await stripeTestOnboardingRaw(ownerToken, restaurantId);
+    expect(onboarded.status, JSON.stringify(onboarded.data)).toBe(200);
+    const group = await createMenuGroupNamed(ownerToken, `Food ${runId}`, {
+      restaurantId,
+    });
+    const item = await createMenuItemFull(ownerToken, group.id, "Burger", 20);
+    return {
+      restaurantId,
+      ownerToken,
+      item,
+      orders: [],
+      owner: { email: owner.email, password: owner.password ?? "" },
+    };
+  } catch (e) {
+    // The caller has nothing to clean up with yet.
+    await deleteTestRestaurant(adminToken, restaurantId).catch(() => {});
+    throw e;
+  }
+}
+
+/** Refund the paid orders, cancel the unpaid ones, delete the restaurant. */
+export async function discardCheckoutTenant(
+  adminToken: string,
+  { restaurantId, owner, orders }: CheckoutTenant
+): Promise<void> {
+  try {
+    await cleanUpOrders(owner.email, owner.password, orders, "checkout");
+  } finally {
+    await deleteTestRestaurant(adminToken, restaurantId);
+  }
 }
 
 // ── Customers ───────────────────────────────────────────────────────────────

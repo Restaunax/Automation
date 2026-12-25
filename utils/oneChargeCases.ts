@@ -17,6 +17,7 @@ import {
   type PagePayment,
   type PaymentTracker,
 } from "./oneCharge";
+import { roomForPayments } from "./paymentLimit";
 import { requireRelease } from "./releaseGate";
 import {
   newCustomer,
@@ -35,9 +36,15 @@ interface Attempt {
 }
 
 /** A new guest up to the card form. */
-async function start(page: Page, site: CheckoutSite): Promise<Attempt> {
+async function start(
+  page: Page,
+  site: CheckoutSite,
+  tenant: CheckoutTenant
+): Promise<Attempt> {
+  // A payment and its confirm, twice where the case pays again.
+  await roomForPayments(4);
   const guest = newCustomer("one-charge");
-  const payments = trackPayments(page);
+  const payments = trackPayments(page, tenant.orders);
   await site.open(page);
   await site.toPayment(page, guest);
   const payment = await payments.latest();
@@ -66,6 +73,7 @@ async function payAgain(
   a: Attempt
 ): Promise<PagePayment> {
   await allure.step("Pay again on the reopened checkout", async () => {
+    await roomForPayments(2);
     await site.toPayment(page, a.guest);
     a.payment = await a.payments.latest(2);
     await fillStripePaymentElement(page, STRIPE_CARDS.VISA_SUCCESS);
@@ -91,7 +99,7 @@ export async function answerLost(
   site: CheckoutSite,
   tenant: CheckoutTenant
 ): Promise<void> {
-  const a = await start(page, site);
+  const a = await start(page, site, tenant);
   await fillStripePaymentElement(page, STRIPE_CARDS.VISA_SUCCESS);
   const line = await breakConfirm(page, "answer-lost");
   await site.pay(page);
@@ -106,7 +114,7 @@ export async function neverSent(
   site: CheckoutSite,
   tenant: CheckoutTenant
 ): Promise<void> {
-  const a = await start(page, site);
+  const a = await start(page, site, tenant);
   const lost = a.payment;
   await fillStripePaymentElement(page, STRIPE_CARDS.VISA_SUCCESS);
   const line = await breakConfirm(page, "never-sent");
@@ -124,7 +132,7 @@ export async function reloadWhileSending(
   site: CheckoutSite,
   tenant: CheckoutTenant
 ): Promise<void> {
-  const a = await start(page, site);
+  const a = await start(page, site, tenant);
   const lost = a.payment;
   await fillStripePaymentElement(page, STRIPE_CARDS.VISA_SUCCESS);
   const line = await breakConfirm(page, "held");
@@ -135,7 +143,9 @@ export async function reloadWhileSending(
   await allure.step(
     "The old charge arrives now: Stripe refuses it",
     async () => {
-      expect(await line.deliver()).toMatch(/^refused/);
+      expect(await line.deliver()).toBe(
+        "refused: payment_intent_unexpected_state"
+      );
       expect(await paymentIntentStatus(lost.clientSecret)).toBe("canceled");
     }
   );
@@ -150,7 +160,7 @@ export async function reloadAfterCharge(
   site: CheckoutSite,
   tenant: CheckoutTenant
 ): Promise<void> {
-  const a = await start(page, site);
+  const a = await start(page, site, tenant);
   await fillStripePaymentElement(page, STRIPE_CARDS.VISA_SUCCESS);
   const line = await breakConfirm(page, "no-answer");
   await site.pay(page);
@@ -166,7 +176,7 @@ export async function declinedThenGood(
   site: CheckoutSite,
   tenant: CheckoutTenant
 ): Promise<void> {
-  const a = await start(page, site);
+  const a = await start(page, site, tenant);
   await fillStripePaymentElement(page, STRIPE_CARDS.DECLINED);
   await site.pay(page);
   await expect(page.getByText(/declined/i).first()).toBeVisible({

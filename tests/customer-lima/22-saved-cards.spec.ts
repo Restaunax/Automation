@@ -1,7 +1,7 @@
 /**
  * 22-saved-cards.spec.ts — saved cards at checkout on the ordering site, template-lima (RestauNax
  * docs/features/SAVED_CARDS.md; design 2026-12-24-saved-cards-at-checkout).
- * The same cases as customer/20-saved-cards-wind.spec.ts; the steps are in
+ * The same cases as customer/20-saved-cards.spec.ts; the steps are in
  * utils/savedCardCases.ts, Stripe's form in utils/stripeHelper.ts
  * (savedCardForm).
  *
@@ -14,7 +14,8 @@
  *
  * Serial, each case builds on the cards saved before it. One throwaway
  * restaurant (so its own brand: cards never leak into another spec) and one
- * new customer per run; the restaurant is deleted at the end.
+ * new customer per run; at the end its orders are refunded or canceled and
+ * the restaurant is deleted.
  *
  * The switch reaches every website on the environment. This file holds it
  * through holdSavedCardsSwitch (utils/savedCards.ts): one file at a time, and
@@ -29,11 +30,7 @@
 import * as allure from "allure-js-commons";
 import { test } from "../../fixtures/base";
 import { limaSite } from "../../pages/CheckoutSite";
-import {
-  apiLogin,
-  deleteTestRestaurant,
-  ensureOrderingSlug,
-} from "../../utils/apiHelper";
+import { apiLogin, ensureOrderingSlug } from "../../utils/apiHelper";
 import {
   probeSavedCardsBackend,
   requireRelease,
@@ -48,6 +45,7 @@ import {
   type SavedCardContext,
 } from "../../utils/savedCardCases";
 import {
+  discardCheckoutTenant,
   holdSavedCardsSwitch,
   mintCheckoutTenant,
   newCustomer,
@@ -109,10 +107,11 @@ test.describe("Saved cards at checkout — template-lima @saved-cards", () => {
   });
 
   test.afterAll(async () => {
+    test.setTimeout(120_000);
     try {
       await cardSwitch?.release();
     } finally {
-      if (tenant) await deleteTestRestaurant(adminToken, tenant.restaurantId);
+      if (tenant) await discardCheckoutTenant(adminToken, tenant);
     }
   });
 

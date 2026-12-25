@@ -59,25 +59,26 @@
  * retry reruns beforeAll and its sign-ins).
  *
  * Shared OTP budget (per runner IP, per 5 minutes), keep it current:
- *   customer/16-customer-account-api       11 sign-ins = 22
- *   customer/17-customer-account-wind       9 sign-ins = 18 on QA (+2
+ *   customer/13-member-points               1 sign-in  =  2 (+2 on a retry)
+ *   customer/16-customer-account-api        8 sign-ins = 16
+ *   customer/17-customer-account-wind       8 sign-ins = 16 on QA (+2
  *                                          locally with CUSTOMER_TOKEN_SECRET:
  *                                          pm's API sign-in)
- *   customer-lima/16-customer-account-lima  6 sign-ins = 12
+ *   customer/18-sms-consent-api             3 sign-ups =  6 (+2 or 4 on a
+ *                                          retry)
+ *   customer/20-saved-cards                 1 sign-in  =  2 (+2 when a case
+ *                                          fails: a new worker signs in)
  *   customer-lima/12-rewards-otp            1 sign-in  =  2
- *   saved cards: customer/20, customer/21,
- *     customer-lima/22                      3 sign-ins =  6 (1 each)
- *   together                               30 sign-ins = 60 of 60 (the first
- *                                          four measured from the backend's
- *                                          http_request log, 2026-12-05)
- *   That 60 is the theoretical worst: all seven files inside one 5-minute
- *   window. The saved-card files never run at the same time (they share HQ's
- *   switch), and CI runs 2 workers in project order (customer ->
- *   customer-lima -> table-qr -> pos), so realistically E1 + E2 overlap (40)
- *   and TC-L50 may join them (about 42); the lima account file starts ~10
- *   files later. POS combo-food / courier-contact (1 app sign-in each, 4
- *   hits) run after table-qr, so the old "58" can't be assembled. Nothing is
- *   left: a new OTP spec must reuse a session or take a sign-in out of these.
+ *   customer-lima/16-customer-account-lima  6 sign-ins = 12
+ *   customer-lima/22-saved-cards            1 sign-in  =  2
+ *   together                               29 sign-ins = 58 of 60
+ *   Counted from the code (2026-12-25), not measured. 58 needs all eight files
+ *   inside one 5-minute window. CI runs 2 workers in project order (dashboard
+ *   -> customer -> customer-lima -> table-qr -> pos), so what can really meet
+ *   is the five customer files: 42. dashboard/owner/27-order-breakdown (2
+ *   member sign-ins, 4) and POS combo-food / courier-contact (1 each, 4) run
+ *   well before and after them. Almost nothing is left: a new OTP spec must
+ *   reuse a session or take a sign-in out of these.
  *
  * TC-2281 needs CUSTOMER_TOKEN_SECRET (the backend's secret, local only) to
  * mint the pre-deploy token shape; it skips without it. Never print it.
@@ -193,13 +194,14 @@ const show = (data: unknown): string => {
 
 /**
  * Sign-ins (send + verify) per phone on QA. No phone gets more than 2 sends.
- *   probe   web @A (gate)            -> reused: TC-2296 joins with it      1
- *   p1      web @A + app @A          -> every P1 case, TC-2299 chain too    2
+ *   p1      web @A (the gate probe) + app @A
+ *                                    -> every P1 case, TC-2299 chain too    2
  *   pm      UI @A (TC-2276); API @A only with CUSTOMER_TOKEN_SECRET       1(+1)
- *   pn      UI @A (TC-2277) + UI @B (TC-2278) -> reused: TC-2294 deletes 2
+ *   pn      UI @A (TC-2277) + UI @B (TC-2278) -> TC-2296 joins, then
+ *                                       TC-2294 deletes                     2
  *   pw      UI @A, wrong code (TC-2279)                                   1
  *   pf      app @A + UI @A (TC-2298)                                      2
- *   total                                                                 9 = 18 hits
+ *   total                                                                 8 = 16 hits
  */
 test.describe("One customer account on the website (template-wind) @customer-account", () => {
   // No retry: it would rerun beforeAll's sign-ins into QA's per-IP OTP
@@ -212,7 +214,6 @@ test.describe("One customer account on the website (template-wind) @customer-acc
 
   const runId = generateRunId();
   let released = false;
-  let probe = { released: false, phone: "", token: "" };
   /** pn's website token, saved by TC-2277 and deleted by TC-2294. */
   let pnToken = "";
   let releaseDetail = "";
@@ -421,8 +422,8 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     // Deploy gate: the backend (a non-member's web sign-in answers isMember)
     // and this wind (it has /account). Until both are there, every case skips
     // (RELEASED_ON_QA.oneCustomerAccount off) instead of failing.
-    // The probe's sign-in (a fresh non-member at A) is TC-2296's joiner.
-    probe = await probeOneCustomerAccountSignIn(rA, generateSeedPhone());
+    // The probe's sign-in (a fresh non-member at A) IS P1's website session.
+    const probe = await probeOneCustomerAccountSignIn(rA, p1);
     const backend = probe.released;
     const windAccount = await fetch(windUrl("/account"))
       .then((r) => r.ok)
@@ -570,7 +571,8 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     await setOpenAllDayHours(ownerB, rB);
 
     // ── Customers ──────────────────────────────────────────────────────────
-    p1Web = signedIn(await webSignInRaw(p1, rA), "P1 web sign-in").token;
+    p1Web = probe.token;
+    expect(p1Web, "P1's website token").toBeTruthy();
     const app = signedIn(await appSignInRaw(p1, rA), "P1 app sign-in");
     p1App = app.token;
     p1Id = app.customer!.id;
@@ -1210,12 +1212,69 @@ test.describe("One customer account on the website (template-wind) @customer-acc
     });
   });
 
+  // ── F12 Rewards ────────────────────────────────────────────────────────────
+  test.describe("F12 rewards for a non-member", () => {
+    test("TC-2295: F12 a signed-in non-member at checkout: no points or Redeem, Join our rewards offered", async ({
+      page,
+    }) => {
+      await open(page, siteA(), `/account/orders/${orders.fillers[0]}`, p1Web);
+      await orderAgainFrom(page, orders.fillers[0]!);
+      await expect(page).toHaveURL(/\/checkout/, { timeout: 20_000 });
+      await expect(page.getByText("Join our rewards")).toBeVisible({
+        timeout: 20_000,
+      });
+      await expect(
+        page.getByRole("button", { name: "Join rewards (free)" })
+      ).toBeVisible();
+      await expect(page.getByText(/points available/)).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Redeem" })).toHaveCount(0);
+    });
+
+    test("TC-2296: F12 a non-member joins from My Rewards on the loyalty page and sees the welcome points", async ({
+      page,
+    }) => {
+      // pn (TC-2277/2278): still a non-member at A.
+      const token = pnToken;
+      expect(token, "TC-2277's website token").toBeTruthy();
+      await open(page, siteA(), "/loyalty", token);
+      await page.getByTestId("nav-account-menu").click({ timeout: 20_000 });
+      await expect(page.getByText("Signed in", { exact: true })).toBeVisible();
+      await page.getByRole("button", { name: "View My Rewards" }).click();
+      // The My Rewards panel is the only dialog open on the page.
+      await expect(
+        page.getByRole("heading", { name: "My Rewards" })
+      ).toBeVisible();
+      const panel = page;
+      await expect(panel.getByText("Join our rewards")).toBeVisible({
+        timeout: 20_000,
+      });
+      await panel.getByRole("button", { name: "Join rewards (free)" }).click();
+      await panel.getByPlaceholder("First name").fill("Joiner");
+      await panel.getByPlaceholder("Last name").fill(`Wind${runId}`);
+      await panel
+        .getByPlaceholder("your@email.com")
+        .fill(`windjoin-${runId}@restaunax-test.com`);
+      await panel.getByRole("button", { name: "Join", exact: true }).click();
+      await expect(panel.getByTestId("rewards-current-points")).toHaveText(
+        String(WELCOME_POINTS),
+        { timeout: 20_000 }
+      );
+      // Program Benefits shows THIS program's real terms (1 point per $1,
+      // 100 points = $5), never made-up fallback numbers (final review I4).
+      await expect(panel.getByText("1 points per $1")).toBeVisible();
+      await expect(panel.getByText("100 points = $5")).toBeVisible();
+      const verify = await verifyRewardTokenRaw(token, rA);
+      expect(verify.data.isMember).toBe(true);
+    });
+  });
+
   // ── F11 Delete account ─────────────────────────────────────────────────────
   test.describe("F11 delete account", () => {
     test("TC-2294: F11 Delete my account asks to confirm, files the request and signs the customer out", async ({
       page,
     }) => {
-      // pn (TC-2277/2278) is done with: delete that account, no new sign-in.
+      // pn (TC-2277/2278/2296) is done with: delete that account, no new
+      // sign-in.
       test.skip(!pnToken, "TC-2277 did not leave a signed-in session");
       await open(page, siteA(), "/account", pnToken);
       const section = accountPage(page).deleteSection();
@@ -1250,62 +1309,6 @@ test.describe("One customer account on the website (template-wind) @customer-acc
       );
       expect(status.status, show(status.data)).toBe(200);
       expect(status.data.data?.status).toBe("PENDING");
-    });
-  });
-
-  // ── F12 Rewards ────────────────────────────────────────────────────────────
-  test.describe("F12 rewards for a non-member", () => {
-    test("TC-2295: F12 a signed-in non-member at checkout: no points or Redeem, Join our rewards offered", async ({
-      page,
-    }) => {
-      await open(page, siteA(), `/account/orders/${orders.fillers[0]}`, p1Web);
-      await orderAgainFrom(page, orders.fillers[0]!);
-      await expect(page).toHaveURL(/\/checkout/, { timeout: 20_000 });
-      await expect(page.getByText("Join our rewards")).toBeVisible({
-        timeout: 20_000,
-      });
-      await expect(
-        page.getByRole("button", { name: "Join rewards (free)" })
-      ).toBeVisible();
-      await expect(page.getByText(/points available/)).toHaveCount(0);
-      await expect(page.getByRole("button", { name: "Redeem" })).toHaveCount(0);
-    });
-
-    test("TC-2296: F12 a non-member joins from My Rewards on the loyalty page and sees the welcome points", async ({
-      page,
-    }) => {
-      // The gate probe's sign-in: a fresh non-member at A.
-      const token = probe.token;
-      expect(token, "the probe's website token").toBeTruthy();
-      await open(page, siteA(), "/loyalty", token);
-      await page.getByTestId("nav-account-menu").click({ timeout: 20_000 });
-      await expect(page.getByText("Signed in", { exact: true })).toBeVisible();
-      await page.getByRole("button", { name: "View My Rewards" }).click();
-      // The My Rewards panel is the only dialog open on the page.
-      await expect(
-        page.getByRole("heading", { name: "My Rewards" })
-      ).toBeVisible();
-      const panel = page;
-      await expect(panel.getByText("Join our rewards")).toBeVisible({
-        timeout: 20_000,
-      });
-      await panel.getByRole("button", { name: "Join rewards (free)" }).click();
-      await panel.getByPlaceholder("First name").fill("Joiner");
-      await panel.getByPlaceholder("Last name").fill(`Wind${runId}`);
-      await panel
-        .getByPlaceholder("your@email.com")
-        .fill(`windjoin-${runId}@restaunax-test.com`);
-      await panel.getByRole("button", { name: "Join", exact: true }).click();
-      await expect(panel.getByTestId("rewards-current-points")).toHaveText(
-        String(WELCOME_POINTS),
-        { timeout: 20_000 }
-      );
-      // Program Benefits shows THIS program's real terms (1 point per $1,
-      // 100 points = $5), never made-up fallback numbers (final review I4).
-      await expect(panel.getByText("1 points per $1")).toBeVisible();
-      await expect(panel.getByText("100 points = $5")).toBeVisible();
-      const verify = await verifyRewardTokenRaw(token, rA);
-      expect(verify.data.isMember).toBe(true);
     });
   });
 

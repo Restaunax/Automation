@@ -1598,16 +1598,23 @@ export async function createSecondOwner(
   });
   const restaurantId =
     (res.data as { restaurant?: { id?: string } })?.restaurant?.id ?? null;
-  if (restaurantId)
-    await assignRestaurantToUserApi(adminToken, user.id, restaurantId);
-  const login = await apiLogin(email, password);
-  return {
-    accessToken: login.accessToken,
-    userId: user.id,
-    email,
-    password,
-    restaurantId,
-  };
+  try {
+    if (restaurantId)
+      await assignRestaurantToUserApi(adminToken, user.id, restaurantId);
+    const login = await apiLogin(email, password);
+    return {
+      accessToken: login.accessToken,
+      userId: user.id,
+      email,
+      password,
+      restaurantId,
+    };
+  } catch (e) {
+    // The caller never learns its id, so nobody else could delete it.
+    if (restaurantId)
+      await deleteTestRestaurant(adminToken, restaurantId).catch(() => {});
+    throw e;
+  }
 }
 
 // ── Coupons ──────────────────────────────────────────────────────────────────
@@ -8785,7 +8792,7 @@ export function placeCustomerOrderRaw(
 
 export interface SavedCardsSwitchBody {
   success?: boolean;
-  data?: { webEnabled?: boolean };
+  data?: { webEnabled?: boolean; updatedAt?: string | null };
   errorCode?: string;
 }
 
@@ -8799,7 +8806,8 @@ export function getSavedCardsSwitchRaw(
 /**
  * PUT /api/admin/saved-cards {webEnabled} — ADMIN only, and it reaches EVERY
  * restaurant website at once. Specs change it only through
- * utils/savedCardsSwitch.ts, which takes the lock and puts it back.
+ * `holdSavedCardsSwitch` (utils/savedCards.ts), which takes the lock and puts
+ * it back.
  */
 export function putSavedCardsSwitchRaw(
   token: string | undefined,

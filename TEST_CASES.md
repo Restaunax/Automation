@@ -4856,11 +4856,13 @@ A signed-in customer can save a card in Stripe's payment form and pick it on the
 
 **Status:** written before the deploy, not run yet. Gated by `savedCardsBackend`, `savedCardsWind` and `savedCardsLima` in `utils/releaseGate.ts`. Numbers checked free across every branch on 2026-12-25.
 
-**How a charge is counted** (`utils/oneCharge.ts`, `assertOneCharge`): every payment the page asked our backend for is read back from Stripe. Exactly one took money, every other one is `canceled` (one that is only unpaid could still charge later), and the restaurant sees exactly one order for that customer. Where the backend's test support is present, Stripe's `charge.succeeded` events for those orders are counted too.
+**How a charge is counted** (`utils/oneCharge.ts`, `assertOneCharge`): every payment the page asked our backend for is read back from Stripe. Exactly one took money, every other one is `canceled` (one that is only unpaid could still charge later), and the restaurant sees exactly one order for that customer. The amount Stripe took must equal the order's total (and the total the customer saw, for a saved card), and Stripe's `charge.succeeded` events for those orders are counted too.
 
-**HQ's website switch** reaches every website on QA. Only the three `@saved-cards` files touch it, one at a time, and each puts the earlier value back (`utils/sharedSwitch.ts`).
+**QA's payment limit** is 10 calls a minute for all guests of a run together: the guest cases wait until there is room, and only the limiter's own refusal of an API call is made again (`utils/paymentLimit.ts`). Paid test orders are refunded and unpaid ones canceled at the end.
 
-### `customer/20-saved-cards-wind.spec.ts` (wind) and `customer-lima/22-saved-cards.spec.ts` (lima)
+**HQ's website switch** reaches every website on QA. Only the two `@saved-cards` files touch it, one at a time, and each puts the earlier value back (`utils/sharedSwitch.ts`). After a killed run, the next one on that machine restores the value, unless someone changed the switch since or more than 2 hours passed.
+
+### `customer/20-saved-cards.spec.ts` (wind) and `customer-lima/22-saved-cards.spec.ts` (lima)
 
 The same cases on both sites (`utils/savedCardCases.ts`). Serial, on the run's own restaurant with one new customer; every visit is a new browser.
 
@@ -4873,7 +4875,9 @@ The same cases on both sites (`utils/savedCardCases.ts`). Serial, on the run's o
 | **TC-2471** | **TC-L97** | Remove 4242 in the form: the others stay, and it is gone on the next checkout.                                                                                              |
 | **TC-2472** | **TC-L98** | Switch off: no session, no saved cards, no save box, the line still shows, a typed card pays once.                                                                          |
 
-### `customer/21-saved-cards-api.spec.ts`
+### `customer/20-saved-cards.spec.ts`, the API half
+
+In the same file as wind's cases: both need the switch, and they share one sign-in. Runs without `TEMPLATE_WIND_URL` too.
 
 | TC          | What it checks                                                                                                                                                                                                     |
 | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -4897,12 +4901,12 @@ The same cases on both sites (`utils/savedCardCases.ts`). Serial, on the run's o
 
 The same cases on both sites (`utils/oneChargeCases.ts`), as a guest: no sign-in and no switch. Only the browser's "charge this card" request to Stripe is broken (`breakConfirm`); everything else is real.
 
-| Wind        | Lima        | What it checks                                                                                                                                            |
-| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **TC-2481** | **TC-L99**  | Stripe charged, the answer was cut: the page lands on this order by itself.                                                                               |
-| **TC-2482** | **TC-L100** | The request never left: checkout reopens with "nothing was charged", the lost payment is canceled, paying again makes one paid order.                     |
-| **TC-2483** | **TC-L101** | Reload while the request is on its way: checkout reopens after the cancel; the old request then reaches Stripe and is refused; paying again charges once. |
-| **TC-2484** | **TC-L102** | Reload after Stripe charged but before the answer: this order's confirmation, no second payment.                                                          |
-| **TC-2485** | **TC-L103** | A declined card, then a good one on the same form: one order, one charge.                                                                                 |
+| Wind        | Lima        | What it checks                                                                                                                                                                                |
+| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2481** | **TC-L99**  | Stripe charged, the answer was cut: the page lands on this order by itself.                                                                                                                   |
+| **TC-2482** | **TC-L100** | The request never left: checkout reopens with "nothing was charged", the lost payment is canceled, paying again makes one paid order.                                                         |
+| **TC-2483** | **TC-L101** | Reload while the request is on its way: checkout reopens after the cancel; the old request then reaches Stripe and is refused (`payment_intent_unexpected_state`); paying again charges once. |
+| **TC-2484** | **TC-L102** | Reload after Stripe charged but before the answer: this order's confirmation, no second payment.                                                                                              |
+| **TC-2485** | **TC-L103** | A declined card, then a good one on the same form: one order, one charge.                                                                                                                     |
 
 **Not covered here:** the app (its own Maestro flow), staff charging an order change to a kept card, Stripe Link and wallets, and the limit of 375 cards on one Stripe Customer (backend unit tests).
