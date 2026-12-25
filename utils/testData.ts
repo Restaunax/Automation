@@ -6,6 +6,10 @@ import type { DemoFormData } from "../pages/dashboard/public/DemoBookingPage";
 export const FRONTEND_URL =
   process.env.FRONTEND_URL ?? "https://app.qa.restaunax.com";
 
+// The QA marketing site (restaunax-web): /get-started, /grader.
+export const MARKETING_URL =
+  process.env.MARKETING_URL ?? "https://qa.restaunax.com";
+
 // Template Wind (customer ordering site) — base URL for the `customer` project.
 // Default is the actual ordering storefront (wind.), NOT qa.restaunax.com — that
 // host is the QA marketing site (see utils/targetGuard.ts).

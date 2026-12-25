@@ -1254,6 +1254,16 @@ deploy it checks the seeded member is not refused; after it, that a refusal
 can't happen, so it checks the verify answer's `isMember` true instead (dialog
 "Sign In", "Rewards Sign In" before lima's account build).
 
+## Google Profile Grader (RestauNax `docs/features/GOOGLE_GRADER.md`, 2026-12)
+
+An owner types their restaurant's name on restaunax.com/grader/google, picks it, ticks "I run this restaurant" and sees three letters (Profile, Reviews, Website) with no email asked; an email sends the full report link, and the grade is an HQ lead. TC-2460 → TC-2466 in TEST_CASES.
+
+- **Spec:** `dashboard/public/02-google-grader.spec.ts` (6 API tests and 1 browser test, serial). Page object `pages/dashboard/public/GoogleGraderPage.ts`; API wrappers `utils/googleGraderApi.ts`. Tag `@grader`, `npm run test:grader`. The browser test opens `MARKETING_URL` (default `https://qa.restaunax.com`).
+- **Open or closed:** the file reads the private link's key from `GET /api/admin/grader/settings` (admin) and sends it on every call, so it runs whatever the HQ switch **Google: open to the public** says. No release gate: the grader is on QA.
+- **Real Google, one place:** QA runs the real Google. A fresh grade costs about 6 cents and one of the day's search tests, so the file grades only Big Apple's Fried & Fresh (place id in the spec) and every later grade of it within the hour reuses the saved grade with no Google call. Don't add another place without a reason; don't loop grades.
+- **Letters move:** they come from real Google data. Assert rules (three subjects, overall = weighted letter, no newest-review fix, no "rank" in owner copy, the saved report matches what the page showed), never a letter.
+- **Cleanup:** afterAll deletes every lead the run made, found by the run's name (`Automation grader <run id>`) or its generated emails (HQ rows carry no token).
+
 ## Helpers
 
 `utils/`:
@@ -1300,6 +1310,7 @@ Configured in `Automation/.env`.
 | `TEMPLATE_WIND_URL`                           | Template Wind base URL (project `customer`) — no code default; `qa.restaunax.com` serves the marketing site, not a per-restaurant deployment | `https://<restaurant>.qa.restaunax.com` |
 | `TEMPLATE_WIND_RESTAURANT_ID`                 | Optional override for the customer-site restaurant target                                                                                    | _(restaurant id)_                       |
 | `SEED_RESTAURANT_ID` / `SEED_RESTAURANT_NAME` | Optional pin for the seed restaurant globalSetup targets (default: first owned restaurant — order-dependent if the owner has several)        | _(restaurant id / exact name)_          |
+| `MARKETING_URL`                               | QA marketing site (restaunax-web): `/grader/google`. Default `https://qa.restaunax.com`                                                      | `https://qa.restaunax.com`              |
 | `BACKEND_URL`                                 | Backend API base URL (used by `apiHelper`)                                                                                                   | `https://api.qa.restaunax.com`          |
 | `OWNER_EMAIL` / `OWNER_PASSWORD`              | Owner account — must already own ≥1 QA restaurant                                                                                            | _(secret)_                              |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD`              | Admin account (admin-flow tests, teardown cleanup)                                                                                           | _(secret)_                              |

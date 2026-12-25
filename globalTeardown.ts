@@ -36,6 +36,7 @@ import {
   GIFT_CARDS_CLEANUP_FILE,
   FRONTEND_URL,
   TEMPLATE_WIND_URL,
+  MARKETING_URL,
   readSharedState,
   readGiftCardsForCleanup,
 } from "./utils/testData";
@@ -51,7 +52,12 @@ export default async function globalTeardown(): Promise<void> {
   // SAFETY: same host allowlist as globalSetup. Teardown is the destructive
   // half (hard-deletes via admin token) — guard it independently so a run that
   // somehow reached teardown with bad targets still refuses to sweep.
-  assertSafeTargets({ FRONTEND_URL, BACKEND_URL, TEMPLATE_WIND_URL });
+  assertSafeTargets({
+    FRONTEND_URL,
+    BACKEND_URL,
+    TEMPLATE_WIND_URL,
+    MARKETING_URL,
+  });
 
   console.log("\n[globalTeardown] Starting cleanup…");
 

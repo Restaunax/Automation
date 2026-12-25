@@ -43,6 +43,7 @@ import {
   AFFILIATE_AUTH_FILE,
   FRONTEND_URL,
   TEMPLATE_WIND_URL,
+  MARKETING_URL,
   writeSharedState,
 } from "./utils/testData";
 
@@ -151,7 +152,12 @@ export default async function globalSetup(): Promise<void> {
   // SAFETY: refuse to run if any target resolves to a non-QA/localhost host.
   // Teardown hard-deletes via an admin token; this guard prevents a misconfigured
   // env from ever pointing that at production. Must be first — before any login.
-  assertSafeTargets({ FRONTEND_URL, BACKEND_URL, TEMPLATE_WIND_URL });
+  assertSafeTargets({
+    FRONTEND_URL,
+    BACKEND_URL,
+    TEMPLATE_WIND_URL,
+    MARKETING_URL,
+  });
 
   // MINIMUM ENV GATE: owner + admin creds are load-bearing (owner seeds all
   // shared state; admin runs the teardown sweeps). Without them a run
