@@ -105,9 +105,13 @@ export function savedCardForm(page: Page) {
 
   /** Tick "save this card" under a new card. Fill the card first. */
   const tickSave = async (): Promise<void> => {
-    // Stripe draws its own box over the real input, hence force.
-    await saveBox().check({ force: true });
-    await expect(saveBox()).toBeChecked();
+    // Stripe draws its own box over the real input, hence force. A forced click
+    // does not wait for the form to stop moving after the card fields open, so
+    // it can miss. `check` does nothing once the box is ticked.
+    await expect(async () => {
+      await saveBox().check({ force: true, timeout: 3_000 });
+      await expect(saveBox()).toBeChecked({ timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
   };
 
   /**
@@ -117,33 +121,53 @@ export function savedCardForm(page: Page) {
   const remove = async (last4: string): Promise<void> => {
     await ready();
     await expect(row(last4)).toBeVisible({ timeout: 20_000 });
-    const index = (await listed()).indexOf(last4);
-    expect(index, `saved card ${last4} is listed`).toBeGreaterThanOrEqual(0);
-    await frame
-      .getByRole("button", { name: "More actions" })
-      .nth(index)
-      .click();
-    await frame
-      .locator("button")
-      .filter({ hasText: /^Remove$/ })
-      .or(frame.locator('button[aria-label^="Remove"]'))
-      .nth(index)
-      .click({ force: true });
-    // Confirm wherever Stripe shows it. Each pass acts only while the card is
-    // still listed, and removing is the same however often it is confirmed.
-    await expect(async () => {
-      if (!(await listed()).includes(last4)) return;
+    expect(await listed(), `saved card ${last4} is listed`).toContain(last4);
+
+    const openMenuAndRemove = async (): Promise<void> => {
+      const index = (await listed()).indexOf(last4);
+      if (index < 0) return; // nth(-1) would be another card
+      await frame
+        .getByRole("button", { name: "More actions" })
+        .nth(index)
+        .click({ timeout: 5_000 });
+      await frame
+        .locator("button")
+        .filter({ hasText: /^Remove$/ })
+        .or(frame.locator('button[aria-label^="Remove"]'))
+        .nth(index)
+        .click({ force: true, timeout: 5_000 });
+    };
+    /** Confirm wherever Stripe shows it. False when nothing asks. */
+    const confirm = async (): Promise<boolean> => {
       for (const f of page.frames()) {
-        const confirm = f
+        const button = f
           .locator("button:visible")
           .filter({ hasText: /^(remove|confirm|yes)/i });
-        if ((await confirm.count().catch(() => 0)) > 0) {
-          await confirm.last().click({ timeout: 2_000 });
-          break;
+        if ((await button.count().catch(() => 0)) > 0) {
+          await button.last().click({ timeout: 2_000 });
+          return true;
         }
       }
+      return false;
+    };
+
+    // The menu is still opening when "Remove" is pressed, so that forced click
+    // can miss and close it. Only then, with nothing ever to confirm, is the
+    // menu opened again: once confirmed, the list may shrink at any moment and
+    // the same position would be another card.
+    let opened = false;
+    let confirmed = false;
+    await expect(async () => {
+      if (!(await listed()).includes(last4)) return;
+      // The confirmation may have come up late, over the menu: that first.
+      if (opened) confirmed = (await confirm()) || confirmed;
+      if (!confirmed) {
+        opened = true;
+        await openMenuAndRemove();
+        confirmed = await confirm();
+      }
       await expect(row(last4)).toHaveCount(0, { timeout: 4_000 });
-    }).toPass({ timeout: 30_000 });
+    }).toPass({ timeout: 40_000 });
   };
 
   return { ready, listed, row, pick, saveBox, tickSave, remove };

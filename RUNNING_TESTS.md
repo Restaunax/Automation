@@ -199,6 +199,28 @@ own restaurants. They need the wind and lima servers above, built from
 npx playwright test -c playwright.local.config.ts --grep "@saved-cards|@one-charge"
 ```
 
+On a new, empty local database, four things stop these tests before they
+start:
+
+- **Role permissions.** The backend writes them to the database each time its
+  normal server start runs, just after it begins to listen. If you start it any
+  other way, run `initializePermissions()` once, or owners are refused.
+- **A mail target.** Giving the new owner their restaurant sends an email, and
+  the call answers 500 when that fails. In the backend's environment set
+  `EMAIL_SANDBOX_PROVIDER=mailpit`, `MAILPIT_SMTP_HOST=localhost` and
+  `MAILPIT_SMTP_PORT=1025`, leave `ENABLE_LIVE_EMAIL` off, and run Mailpit (or
+  any SMTP server that throws mail away) on that port.
+- **The backend on 127.0.0.1.** The test support posts Stripe's events to
+  `http://127.0.0.1:<PORT>` (9000 when `PORT` is not set), from inside the
+  backend. A server bound only to `::1` or another address never gets them, and
+  the orders stay unpaid.
+- **`ORDERING_HOST=localhost` for lima's server**, as in the command above.
+  Without it lima doesn't read the restaurant from the path. Leave its
+  restaurant and chain ids unset: a pinned lima ignores the path too.
+
+With `SKIP_RATE_LIMIT=true` the backend has no payment or sign-in limits, so
+only a QA run shows that the tests stay inside them.
+
 The `@saved-cards` files change HQ's website switch and put it back. Against
 QA, don't run them from a laptop while CI runs: the lock works on one machine
 only.

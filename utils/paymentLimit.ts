@@ -3,7 +3,7 @@
  * to payment-intent and confirm-payment together, per signed-in person, and
  * per IP for guests (RestauNax src/config/rateLimiter.ts, paymentLimiter). All
  * guest checkouts of a run share that one count, whichever spec makes them. A
- * local backend has no limit.
+ * backend run with SKIP_RATE_LIMIT=true has no limit.
  *
  * Two tools, both driven by what the backend itself says is left:
  *  - `roomForPayments` before a browser pays. The websites give up on a call
