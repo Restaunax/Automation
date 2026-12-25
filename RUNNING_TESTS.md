@@ -182,6 +182,27 @@ npx playwright test -c playwright.local.config.ts --project=customer-lima \
 The local config always points `LIMA_ORDERING_URL` at a local lima (default
 `http://localhost:3412`).
 
+**Saved cards and one charge per order** (`@saved-cards`, `@one-charge`:
+`tests/customer/20-*` to `23-*`, `tests/customer-lima/22-*`, `23-*`) mint their
+own restaurants. They need the wind and lima servers above, built from
+`feat/saved-cards-checkout`, plus:
+
+- the backend with a Stripe TEST key and its webhook secret, and Redis; the
+  test support (`/api/e2e/stripe`) delivers the payment events that Stripe
+  can't send to localhost;
+- the same account's `pk_test_…` in both websites
+  (`NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` in wind,
+  `VITE_REACT_APP_STRIPE_PUBLISHABLE_KEY` in lima);
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD` of an ADMIN in that database.
+
+```bash
+npx playwright test -c playwright.local.config.ts --grep "@saved-cards|@one-charge"
+```
+
+The `@saved-cards` files change HQ's website switch and put it back. Against
+QA, don't run them from a laptop while CI runs: the lock works on one machine
+only.
+
 ## 4. See the report
 
 Two human-readable reports are generated on **every** run:

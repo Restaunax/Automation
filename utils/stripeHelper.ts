@@ -1,5 +1,25 @@
-import { type Page } from "@playwright/test";
+import {
+  type FrameLocator,
+  type Locator,
+  type Page,
+  expect,
+} from "@playwright/test";
 import { STRIPE_CARDS, STRIPE_DEFAULTS } from "./stripeCards";
+
+/**
+ * Open the "new card" fields. For a guest they are already open. A signed-in
+ * customer with the saved-card switch on gets a radio list instead (saved
+ * cards, then "Card"), and the fields show only once "Card" is picked.
+ */
+async function openNewCard(frame: FrameLocator): Promise<void> {
+  const number = frame.locator('[placeholder="1234 1234 1234 1234"]');
+  const option = frame.getByText("Card", { exact: true }).first();
+  await expect(async () => {
+    if (await number.isVisible()) return;
+    if (await option.isVisible()) await option.click({ timeout: 2_000 });
+    await expect(number).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 40_000 });
+}
 
 /**
  * Fills the Stripe PaymentElement card fields inside its iframe.
@@ -16,6 +36,7 @@ export async function fillStripePaymentElement(
   zip = STRIPE_DEFAULTS.ZIP
 ): Promise<void> {
   const frame = page.frameLocator('iframe[src*="stripe.com"]').first();
+  await openNewCard(frame);
   await frame.locator('[placeholder="1234 1234 1234 1234"]').fill(cardNumber);
   await frame.locator('[placeholder="MM / YY"]').fill(expiry);
   await frame.locator('[placeholder="CVC"]').fill(cvc);
@@ -35,4 +56,95 @@ export async function fillStripePaymentElement(
   if (await zipField.count()) {
     await zipField.fill(zip);
   }
+}
+
+/**
+ * The saved cards inside Stripe's payment form (a signed-in customer, HQ's
+ * website switch on). Both websites mount the same Payment Element, so this is
+ * shared. The markup is Stripe's: the steps were tried against the real form
+ * on 2026-12-25, and a Stripe change only needs fixing here.
+ */
+export function savedCardForm(page: Page) {
+  const frame = page
+    .frameLocator('iframe[title="Secure payment input frame"]')
+    .first();
+  const number = frame.locator('input[name="number"]');
+  const cardOption = frame.getByText("Card", { exact: true }).first();
+  /** The row of the saved card ending in `last4`. */
+  const row = (last4: string): Locator =>
+    frame.getByText(new RegExp(last4)).first();
+  /** "Save my payment information" — only with a customer session. */
+  const saveBox = () => frame.locator('input[name="savePayment"]');
+
+  /** The form is on screen and every saved card it holds is listed. */
+  const ready = async (): Promise<void> => {
+    await expect
+      .poll(
+        async () =>
+          (await number.isVisible()) || (await cardOption.isVisible()),
+        { timeout: 40_000, message: "Stripe's payment form is on screen" }
+      )
+      .toBe(true);
+    const more = frame.getByRole("button", { name: /see more|show more/i });
+    if (await more.first().isVisible()) await more.first().click();
+  };
+
+  /** Last four digits of the cards listed, in order. Call `ready` first. */
+  const listed = async (): Promise<string[]> =>
+    [
+      ...(await frame.locator("body").innerText()).matchAll(/•••• (\d{4})/g),
+    ].map((m) => m[1]!);
+
+  const pick = async (last4: string): Promise<void> => {
+    await ready();
+    await expect(row(last4), `saved card ${last4}`).toBeVisible({
+      timeout: 20_000,
+    });
+    await row(last4).click();
+  };
+
+  /** Tick "save this card" under a new card. Fill the card first. */
+  const tickSave = async (): Promise<void> => {
+    // Stripe draws its own box over the real input, hence force.
+    await saveBox().check({ force: true });
+    await expect(saveBox()).toBeChecked();
+  };
+
+  /**
+   * Remove a saved card the way the customer does: its "More actions" menu,
+   * Remove, then the confirmation Stripe opens (in a frame of its own).
+   */
+  const remove = async (last4: string): Promise<void> => {
+    await ready();
+    await expect(row(last4)).toBeVisible({ timeout: 20_000 });
+    const index = (await listed()).indexOf(last4);
+    expect(index, `saved card ${last4} is listed`).toBeGreaterThanOrEqual(0);
+    await frame
+      .getByRole("button", { name: "More actions" })
+      .nth(index)
+      .click();
+    await frame
+      .locator("button")
+      .filter({ hasText: /^Remove$/ })
+      .or(frame.locator('button[aria-label^="Remove"]'))
+      .nth(index)
+      .click({ force: true });
+    // Confirm wherever Stripe shows it. Each pass acts only while the card is
+    // still listed, and removing is the same however often it is confirmed.
+    await expect(async () => {
+      if (!(await listed()).includes(last4)) return;
+      for (const f of page.frames()) {
+        const confirm = f
+          .locator("button:visible")
+          .filter({ hasText: /^(remove|confirm|yes)/i });
+        if ((await confirm.count().catch(() => 0)) > 0) {
+          await confirm.last().click({ timeout: 2_000 });
+          break;
+        }
+      }
+      await expect(row(last4)).toHaveCount(0, { timeout: 4_000 });
+    }).toPass({ timeout: 30_000 });
+  };
+
+  return { ready, listed, row, pick, saveBox, tickSave, remove };
 }

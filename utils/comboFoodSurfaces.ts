@@ -40,7 +40,7 @@ export async function placePaidOnlineOrder(
   publishableKey: string,
   restaurantId: string,
   body: Record<string, unknown>
-): Promise<{ id: string; total: number }> {
+): Promise<{ id: string; total: number; clientSecret: string }> {
   const placed = await apiRequestRaw<{ id?: string; total?: number }>(
     "POST",
     `/api/order/new/restaurantId/${restaurantId}`,
@@ -85,5 +85,5 @@ export async function placePaidOnlineOrder(
   // A capture-later intent has no `succeeded` event until it is captured.
   if (String(confirmed.data.status) === "succeeded" && isLocalBackend())
     await fireStripeEvent("payment_intent.succeeded", String(piId));
-  return { id: orderId, total: Number(placed.data.total) };
+  return { id: orderId, total: Number(placed.data.total), clientSecret };
 }

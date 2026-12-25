@@ -27,7 +27,7 @@
  * `--grep @big-party-tables`, `--grep @card-offers`,
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
  * `--grep @pause-and-uber-eats`, `--grep @language-policy`,
- * `--grep @sms-consent`.
+ * `--grep @sms-consent`, `--grep @saved-cards`, `--grep @one-charge`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -485,11 +485,31 @@ export const RELEASED_ON_QA = {
    *  (`sms-marketing-optin`) starts unticked with the full consent wording.
    *  Flip once it is on QA and TC-L91..L92 are green. */
   smsConsentLima: true,
+  /** RestauNax feat/saved-cards-checkout (backend): saved cards at checkout
+   *  behind HQ's website switch (`/api/admin/saved-cards`), and the endpoint
+   *  that cancels an unsettled payment
+   *  (`POST /api/stripe/payment-intent/release`). Flip once it is on QA and
+   *  TC-2473..2480 are green there. */
+  savedCardsBackend: false,
+  /** Template-wind feat/saved-cards-checkout: saved cards in the payment
+   *  form, the "We keep the card used for this order" line, and no second
+   *  charge after a lost connection or a reload. Flip once it is on the QA
+   *  website and TC-2467..2472 and TC-2481..2485 are green. */
+  savedCardsWind: false,
+  /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
+   *  Flip once it is on QA and TC-L93..L103 are green. */
+  savedCardsLima: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  savedCardsBackend:
+    "Saved cards at checkout (RestauNax feat/saved-cards-checkout) are not on this environment yet: GET /api/admin/saved-cards has no webEnabled, or POST /api/stripe/payment-intent/release does not exist",
+  savedCardsWind:
+    "Saved cards at checkout (Template-wind feat/saved-cards-checkout) are not on this website yet: the payment step has no card-kept-notice",
+  savedCardsLima:
+    "Saved cards at checkout (Template-lima feat/saved-cards-checkout) are not on this ordering site yet: the payment step has no card-kept-notice",
   smsConsentBackend:
     "SMS marketing consent (RestauNax fix/sms-marketing-consent) is not on this environment yet: an app sign-up without smsMarketingOptIn is still opted in to SMS marketing",
   smsConsentWind:
@@ -1719,4 +1739,35 @@ export async function probePauseAndUberEatsDashboard(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Is the saved-cards backend deployed? A malformed client secret to
+ * `POST /api/stripe/payment-intent/release` answers 400
+ * PAYMENT_VALIDATION_FAILED only with the change (a backend without the route
+ * answers 401 or 404), and HQ's website switch reads as a boolean. Changes
+ * nothing.
+ */
+export async function probeSavedCardsBackend(
+  adminToken: string
+): Promise<boolean> {
+  const [release, config] = await Promise.all([
+    apiRequestRaw<{ errorCode?: string }>(
+      "POST",
+      "/api/stripe/payment-intent/release",
+      { clientSecret: "not-a-client-secret" }
+    ),
+    apiRequestRaw<{ data?: { webEnabled?: unknown } }>(
+      "GET",
+      "/api/admin/saved-cards",
+      undefined,
+      adminToken
+    ),
+  ]);
+  return (
+    release.status === 400 &&
+    release.data?.errorCode === "PAYMENT_VALIDATION_FAILED" &&
+    config.status === 200 &&
+    typeof config.data?.data?.webEnabled === "boolean"
+  );
 }

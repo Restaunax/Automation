@@ -8780,3 +8780,74 @@ export function placeCustomerOrderRaw(
     token
   );
 }
+
+// ── Saved cards at checkout (RestauNax docs/features/SAVED_CARDS.md) ─────────
+
+export interface SavedCardsSwitchBody {
+  success?: boolean;
+  data?: { webEnabled?: boolean };
+  errorCode?: string;
+}
+
+/** GET /api/admin/saved-cards — HQ's "Saved cards on restaurant websites". */
+export function getSavedCardsSwitchRaw(
+  token: string | undefined
+): Promise<RawResponse<SavedCardsSwitchBody>> {
+  return apiRequestRaw("GET", "/api/admin/saved-cards", undefined, token);
+}
+
+/**
+ * PUT /api/admin/saved-cards {webEnabled} — ADMIN only, and it reaches EVERY
+ * restaurant website at once. Specs change it only through
+ * utils/savedCardsSwitch.ts, which takes the lock and puts it back.
+ */
+export function putSavedCardsSwitchRaw(
+  token: string | undefined,
+  webEnabled: boolean
+): Promise<RawResponse<SavedCardsSwitchBody>> {
+  return apiRequestRaw("PUT", "/api/admin/saved-cards", { webEnabled }, token);
+}
+
+export interface PaymentIntentBody {
+  clientSecret?: string;
+  paymentIntentId?: string;
+  saveCardApplied?: boolean;
+  onBehalfOf?: string | null;
+  /** Only for a signed-in customer paying their own order, switch on. */
+  customerSessionClientSecret?: string;
+  stripeCustomerId?: string;
+  errorCode?: string;
+  message?: string;
+}
+
+/**
+ * POST /api/stripe/payment-intent — the payment for an INITIALIZED order. Send
+ * only `{orderId}` for what app 1.3.0 sends; the websites add
+ * `savedCards: "web"` and `cardNoticeShown: true`.
+ */
+export function paymentIntentRaw(
+  body: {
+    orderId: string;
+    savedCards?: "web" | "app";
+    cardNoticeShown?: boolean;
+  },
+  token?: string
+): Promise<RawResponse<PaymentIntentBody>> {
+  return apiRequestRaw("POST", "/api/stripe/payment-intent", body, token);
+}
+
+/**
+ * POST /api/stripe/payment-intent/release {clientSecret} — cancel a payment
+ * whose outcome the browser lost. No sign-in: the secret is the proof.
+ */
+export function releasePaymentIntentRaw(clientSecret: string): Promise<
+  RawResponse<{
+    success?: boolean;
+    data?: { outcome?: "released" | "paid" | "unknown"; orderId?: string };
+    errorCode?: string;
+  }>
+> {
+  return apiRequestRaw("POST", "/api/stripe/payment-intent/release", {
+    clientSecret,
+  });
+}

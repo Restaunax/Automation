@@ -11,6 +11,7 @@ import {
   assertSameLines,
   readWindConfirmationLines,
 } from "../../utils/orderBreakdown";
+import { RELEASED_ON_QA } from "../../utils/releaseGate";
 import { STRIPE_CARDS } from "../../utils/stripeCards";
 import {
   answerStripe3ds,
@@ -246,7 +247,12 @@ test.describe("Customer — 3D Secure bank check (wind) @3ds", () => {
   };
 
   /** The unpaid outcome both modes must end in. */
-  const assertNotPaid = async (page: Page, a: Attempt) => {
+  const assertNotPaid = async (
+    page: Page,
+    a: Attempt,
+    /** What Stripe may say about the PaymentIntent afterwards. */
+    unpaid: string[] = ["requires_payment_method"]
+  ) => {
     const { accessToken } = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
     const checkout = createCustomerCheckoutPage(page);
     const { menuItemName } = readSharedState();
@@ -295,8 +301,8 @@ test.describe("Customer — 3D Secure bank check (wind) @3ds", () => {
         );
         expect(order.status).toBe("INITIALIZED");
         expect(order.paymentStatus).not.toBe("COMPLETED");
-        expect(await paymentIntentStatus(a.pi.clientSecret)).toBe(
-          "requires_payment_method"
+        expect(unpaid, "the PaymentIntent was never charged").toContain(
+          await paymentIntentStatus(a.pi.clientSecret)
         );
         expect(
           await ownerOrdersFor(accessToken, a.restaurantId, a.email)
@@ -378,7 +384,7 @@ test.describe("Customer — 3D Secure bank check (wind) @3ds", () => {
   }) => {
     await allure.description(
       "FAIL on Stripe's hosted 3DS page → Stripe sends the browser to /checkout/return with " +
-        "the same parameters; the intent is now requires_payment_method. The return page sends the customer back to /checkout with the " +
+        "the same parameters. The return page cancels the failed payment (once saved cards are deployed) and sends the customer back to /checkout with the " +
         "payment error shown and the cart intact; no confirm-payment; same backend checks as TC-915."
     );
     const attempt = await payWith3dsCard(page, "redirect");
@@ -401,6 +407,15 @@ test.describe("Customer — 3D Secure bank check (wind) @3ds", () => {
       }
     );
 
-    await assertNotPaid(page, attempt);
+    // With saved cards (savedCardsWind) the return page cancels the failed payment
+    // before checkout reopens, so it can never charge. Before that it stayed
+    // open for the next attempt.
+    await assertNotPaid(
+      page,
+      attempt,
+      RELEASED_ON_QA.savedCardsWind
+        ? ["canceled"]
+        : ["canceled", "requires_payment_method"]
+    );
   });
 });
