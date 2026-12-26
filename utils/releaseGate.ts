@@ -27,7 +27,8 @@
  * `--grep @big-party-tables`, `--grep @card-offers`,
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
  * `--grep @pause-and-uber-eats`, `--grep @language-policy`,
- * `--grep @sms-consent`, `--grep @sold-out-everywhere`.
+ * `--grep @sms-consent`, `--grep @saved-cards`, `--grep @one-charge`,
+ * `--grep @sold-out-everywhere`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -496,6 +497,23 @@ export const RELEASED_ON_QA = {
    *  the option switches have a heading, and the item editor has no Sold Out
    *  tick. Flip once it is on QA and TC-2467 is green. */
   soldOutClearer: true,
+  /** RestauNax feat/saved-cards-checkout (backend): saved cards at checkout
+   *  behind HQ's website switch (`/api/admin/saved-cards`), and the endpoint
+   *  that cancels an unsettled payment
+   *  (`POST /api/stripe/payment-intent/release`). The same branch pays an
+   *  order once at the counter, on a pay link and on a repeated request. Flip
+   *  once it is on QA and TC-2493..2500 and TC-2506..2510 are green there. */
+  savedCardsBackend: false,
+  /** Template-wind feat/saved-cards-checkout: saved cards in the payment
+   *  form, the "We keep the card used for this order" line, and no second
+   *  charge after a lost connection or a reload. Flip once it is on the QA
+   *  website and TC-2487..2492, TC-2501..2505, TC-2511 and TC-2512 are green. (TC-2505 and
+   *  TC-L103 also need the backend's "a declined try stays FAILED", which is
+   *  on the savedCardsBackend branch.) */
+  savedCardsWind: false,
+  /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
+   *  Flip once it is on QA and TC-L93..L105 are green. */
+  savedCardsLima: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -507,6 +525,12 @@ const REASON: Record<ReleasePart, string> = {
     "The sold-out sheet with every place (RestauNax feat/sold-out-everywhere) is not on this dashboard yet: locales/en/restaurant.json has no soldOut block",
   soldOutClearer:
     "The clearer sold-out sheet (RestauNax fix/sold-out-clearer) is not on this dashboard yet: locales/en/restaurant.json has no soldOut.similarHint",
+  savedCardsBackend:
+    "Saved cards at checkout (RestauNax feat/saved-cards-checkout) are not on this environment yet: GET /api/admin/saved-cards has no webEnabled, or POST /api/stripe/payment-intent/release does not exist",
+  savedCardsWind:
+    "Saved cards at checkout (Template-wind feat/saved-cards-checkout) are not on this website yet: the payment step has no card-kept-notice",
+  savedCardsLima:
+    "Saved cards at checkout (Template-lima feat/saved-cards-checkout) are not on this ordering site yet: the payment step has no card-kept-notice",
   smsConsentBackend:
     "SMS marketing consent (RestauNax fix/sms-marketing-consent) is not on this environment yet: an app sign-up without smsMarketingOptIn is still opted in to SMS marketing",
   smsConsentWind:
@@ -1774,3 +1798,34 @@ export const probeSoldOutEverywhereDashboard = async (): Promise<boolean> =>
 
 export const probeSoldOutClearer = async (): Promise<boolean> =>
   typeof (await soldOutTexts())?.similarHint === "string";
+
+/**
+ * Is the saved-cards backend deployed? A malformed client secret to
+ * `POST /api/stripe/payment-intent/release` answers 400
+ * PAYMENT_VALIDATION_FAILED only with the change (a backend without the route
+ * answers 401 or 404), and HQ's website switch reads as a boolean. Changes
+ * nothing.
+ */
+export async function probeSavedCardsBackend(
+  adminToken: string
+): Promise<boolean> {
+  const [release, config] = await Promise.all([
+    apiRequestRaw<{ errorCode?: string }>(
+      "POST",
+      "/api/stripe/payment-intent/release",
+      { clientSecret: "not-a-client-secret" }
+    ),
+    apiRequestRaw<{ data?: { webEnabled?: unknown } }>(
+      "GET",
+      "/api/admin/saved-cards",
+      undefined,
+      adminToken
+    ),
+  ]);
+  return (
+    release.status === 400 &&
+    release.data?.errorCode === "PAYMENT_VALIDATION_FAILED" &&
+    config.status === 200 &&
+    typeof config.data?.data?.webEnabled === "boolean"
+  );
+}

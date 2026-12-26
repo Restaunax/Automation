@@ -112,6 +112,26 @@ export const createLimaCheckoutPage = (page: Page) => {
       page.getByRole("heading", { name: "Pickup Information" })
     ).toBeVisible({ timeout: 20_000 });
 
+  /** The "Delivery" card on checkout. Pressing it opens the service dialog. */
+  const deliveryCard = (): Locator =>
+    page
+      .getByTestId("service-type-button")
+      .first()
+      .getByText("Delivery", { exact: true });
+
+  /** "Order Information": the address, its price and the order time. */
+  const serviceDialog = (): Locator =>
+    page.getByRole("dialog").filter({
+      has: page.getByRole("heading", { name: "Order Information" }),
+    });
+
+  /**
+   * The order's address box. What is typed is not the order's address: a
+   * suggestion has to be picked, and typing over it takes it off the order.
+   */
+  const deliveryAddressInput = (): Locator =>
+    serviceDialog().getByPlaceholder("Enter your delivery address").last();
+
   /**
    * Checkout is two-step: once the form is valid, "Proceed to Payment"
    * initialises the order + PaymentIntent, and only then is the Stripe
@@ -193,6 +213,34 @@ export const createLimaCheckoutPage = (page: Page) => {
           timeout: 15_000,
         });
       }).toPass({ timeout: 90_000 });
+    } finally {
+      page.off("request", onRequest);
+    }
+  };
+
+  /**
+   * Press Order Now until the press reaches Stripe, then return (no wait for
+   * an outcome: the caller expects a bank check, a decline, a fee notice or a
+   * cut connection). Lima's Link panel can swallow a press (see above); a lost
+   * press sent nothing, so pressing again cannot pay twice.
+   */
+  const placeOrderReachingStripe = async (): Promise<void> => {
+    let submitted = false;
+    const onRequest = (r: { url: () => string; method: () => string }) => {
+      if (
+        r.method() === "POST" &&
+        /api\.stripe\.com\/v1\/(payment_methods|payment_intents|confirmation_tokens)/.test(
+          r.url()
+        )
+      )
+        submitted = true;
+    };
+    page.on("request", onRequest);
+    try {
+      await expect(async () => {
+        if (!submitted) await placeOrder();
+        expect(submitted, "Order Now reached Stripe").toBe(true);
+      }).toPass({ timeout: 60_000, intervals: [3_000, 5_000, 5_000] });
     } finally {
       page.off("request", onRequest);
     }
@@ -305,6 +353,9 @@ export const createLimaCheckoutPage = (page: Page) => {
     fillCustomerInfo,
     serviceTypeButton,
     assertPickupSelected,
+    deliveryCard,
+    serviceDialog,
+    deliveryAddressInput,
     proceedToPaymentButton,
     proceedToPayment,
     giftCardInput,
@@ -312,6 +363,7 @@ export const createLimaCheckoutPage = (page: Page) => {
     placeOrderButton,
     placeOrder,
     placeOrderAndConfirm,
+    placeOrderReachingStripe,
     readTotal,
     promotionLine,
     codeRow,

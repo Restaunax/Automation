@@ -28,7 +28,8 @@
  *           preview says the card is released; the cancel releases it, so
  *           Day Close can't charge it (RestauNax #1112, on QA 2026-10-30).
  *   TC-1050 A cash order made smaller owes cash back; only the drawer's
- *           holder may hand it over, and then nothing is owed.
+ *           holder may hand it over, and then nothing is owed; a second tap
+ *           hands over nothing.
  */
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
@@ -686,5 +687,14 @@ test.describe("POS money paths (API)", () => {
     expect(handed.status, JSON.stringify(handed.data)).toBe(200);
     const after = await readOrder(String(order.data.id));
     expect(Number(after.refundDueAmount ?? 0)).toBe(0);
+    // The wording is TC-2507's; here only that no more cash is handed out.
+    const again = await tabletRaw<Rec>(
+      tablet,
+      "POST",
+      `/orders/${order.data.id}/record-cash-refund`,
+      {},
+      owner.session
+    );
+    expect(again.status, JSON.stringify(again.data)).toBe(400);
   });
 });

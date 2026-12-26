@@ -69,6 +69,51 @@ export async function pinWind(
   );
 }
 
+/**
+ * Put one item in this tab's cart, once: unlike CustomerCheckoutPage.seedCart
+ * it does not fill the cart again on a later load, so a test can reload, or
+ * come back from a payment, and see the cart the site really kept. Call with
+ * `pinWind`, before the first page load.
+ */
+export async function seedWindCartOnce(
+  page: Page,
+  restaurantId: string,
+  item: { id: string; name: string; price: number }
+): Promise<void> {
+  await page.addInitScript(
+    ({ origin, rid, it }) => {
+      if (window.location.origin !== origin) return;
+      if (sessionStorage.getItem("__e2eWindCartSeeded")) return;
+      sessionStorage.setItem("__e2eWindCartSeeded", "1");
+      sessionStorage.setItem(
+        "cart",
+        JSON.stringify({
+          items: [
+            {
+              cartId: "auto-test-1",
+              menuItemId: it.id,
+              name: it.name,
+              price: it.price,
+              quantity: 1,
+              selectedModifiers: [],
+              modifiersPrice: 0,
+            },
+          ],
+          deals: [],
+          subtotal: it.price,
+          tax: 0,
+          total: it.price,
+          deliveryFee: 0,
+          tip: 0,
+          coupon: null,
+          restaurantId: rid,
+        })
+      );
+    },
+    { origin: WIND_ORIGIN, rid: restaurantId, it: item }
+  );
+}
+
 /** The saved website token, or null when signed out. */
 export const windToken = (page: Page): Promise<string | null> =>
   page.evaluate(() => localStorage.getItem("rewardToken"));

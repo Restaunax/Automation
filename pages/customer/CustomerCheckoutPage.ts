@@ -177,8 +177,11 @@ export const createCustomerCheckoutPage = (page: Page) => {
       timeout: 20_000,
     });
 
-  // ── Coupon (CouponSection inside OrderSummary; guest-accessible, visible in
-  // both checkout steps). The input has no name/id/testid — placeholder only.
+  // ── Coupon (CouponSection inside OrderSummary; guest-accessible). Use it
+  // BEFORE clickProceedToPayment: since template-wind
+  // feat/saved-cards-checkout the summary beside an open payment has no code
+  // box, Remove, Edit deal or free-item button ("To change your order, press
+  // Back."). The input has no name/id/testid — placeholder only.
   //
   // Scoped to the box via its "Have a coupon code?" label: the checkout page
   // also renders a Gift Card box (RewardSection) with its own "Apply" button
@@ -376,7 +379,7 @@ export const createCustomerCheckoutPage = (page: Page) => {
   };
 
   // ── Cart line removal at checkout (OrderSummary rows only have a Remove
-  // button — no quantity steppers).
+  // button — no quantity steppers). Not on the payment step, see Coupon.
   const removeFirstCartItem = () =>
     page.getByRole("button", { name: "Remove item" }).first().click();
 
@@ -413,6 +416,10 @@ export const createCustomerCheckoutPage = (page: Page) => {
   // <button> showing its street ("350 5th Ave") over its area. There is no
   // Google SDK on the page any more, so the old `.pac-item` locator matched
   // nothing and every delivery test skipped as "no suggestion".
+  //
+  // Typing does not put an address on the order: pick firstAddressSuggestion
+  // afterwards. Text typed over a picked address takes it off the order and
+  // blocks Pay (template-wind feat/saved-cards-checkout, TC-2511).
   let lastAddressQuery = "";
   const fillDeliveryAddress = async (query: string) => {
     lastAddressQuery = query;
