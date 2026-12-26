@@ -4870,3 +4870,11 @@ Gated on `uberScheduledWindow` + `marketplaceOrders`; the browser cases also on 
 | **TC-2466** | Browser, `/grader/google?key=…`: search the name, pick the result, pressing Grade without the tick shows "Tick the box…"; with it, the letters land and the page shows the headline, each subject's summary and the number of fixes; sending an email says it is on its way, the email arrives, and "Open it now" opens the saved report.                                                                                                                  |
 
 **Not covered here:** the grader's HQ screen (Grader requests list, filter and numbers), the Spanish report, a closed or missing place on the real Google (`fake-closed` / `fake-nowhere` need `GOOGLE_PLACES_PROVIDER=fake`, which QA does not run), and the daily allowance running out. Those are in the backend's unit and controller tests.
+
+## TC-2486 — HQ left menu on a phone
+
+`tests/dashboard/admin/mobile-menu-ui.spec.ts`. Read-only, admin login, 375×667. The same menu component runs in the owner and chain portals.
+
+| ID          | What it proves                                                                                                                                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2486** | The section you are in starts open; opening Operations as well leaves no menu row covering another and scrolls its last item into view; after picking Chargebacks and reopening the menu, Operations is open and People is closed. |
