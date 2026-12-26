@@ -547,8 +547,10 @@ test.describe("Journey 3 — the owner reviews and approves last week", () => {
     await page().goto(portal("?tab=staff&staffTab=labor"), {
       waitUntil: "domcontentloaded",
     });
+    // Not the table: the report opens on the last 7 days, and on a Saturday
+    // those no longer touch last week, so it says "No hours worked".
     await expect(
-      page().getByRole("columnheader", { name: "Wage cost" })
+      page().getByRole("spinbutton", { name: "Month" }).nth(1)
     ).toBeVisible({ timeout: 25_000 });
     // Type the week the way an owner does: From, then To.
     const typeDate = async (field: number, date: string) => {

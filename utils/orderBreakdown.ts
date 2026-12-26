@@ -183,6 +183,10 @@ export async function readLimaConfirmationLines(page: Page): Promise<Line[]> {
  * order, every `<p>` whose next sibling `<p>` is a money amount. Pass the
  * details sheet/dialog locator (`createOwnerOrdersPage(p).detailSheet()`), not
  * the page, so unrelated rows are out of scope.
+ *
+ * Stops at "Net to you": from there on the sheet shows what the RESTAURANT gets
+ * (Stripe's fee, the payout), not the customer's order. Since RestauNax #1338
+ * that part is there moments after a card payment, before only the next day.
  */
 export async function readDashboardLines(scope: Locator): Promise<Line[]> {
   const pairs = await scope.evaluate((root) => {
@@ -202,7 +206,8 @@ export async function readDashboardLines(scope: Locator): Promise<Line[]> {
     });
     return out;
   });
-  return pairs.map((p) => ({
+  const payout = pairs.findIndex((p) => p.label === "Net to you");
+  return (payout < 0 ? pairs : pairs.slice(0, payout)).map((p) => ({
     label: p.label,
     amount: normaliseMoney(p.amount),
   }));
