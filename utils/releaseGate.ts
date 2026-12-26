@@ -27,7 +27,7 @@
  * `--grep @big-party-tables`, `--grep @card-offers`,
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
  * `--grep @pause-and-uber-eats`, `--grep @language-policy`,
- * `--grep @sms-consent`.
+ * `--grep @sms-consent`, `--grep @sold-out-everywhere`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -485,11 +485,22 @@ export const RELEASED_ON_QA = {
    *  (`sms-marketing-optin`) starts unticked with the full consent wording.
    *  Flip once it is on QA and TC-L91..L92 are green. */
   smsConsentLima: true,
+  /** RestauNax feat/sold-out-everywhere (backend): GET/POST
+   *  /menu/restaurants/:id/sold-out and GET …/options. Flip once it is on QA
+   *  and TC-2468..2478 are green. */
+  soldOutEverywhere: false,
+  /** The dashboard half: the sheet that lists every place, the Options view
+   *  and the switches in View Details. Flip with `soldOutEverywhere`. */
+  soldOutEverywhereDashboard: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  soldOutEverywhere:
+    "Sold out in every place (RestauNax feat/sold-out-everywhere) is not on this environment yet: GET /menu/restaurants/:id/options does not answer 200",
+  soldOutEverywhereDashboard:
+    "The sold-out sheet with every place (RestauNax feat/sold-out-everywhere) is not on this dashboard yet: locales/en/restaurant.json has no soldOut block",
   smsConsentBackend:
     "SMS marketing consent (RestauNax fix/sms-marketing-consent) is not on this environment yet: an app sign-up without smsMarketingOptIn is still opted in to SMS marketing",
   smsConsentWind:
@@ -1716,6 +1727,36 @@ export async function probePauseAndUberEatsDashboard(): Promise<boolean> {
       typeof r.storeStatus?.marketplace?.pause === "string" &&
       typeof o.readyConfirm?.bodyPickup === "string"
     );
+  } catch {
+    return false;
+  }
+}
+
+/** Is the backend half of sold-out-everywhere deployed? A read, by the owner. */
+export async function probeSoldOutEverywhere(
+  ownerToken: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ data?: { options?: unknown } }>(
+    "GET",
+    `/menu/restaurants/${restaurantId}/options`,
+    undefined,
+    ownerToken
+  );
+  return res.status === 200 && Array.isArray(res.data?.data?.options);
+}
+
+/** Is the dashboard half deployed? Its texts say so. Read-only, no auth. */
+export async function probeSoldOutEverywhereDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/restaurant.json`
+    );
+    if (!res.ok) return false;
+    const texts = (await res.json()) as {
+      soldOut?: { views?: { options?: unknown } };
+    };
+    return typeof texts.soldOut?.views?.options === "string";
   } catch {
     return false;
   }
