@@ -495,7 +495,7 @@ export const RELEASED_ON_QA = {
   /** RestauNax fix/sold-out-clearer (dashboard): the sheet explains itself,
    *  the option switches have a heading, and the item editor has no Sold Out
    *  tick. Flip once it is on QA and TC-2467 is green. */
-  soldOutClearer: false,
+  soldOutClearer: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
