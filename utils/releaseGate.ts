@@ -517,17 +517,17 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/app-problems (backend): `POST /api/public/app-problems`
    *  (always 204) and HQ's `/api/admin/app-problems` list, detail and status.
    *  Flip once it is on QA and TC-2513..2519 are green. */
-  appProblems: false,
+  appProblems: true,
   /** The dashboard half: HQ > System > App problems. Deployed separately
    *  from the backend. Flip with `appProblems`, once TC-2518 is green. */
-  appProblemsDashboard: false,
+  appProblemsDashboard: true,
   /** Template-wind feat/app-problems: the website reports a failed order
    *  and a stuck card step. Flip once it is on the QA website and
    *  TC-2513..2517 are green. */
-  appProblemsWind: false,
+  appProblemsWind: true,
   /** Template-lima feat/app-problems: the same on the ordering site. Flip
    *  once it is on QA and TC-L106..L109 are green. */
-  appProblemsLima: false,
+  appProblemsLima: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;

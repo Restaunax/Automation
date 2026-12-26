@@ -171,7 +171,7 @@ Automation/
 │   │   │   ├── attribution.spec.ts           # ✅ real — who brought a restaurant in: link from the affiliate Sales tab → Brought-in-by row (TC-1103), activated restaurant refused with the lock message (TC-1104), card leaderboard (TC-1105), Remove needs a reason and clears the row (TC-1106); gated @attribution
 │   │   │   ├── affiliate-commission.spec.ts  # ✅ real — affiliate commission plan: approval dialog hints + live example (TC-1107), after-window ≥ share refused on the field (TC-1108), program defaults pre-fill the next approval (TC-1109), terminate needs an outcome / Pay what was earned recorded (TC-1110), terminated Edit disabled (TC-1111); gated @affiliate-commission
 │   │   │   ├── hq-notices.spec.ts            # ⏳ HQ notices (TC-1980 → TC-1989): permission gate, audience count, real send + unsubscribe/resubscribe, service/legal, test send, schedule-cancel, Send a notice; gated on hqNotices
-│   │   │   ├── app-problems.spec.ts          # ⏳ HQ > System > App problems (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
+│   │   │   ├── app-problems.spec.ts          # ✅ HQ > System > App problems (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
 │   │   │   └── chains.spec.ts                # ✅ real — grid loads (TC-181), admin creates a chain via the real UI flow (TC-223), link/unlink contract on the persistent Automation Chain (TC-323/324)
 │   │   ├── owner/                            # feature tests, owner as primary actor (shared screens)
 │   │   │   ├── 01-restaurant-list.spec.ts    # ✅ real
@@ -251,7 +251,7 @@ Automation/
 │   │   ├── 22-one-charge-wind.spec.ts        # ✅ never charged twice on wind (TC-2501 → TC-2505), an address typed over blocks Pay (TC-2511); same gates
 │   │   ├── 23-payment-release-api.spec.ts    # ✅ POST /api/stripe/payment-intent/release (TC-2497 → TC-2500); gated on savedCardsBackend
 │   │   ├── 16-deal-copies.spec.ts            # ✅ wind deal copies (TC-2114 → TC-2117): Add another → two entries, Edit/Remove one copy, limit per order, "Your cart qualifies for …"; gated on dealCopiesWind (+ dealCopies)
-│   │   ├── 24-app-problems-wind.spec.ts      # ⏳ wind reports checkout problems (TC-2513 → TC-2517): order create 500 → one report, nothing personal, HQ row; order create hangs → wind's 10 s timeout is the one report; card step hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsWind
+│   │   ├── 24-app-problems-wind.spec.ts      # ✅ wind reports checkout problems (TC-2513 → TC-2517): order create 500 → one report, nothing personal, HQ row; order create hangs → wind's 10 s timeout is the one report; card step hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsWind
 │   │   └── 15-split-hours.spec.ts            # ⏳ wind on a split day (TC-2020 → TC-2023): hero + hours table in the break, checkout offers only dinner, ASAP inside a window, leaves ASAP when the window closes; gated on splitHours + splitHoursWind
 │   └── customer-lima/                        # PROJECT: customer-lima (embedded template-lima storefront)
 │       ├── 13-deals.spec.ts                  # ✅ real — Lima deals render/build/checkout payload + later-today, "2 × <item>" step with per-unit Customize rows (TC-L60..L63, TC-893)
@@ -261,7 +261,7 @@ Automation/
 │       ├── 22-saved-cards.spec.ts            # ✅ saved cards on lima (TC-L93 → TC-L98), the tapped saved apartment is on the order (TC-L105); gated on savedCardsBackend + savedCardsLima
 │       ├── 23-one-charge.spec.ts             # ✅ never charged twice on lima (TC-L99 → TC-L103), an address typed over blocks Pay (TC-L104); same gates
 │       ├── 20-split-hours.spec.ts            # ⏳ a guest in the break of a split day (TC-L87 → TC-L90): reopen time, ASAP off, both windows listed, today's dinner slot → checkout; gated on splitHours + splitHoursLima
-│       └── 24-app-problems.spec.ts           # ⏳ lima reports checkout problems (TC-L106 → TC-L109): order create 500 → one report with the slug, HQ row with the restaurant; order create hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsLima
+│       └── 24-app-problems.spec.ts           # ✅ lima reports checkout problems (TC-L106 → TC-L109): order create 500 → one report with the slug, HQ row with the restaurant; order create hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsLima
 ├── pages/                                    # Page Object Models (factory functions)
 │   ├── dashboard/
 │   │   ├── auth/{SignInPage,SignUpPage}.ts   # ✅ real
@@ -1293,7 +1293,7 @@ TC-2513 → TC-2519 and TC-L106 → TC-L109 in TEST_CASES. Tag `@app-problems`.
   `probeAppProblems`: the endpoint answers 204, 404 before),
   `appProblemsDashboard` (`probeAppProblemsDashboard`: `admin.json` has an
   `appProblems` block), `appProblemsWind` and `appProblemsLima` (the site sent a
-  report for the failed order). All **off** until the change is on QA. The paid
+  report for the failed order). All **on** since 2026-12-26. The paid
   orders with the endpoint blocked or hanging are asserted with the gates off
   too; only "a report was attempted" waits for the gate.
 - **The sites run as a customer sees them:** wind pinned per page through its
@@ -1302,7 +1302,7 @@ TC-2513 → TC-2519 and TC-L106 → TC-L109 in TEST_CASES. Tag `@app-problems`.
 - **Wind's order create cannot give a NO_RESPONSE:** wind's HTTP client gives up
   after 10 s, which is an outcome inside the 30-second attempt, so TC-2514
   asserts that message is the one report and TC-2515 hangs Stripe's card step
-  instead. Lima's client has no timeout, so TC-L107 gets the NO_RESPONSE.
+  (`/v1/confirmation_tokens`) instead. Lima's client has no timeout, so TC-L107 gets the NO_RESPONSE.
 - **Rows of their own, no alerts from the websites:** the mocked 500 carries a
   run-unique `errorCode` (`e2eCode`), so each run's report is its own problem
   with one person. Reports and problems have no delete endpoint (kept 90 /

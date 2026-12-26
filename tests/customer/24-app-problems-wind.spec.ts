@@ -329,10 +329,11 @@ test.describe("Website (wind) — app problem reporting @app-problems", () => {
     await needStripe();
     const who = person();
     const watch = watchProblemReports(page);
-    // Stripe's payment-method call, for this page only: the first thing
-    // Complete Order sends once the 30-second `pay` attempt has started.
+    // Stripe's confirmation-token call, for this page only: the first thing
+    // Complete Order sends once the 30-second `pay` attempt has started
+    // (PaymentSection's createToken; it was payment_methods before saved cards).
     const held: Route[] = [];
-    await page.route(/api\.stripe\.com\/v1\/payment_methods/, (route) => {
+    await page.route(/api\.stripe\.com\/v1\/confirmation_tokens/, (route) => {
       if (route.request().method() !== "POST") return route.continue();
       held.push(route);
     });
