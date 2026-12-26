@@ -1,0 +1,1 @@
+[apiHelper] transient failure on GET /api/books/23eef20f-87ac-4fa1-a3e3-1e4c7965048f/year-end?year=2025 — retry 1/2 in 1000ms

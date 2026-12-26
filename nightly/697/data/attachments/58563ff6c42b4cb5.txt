@@ -1,0 +1,1 @@
+[gc-chain] chain group left on QA (no admin delete; members established): "Auto GC chain c12a1db8" (e75a18db-4e8b-4925-953e-d461cb8a73be)

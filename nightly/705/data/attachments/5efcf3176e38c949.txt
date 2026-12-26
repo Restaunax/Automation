@@ -1,0 +1,1 @@
+[apiHelper] transient failure on DELETE /api/marketing/events/3cc2a35d-9781-4009-916f-364226ef6cdb — retry 1/2 in 1000ms
