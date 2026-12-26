@@ -1093,7 +1093,11 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
         expect(res.data.confirmationCode).toMatch(/^DEL_[0-9A-F]{32}$/);
         // The request row exists: the public status page reads it as PENDING.
         const status = await apiRequestRaw<{
-          data?: { status?: string; confirmationCode?: string };
+          data?: {
+            status?: string;
+            confirmationCode?: string;
+            awaitingConfirmation?: boolean;
+          };
         }>(
           "GET",
           `/api/social-media/data-deletion/status/${res.data.confirmationCode}`
@@ -1103,6 +1107,9 @@ test.describe("One customer account — app and web sign-in (API) @customer-acco
         expect(status.data.data?.confirmationCode).toBe(
           res.data.confirmationCode
         );
+        // Asked for while signed in: no emailed link to wait for. (The field
+        // is new with RestauNax feat/saved-cards-checkout.)
+        expect(status.data.data?.awaitingConfirmation ?? false).toBe(false);
       }
       expect((await deleteCustomerAccountRaw(undefined)).status).toBe(401);
     });

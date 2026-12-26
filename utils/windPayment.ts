@@ -22,6 +22,14 @@ export const paymentToReport = (page: Page) =>
   isLocalBackend() ? capturePaymentIntent(page) : undefined;
 
 /**
+ * What the checkout shows instead of the form while a sent payment is
+ * unsettled (Template-wind feat/saved-cards-checkout, UnsettledPayment.tsx).
+ * Before it, the page said "Payment processed but…" under "Payment Error".
+ */
+const UNSETTLED_PAYMENT =
+  /^(We couldn.t confirm your payment yet|Your payment went through|Your payment is still being processed|Your last payment isn.t settled yet)$/;
+
+/**
  * Pays the wind checkout with the Stripe test card and waits for "Order
  * Confirmed!". One retry of the Stripe step (Link/Element flake), only when
  * the first attempt provably did not go through; then fail with screenshots.
@@ -77,6 +85,12 @@ export async function payWithTestCard(
     if (/payment processed/i.test(firstError)) {
       throw new Error(
         `payment went through but the order was not confirmed: "${firstError}" (url ${page.url()})`
+      );
+    }
+    const unsettled = page.getByRole("heading", { name: UNSETTLED_PAYMENT });
+    if (await unsettled.isVisible()) {
+      throw new Error(
+        `the payment was sent and is not settled; not resubmitting: "${(await unsettled.innerText()).trim()}" (url ${page.url()}, attempt 1: ${lastError})`
       );
     }
     const completeOrder = page.getByRole("button", {
