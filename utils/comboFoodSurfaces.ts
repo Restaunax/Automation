@@ -1,5 +1,6 @@
 import { expect } from "@playwright/test";
 import { BACKEND_URL, apiRequestRaw, stripePublicRaw } from "./apiHelper";
+import { pastPaymentLimit } from "./paymentLimit";
 import { fireStripeEvent } from "./stripeTestMode";
 
 /**
@@ -40,7 +41,7 @@ export async function placePaidOnlineOrder(
   publishableKey: string,
   restaurantId: string,
   body: Record<string, unknown>
-): Promise<{ id: string; total: number }> {
+): Promise<{ id: string; total: number; clientSecret: string }> {
   const placed = await apiRequestRaw<{ id?: string; total?: number }>(
     "POST",
     `/api/order/new/restaurantId/${restaurantId}`,
@@ -49,10 +50,13 @@ export async function placePaidOnlineOrder(
   expect(placed.status, `placeOrder: ${JSON.stringify(placed.data)}`).toBe(201);
   const orderId = String(placed.data.id);
 
-  const intent = await apiRequestRaw<{
-    clientSecret?: string;
-    paymentIntentId?: string;
-  }>("POST", "/api/stripe/payment-intent", { orderId });
+  const intent = await pastPaymentLimit(() =>
+    apiRequestRaw<{ clientSecret?: string; paymentIntentId?: string }>(
+      "POST",
+      "/api/stripe/payment-intent",
+      { orderId }
+    )
+  );
   expect(intent.status, `payment-intent: ${JSON.stringify(intent.data)}`).toBe(
     200
   );
@@ -76,14 +80,16 @@ export async function placePaidOnlineOrder(
     String(confirmed.data.status)
   );
 
-  const done = await apiRequestRaw("POST", "/api/stripe/confirm-payment", {
-    paymentIntentId: piId,
-  });
+  const done = await pastPaymentLimit(() =>
+    apiRequestRaw("POST", "/api/stripe/confirm-payment", {
+      paymentIntentId: piId,
+    })
+  );
   expect(done.status, `confirm-payment: ${JSON.stringify(done.data)}`).toBe(
     200
   );
   // A capture-later intent has no `succeeded` event until it is captured.
   if (String(confirmed.data.status) === "succeeded" && isLocalBackend())
     await fireStripeEvent("payment_intent.succeeded", String(piId));
-  return { id: orderId, total: Number(placed.data.total) };
+  return { id: orderId, total: Number(placed.data.total), clientSecret };
 }

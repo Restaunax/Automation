@@ -10,6 +10,8 @@ import {
   assertSameLines,
   readLimaConfirmationLines,
 } from "../../utils/orderBreakdown";
+import { reportCharge } from "../../utils/oneCharge";
+import { RELEASED_ON_QA } from "../../utils/releaseGate";
 import { STRIPE_CARDS } from "../../utils/stripeCards";
 import { fillStripePaymentElement } from "../../utils/stripeHelper";
 import {
@@ -78,34 +80,6 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
     returnUrl: string;
   }
 
-  /**
-   * Press Order Now until the press reaches Stripe. Lima's Link panel can
-   * swallow a press (see LimaCheckoutPage.placeOrderAndConfirm); a lost press
-   * sent nothing, so pressing again cannot pay twice.
-   */
-  const submitPayment = async (page: Page) => {
-    const checkout = createLimaCheckoutPage(page);
-    let submitted = false;
-    const onRequest = (r: { url: () => string; method: () => string }) => {
-      if (
-        r.method() === "POST" &&
-        /api\.stripe\.com\/v1\/(payment_methods|payment_intents|confirmation_tokens)/.test(
-          r.url()
-        )
-      )
-        submitted = true;
-    };
-    page.on("request", onRequest);
-    try {
-      await expect(async () => {
-        if (!submitted) await checkout.placeOrder();
-        expect(submitted, "Order Now reached Stripe").toBe(true);
-      }).toPass({ timeout: 60_000, intervals: [3_000, 5_000, 5_000] });
-    } finally {
-      page.off("request", onRequest);
-    }
-  };
-
   const payWith3dsCard = async (
     page: Page,
     mode: "in-page" | "redirect"
@@ -156,7 +130,7 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
       if (f === page.mainFrame()) navigations.push(f.url());
     });
 
-    await submitPayment(page);
+    await checkout.placeOrderReachingStripe();
 
     if (mode === "redirect") {
       await allure.step(
@@ -165,9 +139,6 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
           await page.waitForURL(/hooks\.stripe\.com\/3d_secure_2\/hosted/, {
             timeout: 45_000,
           });
-          expect(watch.rewritten(), "the confirm asked for a redirect").toBe(
-            true
-          );
         }
       );
     } else {
@@ -205,6 +176,7 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
     }, restaurantId);
 
   const assertPaidAndConfirmed = async (page: Page, a: Attempt) => {
+    await reportCharge(a.pi);
     const lima = createLimaStorefrontPage(page);
     const checkout = createLimaCheckoutPage(page);
     const { accessToken } = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
@@ -277,7 +249,12 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
     });
   };
 
-  const assertNotPaid = async (page: Page, a: Attempt) => {
+  const assertNotPaid = async (
+    page: Page,
+    a: Attempt,
+    /** What Stripe may say about the PaymentIntent afterwards. */
+    unpaid: string[] = ["requires_payment_method"]
+  ) => {
     const { accessToken } = await apiLogin(OWNER_EMAIL, OWNER_PASSWORD);
     const checkout = createLimaCheckoutPage(page);
 
@@ -315,8 +292,8 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
         );
         expect(order.status).toBe("INITIALIZED");
         expect(order.paymentStatus).not.toBe("COMPLETED");
-        expect(await paymentIntentStatus(a.pi.clientSecret)).toBe(
-          "requires_payment_method"
+        expect(unpaid, "the PaymentIntent was never charged").toContain(
+          await paymentIntentStatus(a.pi.clientSecret)
         );
         expect(
           await ownerOrdersFor(accessToken, a.restaurantId, a.email)
@@ -399,7 +376,8 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
   }) => {
     await allure.description(
       "Fail on Stripe's hosted 3DS page → /<slug>/checkout/return → back to /<slug>/checkout " +
-        "with the payment error and the cart kept; no confirm-payment; same backend checks as TC-L74."
+        "with the payment error and the cart kept; no confirm-payment; same backend checks as TC-L74, except that the " +
+        "failed payment is canceled once saved cards are deployed."
     );
     const attempt = await payWith3dsCard(page, "redirect");
     await answerStripe3ds(page, "FAIL");
@@ -423,6 +401,15 @@ test.describe("Lima — 3D Secure bank check @3ds", () => {
       }
     );
 
-    await assertNotPaid(page, attempt);
+    // With saved cards (savedCardsLima) the return page cancels the failed payment
+    // before checkout reopens, so it can never charge. Before that it stayed
+    // open for the next attempt.
+    await assertNotPaid(
+      page,
+      attempt,
+      RELEASED_ON_QA.savedCardsLima
+        ? ["canceled"]
+        : ["canceled", "requires_payment_method"]
+    );
   });
 });

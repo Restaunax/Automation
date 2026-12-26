@@ -31,7 +31,7 @@ import {
  *    the hosted 3DS page sends no `redirect_status`).
  *    This is what a bank or a redirecting payment method does in production,
  *    and it is the only way to exercise `/checkout/return` end to end.
- *    `forceStripeRedirect` flips that one flag on the storefront's own confirm
+ *    `forceStripeRedirect` sets that one flag on the storefront's own confirm
  *    call; nothing else in the request changes.
  */
 
@@ -73,8 +73,6 @@ export const challengeIframe = (page: Page) => page.locator(CHALLENGE_IFRAME);
 export interface StripeConfirmWatch {
   /** The `return_url` the storefront sent with its confirm (null until it confirmed). */
   returnUrl(): string | null;
-  /** Whether the confirm carried `use_stripe_sdk=true` and was switched to false. */
-  rewritten(): boolean;
 }
 
 const CONFIRM_URL = /api\.stripe\.com\/v1\/payment_intents\/[^/]+\/confirm/;
@@ -96,35 +94,35 @@ export function watchStripeConfirm(page: Page): StripeConfirmWatch {
       body = r.postData() ?? "";
     }
   });
-  return { returnUrl: () => readReturnUrl(body), rewritten: () => false };
+  return { returnUrl: () => readReturnUrl(body) };
 }
 
 /**
+ * A confirm's form body, asking Stripe for the redirect; every other field stays
+ * byte for byte. The flag is there (`true`) when the card form itself is
+ * confirmed, and left out when a confirmation token is (the websites since
+ * saved cards), where Stripe answers for Stripe.js all the same.
+ */
+export const askForRedirect = (body: string): string =>
+  /(?:^|&)use_stripe_sdk=/.test(body)
+    ? body.replace(/(^|&)use_stripe_sdk=[^&]*/g, "$1use_stripe_sdk=false")
+    : `${body}${body ? "&" : ""}use_stripe_sdk=false`;
+
+/**
  * Make Stripe run the bank check as a FULL-PAGE REDIRECT (see the file
- * header). Call before pressing the storefront's pay button. Assert
- * `rewritten()` afterwards: if a Stripe.js update stops sending the flag the
- * test must fail loudly rather than quietly fall back to the modal.
+ * header). Call before pressing the storefront's pay button, and wait for
+ * Stripe's hosted page afterwards: only that proves the redirect.
  */
 export async function forceStripeRedirect(
   page: Page
 ): Promise<StripeConfirmWatch> {
   let body = "";
-  let rewritten = false;
   await page.route(CONFIRM_URL, async (route) => {
+    if (route.request().method() !== "POST") return route.continue();
     body = route.request().postData() ?? "";
-    if (/(?:^|&)use_stripe_sdk=true(?:&|$)/.test(body)) {
-      rewritten = true;
-      await route.continue({
-        postData: body.replace(
-          /(^|&)use_stripe_sdk=true(?=&|$)/,
-          "$1use_stripe_sdk=false"
-        ),
-      });
-      return;
-    }
-    await route.continue();
+    await route.continue({ postData: askForRedirect(body) });
   });
-  return { returnUrl: () => readReturnUrl(body), rewritten: () => rewritten };
+  return { returnUrl: () => readReturnUrl(body) };
 }
 
 export interface PaymentIntentCapture {

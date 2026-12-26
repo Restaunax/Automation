@@ -1600,16 +1600,23 @@ export async function createSecondOwner(
   });
   const restaurantId =
     (res.data as { restaurant?: { id?: string } })?.restaurant?.id ?? null;
-  if (restaurantId)
-    await assignRestaurantToUserApi(adminToken, user.id, restaurantId);
-  const login = await apiLogin(email, password);
-  return {
-    accessToken: login.accessToken,
-    userId: user.id,
-    email,
-    password,
-    restaurantId,
-  };
+  try {
+    if (restaurantId)
+      await assignRestaurantToUserApi(adminToken, user.id, restaurantId);
+    const login = await apiLogin(email, password);
+    return {
+      accessToken: login.accessToken,
+      userId: user.id,
+      email,
+      password,
+      restaurantId,
+    };
+  } catch (e) {
+    // The caller never learns its id, so nobody else could delete it.
+    if (restaurantId)
+      await deleteTestRestaurant(adminToken, restaurantId).catch(() => {});
+    throw e;
+  }
 }
 
 // ── Coupons ──────────────────────────────────────────────────────────────────
@@ -4241,6 +4248,8 @@ export function patchReservationOwnerRaw(
 // ── Table service (open checks) — the POS tab/* endpoint family ─────────────
 //
 // Feature reference: restaunax/docs/features/TABLE_SERVICE_OPEN_CHECKS.md.
+// The payment ones also take a placed, unpaid order that is not an open check
+// (RestauNax feat/saved-cards-checkout; pos/32-one-order-one-payment).
 // Flag-gated per restaurant (RestaurantSettings.tableServiceEnabled). Auth
 // model: every endpoint needs a TABLET JWT; the ones that move money or edit
 // an order additionally need an X-Staff-Session header (staff sign-in JWT).
@@ -4528,7 +4537,9 @@ export function transferTabTableRaw(
 }
 
 /** PATCH /api/tablet/orders/:id/modify — full-replacement orderItems edit.
- *  On an unpaid tab the delta just moves Order.total (balanceDue stays 0). */
+ *  On an unpaid tab the delta just moves Order.total (balanceDue stays 0).
+ *  Below what a part-paid order already took, a gift card gets its money back
+ *  first (`refundedToGiftCard`); the rest is cash (`requiresRefund`). */
 export function modifyTabletOrderRaw(
   tabletToken: string,
   staffSession: string,
@@ -4541,6 +4552,8 @@ export function modifyTabletOrderRaw(
     delta?: number;
     balanceDue?: number;
     requiresAdditionalPayment?: number;
+    refundedToGiftCard?: number;
+    requiresRefund?: number;
     message?: string;
   }>
 > {
@@ -5330,6 +5343,20 @@ async function apiRequestOnce<T = unknown>(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** GET /restaurant/restaurantId/:id/export?data=transactions — every payment
+ *  record of the restaurant, as CSV text (404 when there is none). */
+export function transactionsCsvRaw(
+  accessToken: string,
+  restaurantId: string
+): Promise<RawResponse<string>> {
+  return apiRequestRaw(
+    "GET",
+    `/restaurant/restaurantId/${restaurantId}/export?data=transactions`,
+    undefined,
+    accessToken
+  );
 }
 
 export interface InviteUserBody {
@@ -8781,4 +8808,76 @@ export function placeCustomerOrderRaw(
     body,
     token
   );
+}
+
+// ── Saved cards at checkout (RestauNax docs/features/SAVED_CARDS.md) ─────────
+
+export interface SavedCardsSwitchBody {
+  success?: boolean;
+  data?: { webEnabled?: boolean; updatedAt?: string | null };
+  errorCode?: string;
+}
+
+/** GET /api/admin/saved-cards — HQ's "Saved cards on restaurant websites". */
+export function getSavedCardsSwitchRaw(
+  token: string | undefined
+): Promise<RawResponse<SavedCardsSwitchBody>> {
+  return apiRequestRaw("GET", "/api/admin/saved-cards", undefined, token);
+}
+
+/**
+ * PUT /api/admin/saved-cards {webEnabled} — ADMIN only, and it reaches EVERY
+ * restaurant website at once. Specs change it only through
+ * `holdSavedCardsSwitch` (utils/savedCards.ts), which takes the lock and puts
+ * it back.
+ */
+export function putSavedCardsSwitchRaw(
+  token: string | undefined,
+  webEnabled: boolean
+): Promise<RawResponse<SavedCardsSwitchBody>> {
+  return apiRequestRaw("PUT", "/api/admin/saved-cards", { webEnabled }, token);
+}
+
+export interface PaymentIntentBody {
+  clientSecret?: string;
+  paymentIntentId?: string;
+  saveCardApplied?: boolean;
+  onBehalfOf?: string | null;
+  /** Only for a signed-in customer paying their own order, switch on. */
+  customerSessionClientSecret?: string;
+  stripeCustomerId?: string;
+  errorCode?: string;
+  message?: string;
+}
+
+/**
+ * POST /api/stripe/payment-intent — the payment for an INITIALIZED order. Send
+ * only `{orderId}` for what app 1.3.0 sends; the websites add
+ * `savedCards: "web"` and `cardNoticeShown: true`.
+ */
+export function paymentIntentRaw(
+  body: {
+    orderId: string;
+    savedCards?: "web" | "app";
+    cardNoticeShown?: boolean;
+  },
+  token?: string
+): Promise<RawResponse<PaymentIntentBody>> {
+  return apiRequestRaw("POST", "/api/stripe/payment-intent", body, token);
+}
+
+/**
+ * POST /api/stripe/payment-intent/release {clientSecret} — cancel a payment
+ * whose outcome the browser lost. No sign-in: the secret is the proof.
+ */
+export function releasePaymentIntentRaw(clientSecret: string): Promise<
+  RawResponse<{
+    success?: boolean;
+    data?: { outcome?: "released" | "paid" | "unknown"; orderId?: string };
+    errorCode?: string;
+  }>
+> {
+  return apiRequestRaw("POST", "/api/stripe/payment-intent/release", {
+    clientSecret,
+  });
 }

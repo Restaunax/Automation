@@ -8,7 +8,26 @@ import * as allure from "allure-js-commons";
 import { expect } from "../fixtures/base";
 import { createCustomerCheckoutPage } from "../pages/customer/CustomerCheckoutPage";
 import { createCustomerOrderConfirmationPage } from "../pages/customer/CustomerOrderConfirmationPage";
+import { isLocalBackend } from "./comboFoodSurfaces";
+import { reportCharge } from "./oneCharge";
+import { capturePaymentIntent } from "./stripe3ds";
 import { STRIPE_CARDS } from "./stripeCards";
+
+/**
+ * For `payWithTestCard` against a backend on this machine: the payment whose
+ * event it must deliver. Call before "Proceed to Payment". Nothing on QA,
+ * where Stripe delivers it.
+ */
+export const paymentToReport = (page: Page) =>
+  isLocalBackend() ? capturePaymentIntent(page) : undefined;
+
+/**
+ * What the checkout shows instead of the form while a sent payment is
+ * unsettled (Template-wind feat/saved-cards-checkout, UnsettledPayment.tsx).
+ * Before it, the page said "Payment processed but…" under "Payment Error".
+ */
+const UNSETTLED_PAYMENT =
+  /^(We couldn.t confirm your payment yet|Your payment went through|Your payment is still being processed|Your last payment isn.t settled yet)$/;
 
 /**
  * Pays the wind checkout with the Stripe test card and waits for "Order
@@ -17,7 +36,8 @@ import { STRIPE_CARDS } from "./stripeCards";
  */
 export async function payWithTestCard(
   page: Page,
-  testInfo: TestInfo
+  testInfo: TestInfo,
+  intent?: Promise<{ paymentIntentId: string }>
 ): Promise<void> {
   const checkout = createCustomerCheckoutPage(page);
   const confirmation = createCustomerOrderConfirmationPage(page);
@@ -44,6 +64,7 @@ export async function payWithTestCard(
       try {
         await checkout.fillStripeCard(STRIPE_CARDS.VISA_SUCCESS);
         await checkout.completeOrder();
+        if (intent) await reportCharge(await intent);
         await confirmation.assertConfirmed();
         return true;
       } catch (err) {
@@ -64,6 +85,12 @@ export async function payWithTestCard(
     if (/payment processed/i.test(firstError)) {
       throw new Error(
         `payment went through but the order was not confirmed: "${firstError}" (url ${page.url()})`
+      );
+    }
+    const unsettled = page.getByRole("heading", { name: UNSETTLED_PAYMENT });
+    if (await unsettled.isVisible()) {
+      throw new Error(
+        `the payment was sent and is not settled; not resubmitting: "${(await unsettled.innerText()).trim()}" (url ${page.url()}, attempt 1: ${lastError})`
       );
     }
     const completeOrder = page.getByRole("button", {
