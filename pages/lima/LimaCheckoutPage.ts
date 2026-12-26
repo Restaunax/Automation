@@ -112,6 +112,26 @@ export const createLimaCheckoutPage = (page: Page) => {
       page.getByRole("heading", { name: "Pickup Information" })
     ).toBeVisible({ timeout: 20_000 });
 
+  /** The "Delivery" card on checkout. Pressing it opens the service dialog. */
+  const deliveryCard = (): Locator =>
+    page
+      .getByTestId("service-type-button")
+      .first()
+      .getByText("Delivery", { exact: true });
+
+  /** "Order Information": the address, its price and the order time. */
+  const serviceDialog = (): Locator =>
+    page.getByRole("dialog").filter({
+      has: page.getByRole("heading", { name: "Order Information" }),
+    });
+
+  /**
+   * The order's address box. What is typed is not the order's address: a
+   * suggestion has to be picked, and typing over it takes it off the order.
+   */
+  const deliveryAddressInput = (): Locator =>
+    serviceDialog().getByPlaceholder("Enter your delivery address").last();
+
   /**
    * Checkout is two-step: once the form is valid, "Proceed to Payment"
    * initialises the order + PaymentIntent, and only then is the Stripe
@@ -333,6 +353,9 @@ export const createLimaCheckoutPage = (page: Page) => {
     fillCustomerInfo,
     serviceTypeButton,
     assertPickupSelected,
+    deliveryCard,
+    serviceDialog,
+    deliveryAddressInput,
     proceedToPaymentButton,
     proceedToPayment,
     giftCardInput,

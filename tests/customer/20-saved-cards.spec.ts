@@ -13,6 +13,8 @@
  *   TC-2490  a saved DEBIT card drops the card fee before it is charged
  *   TC-2491  remove a card in the form: gone on the next checkout
  *   TC-2492  HQ's website switch off: today's form, plus the notice
+ *   TC-2512  two apartments saved in one building: the tapped one is on the order
+ *            (utils/checkoutAddressCases.ts; not paid)
  *
  * API only (runs without TEMPLATE_WIND_URL too):
  *   TC-2493  two locations of a chain share a customer's cards; another brand
@@ -64,6 +66,7 @@ import {
 } from "../../utils/apiHelper";
 import { e2eSupportOn } from "../../utils/e2eSupport";
 import { pastPaymentLimit } from "../../utils/paymentLimit";
+import { tappedApartment } from "../../utils/checkoutAddressCases";
 import {
   probeSavedCardsBackend,
   requireRelease,
@@ -235,6 +238,18 @@ test.describe("Saved cards at checkout @saved-cards", () => {
           "saved cards, no save box, the notice shows, and a typed card pays once."
       );
       await switchOff(browser, ctx);
+    });
+
+    test("TC-2512: of two apartments saved in one building, the tapped one is on the order", async ({
+      page,
+    }) => {
+      await allure.label("story", "Checkout address");
+      await allure.description(
+        "The customer saved 1A (the default) and 2B at the same street. Checkout opens with 1A; they tap 2B " +
+          "and go on to payment. The order at the restaurant says 2B (read from the API). Here because the " +
+          "file already has a signed-in customer: QA's sign-in code budget has no room for another."
+      );
+      await tappedApartment(page, ctx.site, ctx.tenant, adminToken, ctx.token);
     });
   });
 

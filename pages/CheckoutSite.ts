@@ -21,6 +21,22 @@ export interface CheckoutSite {
   open(page: Page, token?: string): Promise<void>;
   /** Fill the contact form (a guest), then on to the card form. */
   toPayment(page: Page, guest?: CheckoutCustomer): Promise<void>;
+  /** The two halves of `toPayment`, for an order that is not a pickup. */
+  fillGuest(page: Page, guest: CheckoutCustomer): Promise<void>;
+  proceed(page: Page): Promise<void>;
+  proceedButton(page: Page): Locator;
+  /** Where a delivery order goes. */
+  address: {
+    /** Choose Delivery and show the address form (again). */
+    open(page: Page): Promise<void>;
+    box(page: Page): Locator;
+    /** A suggestion (its street) or a saved address (its label), by its text. */
+    choice(page: Page, text: string): Locator;
+    /** Back to where the order is paid. */
+    leave(page: Page): Promise<void>;
+    /** What stands where Pay was, on an order without an address. */
+    payBlocked(page: Page): Locator;
+  };
   /** Press the button that pays. Does not wait for an outcome. */
   pay(page: Page): Promise<void>;
   /** "This card isn't charged the processing fee", with the new total. */
@@ -29,6 +45,23 @@ export interface CheckoutSite {
   expectProcessingFee(page: Page, shown: boolean): Promise<void>;
   expectConfirmed(page: Page, orderId: string): Promise<void>;
 }
+
+const fillWindGuest = (page: Page, guest: CheckoutCustomer) =>
+  createCustomerCheckoutPage(page).fillCustomerInfo(
+    guest.firstName,
+    guest.lastName,
+    guest.email,
+    guest.phone
+  );
+
+const proceedOnWind = async (page: Page): Promise<void> => {
+  const checkout = createCustomerCheckoutPage(page);
+  await expect(checkout.proceedToPaymentButton()).toBeEnabled({
+    timeout: 30_000,
+  });
+  await checkout.clickProceedToPayment();
+  await checkout.assertPaymentSectionVisible();
+};
 
 /** template-wind, pinned to the tenant's restaurant. */
 export const windSite = (tenant: () => CheckoutTenant): CheckoutSite => ({
@@ -48,20 +81,27 @@ export const windSite = (tenant: () => CheckoutTenant): CheckoutSite => ({
       ).toBeVisible({ timeout: 30_000 });
   },
   toPayment: async (page, guest) => {
-    const checkout = createCustomerCheckoutPage(page);
-    if (guest)
-      await checkout.fillCustomerInfo(
-        guest.firstName,
-        guest.lastName,
-        guest.email,
-        guest.phone
-      );
-    await checkout.selectPickup();
-    await expect(checkout.proceedToPaymentButton()).toBeEnabled({
-      timeout: 30_000,
-    });
-    await checkout.clickProceedToPayment();
-    await checkout.assertPaymentSectionVisible();
+    if (guest) await fillWindGuest(page, guest);
+    await createCustomerCheckoutPage(page).selectPickup();
+    await proceedOnWind(page);
+  },
+  fillGuest: fillWindGuest,
+  proceed: proceedOnWind,
+  proceedButton: (page) =>
+    createCustomerCheckoutPage(page).proceedToPaymentButton(),
+  // The form is part of the page, open while Delivery is chosen.
+  address: {
+    open: async (page) => {
+      const checkout = createCustomerCheckoutPage(page);
+      if (!(await checkout.deliveryAddressInput().isVisible()))
+        await checkout.selectDelivery();
+      await expect(checkout.deliveryAddressInput()).toBeVisible();
+    },
+    box: (page) => createCustomerCheckoutPage(page).deliveryAddressInput(),
+    choice: (page, text) => page.getByText(text, { exact: true }),
+    leave: async () => {},
+    payBlocked: (page) =>
+      page.getByRole("button", { name: "Enter Delivery Address", exact: true }),
   },
   pay: (page) => createCustomerCheckoutPage(page).completeOrder(),
   feeRemovedNotice: (page) => page.getByTestId("card-fee-notice"),
@@ -91,6 +131,14 @@ export const windSite = (tenant: () => CheckoutTenant): CheckoutSite => ({
   },
 });
 
+const proceedOnLima = async (page: Page): Promise<void> => {
+  const checkout = createLimaCheckoutPage(page);
+  await expect(checkout.proceedToPaymentButton()).toBeEnabled({
+    timeout: 30_000,
+  });
+  await checkout.proceedToPayment();
+};
+
 /** template-lima on the ordering host, under the tenant's own slug. */
 export const limaSite = (
   tenant: () => CheckoutTenant,
@@ -115,12 +163,32 @@ export const limaSite = (
     await checkout.assertPickupSelected();
   },
   toPayment: async (page, guest) => {
-    const checkout = createLimaCheckoutPage(page);
-    if (guest) await checkout.fillCustomerInfo(guest);
-    await expect(checkout.proceedToPaymentButton()).toBeEnabled({
-      timeout: 30_000,
-    });
-    await checkout.proceedToPayment();
+    if (guest) await createLimaCheckoutPage(page).fillCustomerInfo(guest);
+    await proceedOnLima(page);
+  },
+  fillGuest: (page, guest) =>
+    createLimaCheckoutPage(page).fillCustomerInfo(guest),
+  proceed: proceedOnLima,
+  proceedButton: (page) =>
+    createLimaCheckoutPage(page).proceedToPaymentButton(),
+  // The form is a dialog over the page.
+  address: {
+    open: async (page) => {
+      const checkout = createLimaCheckoutPage(page);
+      await checkout.deliveryCard().click();
+      await expect(checkout.deliveryAddressInput()).toBeVisible();
+    },
+    box: (page) => createLimaCheckoutPage(page).deliveryAddressInput(),
+    choice: (page, text) =>
+      createLimaCheckoutPage(page)
+        .serviceDialog()
+        .getByText(text, { exact: true }),
+    leave: async (page) => {
+      await page.keyboard.press("Escape");
+      await expect(createLimaCheckoutPage(page).serviceDialog()).toBeHidden();
+    },
+    payBlocked: (page) =>
+      page.getByText("Complete Your Information", { exact: true }),
   },
   pay: (page) => createLimaCheckoutPage(page).placeOrderReachingStripe(),
   feeRemovedNotice: (page) => page.getByTestId("fee-removed-notice"),

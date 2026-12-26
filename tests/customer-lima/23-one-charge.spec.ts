@@ -9,8 +9,10 @@
  *   TC-L101  reload while the charge is on its way: the late one is refused
  *   TC-L102  reload after Stripe charged, before the answer: the order
  *   TC-L103  a declined card, then a good one: one COMPLETED payment record too
+ *   TC-L104  an address typed over, not picked: Pay is blocked, and the order goes
+ *            to the one picked next (utils/checkoutAddressCases.ts; not paid)
  *
- * Every case ends the same way: ONE order at the restaurant, ONE payment that
+ * Every payment case ends the same way: ONE order at the restaurant, ONE payment that
  * took money in Stripe, every other payment canceled.
  *
  * Guests only, on this run's own restaurant: no sign-in (no OTP), and HQ's
@@ -25,6 +27,7 @@ import * as allure from "allure-js-commons";
 import { test } from "../../fixtures/base";
 import { limaSite, type CheckoutSite } from "../../pages/CheckoutSite";
 import { apiLogin, ensureOrderingSlug } from "../../utils/apiHelper";
+import { typedOverAddress } from "../../utils/checkoutAddressCases";
 import {
   answerLost,
   declinedThenGood,
@@ -144,5 +147,17 @@ test.describe("One charge per order — template-lima @one-charge", () => {
         "order's total in the owner's transactions export; the declined try stays FAILED."
     );
     await declinedThenGood(page, site, tenant);
+  });
+
+  test("TC-L104: text typed over a picked address blocks Pay — the order goes to the address picked next", async ({
+    page,
+  }) => {
+    await allure.label("story", "Checkout address");
+    await allure.description(
+      "A guest picks a delivery address, then types another over it without picking a suggestion: the box " +
+        "says so and Pay is blocked, so nothing goes to the old address. Once the new one is picked, the " +
+        "order at the restaurant carries it (read from the API). Not paid, so no courier is asked for."
+    );
+    await typedOverAddress(page, site, tenant, adminToken);
   });
 });

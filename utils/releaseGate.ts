@@ -507,12 +507,12 @@ export const RELEASED_ON_QA = {
   /** Template-wind feat/saved-cards-checkout: saved cards in the payment
    *  form, the "We keep the card used for this order" line, and no second
    *  charge after a lost connection or a reload. Flip once it is on the QA
-   *  website and TC-2487..2492 and TC-2501..2505 are green. (TC-2505 and
+   *  website and TC-2487..2492, TC-2501..2505, TC-2511 and TC-2512 are green. (TC-2505 and
    *  TC-L103 also need the backend's "a declined try stays FAILED", which is
    *  on the savedCardsBackend branch.) */
   savedCardsWind: false,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
-   *  Flip once it is on QA and TC-L93..L103 are green. */
+   *  Flip once it is on QA and TC-L93..L105 are green. */
   savedCardsLima: false,
 };
 

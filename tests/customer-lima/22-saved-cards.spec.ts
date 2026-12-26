@@ -11,6 +11,8 @@
  *   TC-L96  a saved DEBIT card drops the card fee before it is charged
  *   TC-L97  remove a card in the form: gone on the next checkout
  *   TC-L98  HQ's website switch off: today's form, plus the notice
+ *   TC-L105  two apartments saved in one building: the tapped one is on the order
+ *            (utils/checkoutAddressCases.ts; not paid)
  *
  * Serial, each case builds on the cards saved before it. One throwaway
  * restaurant (so its own brand: cards never leak into another spec) and one
@@ -31,6 +33,7 @@ import * as allure from "allure-js-commons";
 import { test } from "../../fixtures/base";
 import { limaSite } from "../../pages/CheckoutSite";
 import { apiLogin, ensureOrderingSlug } from "../../utils/apiHelper";
+import { tappedApartment } from "../../utils/checkoutAddressCases";
 import {
   probeSavedCardsBackend,
   requireRelease,
@@ -182,5 +185,17 @@ test.describe("Saved cards at checkout — template-lima @saved-cards", () => {
         "saved cards, no save box, the notice shows, and a typed card pays once."
     );
     await switchOff(browser, ctx);
+  });
+
+  test("TC-L105: of two apartments saved in one building, the tapped one is on the order", async ({
+    page,
+  }) => {
+    await allure.label("story", "Checkout address");
+    await allure.description(
+      "The customer saved 1A (the default) and 2B at the same street. Checkout opens with 1A; they tap 2B " +
+        "and go on to payment. The order at the restaurant says 2B (read from the API). Here because the " +
+        "file already has a signed-in customer: QA's sign-in code budget has no room for another."
+    );
+    await tappedApartment(page, ctx.site, ctx.tenant, adminToken, ctx.token);
   });
 });
