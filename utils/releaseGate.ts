@@ -488,10 +488,14 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/sold-out-everywhere (backend): GET/POST
    *  /menu/restaurants/:id/sold-out and GET …/options. Flip once it is on QA
    *  and TC-2468..2478 are green. */
-  soldOutEverywhere: false,
+  soldOutEverywhere: true,
   /** The dashboard half: the sheet that lists every place, the Options view
    *  and the switches in View Details. Flip with `soldOutEverywhere`. */
-  soldOutEverywhereDashboard: false,
+  soldOutEverywhereDashboard: true,
+  /** RestauNax fix/sold-out-clearer (dashboard): the sheet explains itself,
+   *  the option switches have a heading, and the item editor has no Sold Out
+   *  tick. Flip once it is on QA and TC-2467 is green. */
+  soldOutClearer: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -501,6 +505,8 @@ const REASON: Record<ReleasePart, string> = {
     "Sold out in every place (RestauNax feat/sold-out-everywhere) is not on this environment yet: GET /menu/restaurants/:id/options does not answer 200",
   soldOutEverywhereDashboard:
     "The sold-out sheet with every place (RestauNax feat/sold-out-everywhere) is not on this dashboard yet: locales/en/restaurant.json has no soldOut block",
+  soldOutClearer:
+    "The clearer sold-out sheet (RestauNax fix/sold-out-clearer) is not on this dashboard yet: locales/en/restaurant.json has no soldOut.similarHint",
   smsConsentBackend:
     "SMS marketing consent (RestauNax fix/sms-marketing-consent) is not on this environment yet: an app sign-up without smsMarketingOptIn is still opted in to SMS marketing",
   smsConsentWind:
@@ -1746,18 +1752,25 @@ export async function probeSoldOutEverywhere(
   return res.status === 200 && Array.isArray(res.data?.data?.options);
 }
 
-/** Is the dashboard half deployed? Its texts say so. Read-only, no auth. */
-export async function probeSoldOutEverywhereDashboard(): Promise<boolean> {
+interface SoldOutTexts {
+  views?: { options?: unknown };
+  similarHint?: unknown;
+}
+/** The dashboard's sold-out texts say what is deployed. Read-only, no auth. */
+async function soldOutTexts(): Promise<SoldOutTexts | undefined> {
   try {
     const res = await fetch(
       `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/restaurant.json`
     );
-    if (!res.ok) return false;
-    const texts = (await res.json()) as {
-      soldOut?: { views?: { options?: unknown } };
-    };
-    return typeof texts.soldOut?.views?.options === "string";
+    if (!res.ok) return undefined;
+    return ((await res.json()) as { soldOut?: SoldOutTexts }).soldOut;
   } catch {
-    return false;
+    return undefined;
   }
 }
+
+export const probeSoldOutEverywhereDashboard = async (): Promise<boolean> =>
+  typeof (await soldOutTexts())?.views?.options === "string";
+
+export const probeSoldOutClearer = async (): Promise<boolean> =>
+  typeof (await soldOutTexts())?.similarHint === "string";

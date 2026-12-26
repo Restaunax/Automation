@@ -9,12 +9,12 @@
  *   Dips → Ranch, and 6 Wings → Sauce → Ranch (an option inside an option) ·
  *   Loaded French Fries (a similar name). * = customers must pick one.
  *
- *  - TC-2467 the editor's Sold Out tick turns one option off in one item
- *    (live since RestauNax PR #1339; no gate).
+ *  - TC-2467 the item editor has no Sold Out tick and keeps the marks.
  *  - TC-2468..2478 the sheet, the Options view, View Details, bringing back
  *    from either side, orders, the website, deals, who may, and chains.
  *
- * Gates: `RELEASED_ON_QA.soldOutEverywhere` and `soldOutEverywhereDashboard`.
+ * Gates: `RELEASED_ON_QA.soldOutEverywhere`, `soldOutEverywhereDashboard` and
+ * `soldOutClearer` (the texts in the sheet, View Details, the editor).
  * `@sold-out-everywhere`. The tenant is deleted in afterAll.
  */
 import type { Page } from "@playwright/test";
@@ -48,6 +48,7 @@ import {
   type ApiModifier,
 } from "../../../utils/apiHelper";
 import {
+  probeSoldOutClearer,
   probeSoldOutEverywhere,
   probeSoldOutEverywhereDashboard,
   requireRelease,
@@ -84,6 +85,7 @@ test.describe(
     let session: UiLoginSession | undefined;
     let backendPresent = false;
     let dashboardPresent = false;
+    let clearerPresent = false;
     let fries: ApiMenuItem;
     let combo: ApiMenuItem;
     let basket: ApiMenuItem;
@@ -282,6 +284,7 @@ test.describe(
       );
       backendPresent = await probeSoldOutEverywhere(ownerToken, restaurantId);
       dashboardPresent = await probeSoldOutEverywhereDashboard();
+      clearerPresent = await probeSoldOutClearer();
       session = await loginViaUi(browser, ownerEmail, ownerPassword);
     });
 
@@ -300,51 +303,55 @@ test.describe(
       await restoreAll();
     });
 
-    test("TC-2467: ticking Sold Out on an option in the item editor turns it off in that item only, and unticking brings it back", async () => {
+    test("TC-2467: the item editor has no Sold Out tick, says where to do it, and saving an edit keeps what is sold out", async () => {
+      requireRelease("soldOutClearer", clearerPresent);
       await allure.description(
-        "Edit Burger Combo → Modifiers → tick Sold Out next to French Fries → Save Item: fries are off in the " +
-          "combo and on in the other items; a customer's quote with fries is refused and one with salad is not. " +
-          "Unticking and saving brings it back. Where the newer sheet asks about the other places, " +
-          "'Just this item' leaves them alone."
+        "Fries off online in Fish Basket. Edit the item, change its price: the Modifiers step has no Sold Out tick and " +
+          "points to the Menu page. Save Item → the new price is there and fries are still sold out."
       );
-      const setTick = async (checked: boolean) => {
-        const { groupId } = await getMenuItemApi(ownerToken, combo.id);
-        await page().goto(
-          `/restaurant/restaurantId/${restaurantId}/groupId/${groupId}/itemId/${combo.id}/edit?from=menu&step=modifiers`,
-          { waitUntil: "domcontentloaded" }
-        );
-        const tick = page()
-          .getByTestId(/\.outOfStock$/)
-          .first();
-        await expect(tick).toBeVisible({ timeout: 20_000 });
-        // French Fries is the combo's first option.
-        const input = tick.getByRole("checkbox").or(tick).first();
-        await input.click();
-        const save = page().getByRole("button", { name: "Save Item" });
-        const next = page().getByRole("button", { name: /^Next/ });
-        for (let i = 0; i < 4 && !(await save.isVisible()); i++) {
-          await next.click();
-          await page().waitForTimeout(500);
-        }
-        await save.click();
-        const justThis = page().getByRole("button", { name: "Just this item" });
-        if (dashboardPresent && checked) await justThis.click();
-        await expect
-          .poll(() => isOff(combo, FRIES), { timeout: 15_000 })
-          .toBe(checked);
-        await expect(page()).toHaveURL(/restaurantManagement/, {
-          timeout: 20_000,
-        });
-      };
-
-      await setTick(true);
-      expect(await friesOff()).toEqual({ ...NOWHERE, combo: true });
-      await expectRefused();
-      expect((await quoteCombo("Side Salad")).status).toBe(200);
-
-      await setTick(false);
-      expect(await friesOff()).toEqual(NOWHERE);
-      expect((await quoteCombo(FRIES)).status).toBe(200);
+      const { groupId, price } = await getMenuItemApi(ownerToken, basket.id);
+      const marked = await postSoldOutRaw(ownerToken, restaurantId, {
+        action: "mark",
+        unavailableChannels: ["ONLINE"],
+        itemIds: [],
+        modifierIds: [(await optionIn(basket, FRIES)).id],
+      });
+      expect(marked.status, JSON.stringify(marked.data)).toBe(200);
+      const editor = `/restaurant/restaurantId/${restaurantId}/groupId/${groupId}/itemId/${basket.id}/edit?from=menu`;
+      await page().goto(editor, { waitUntil: "domcontentloaded" });
+      const priceBox = page().locator('input[name="price"]').first();
+      await expect(priceBox).toHaveValue(/^14/, { timeout: 20_000 });
+      await priceBox.fill(String(price + 1));
+      const next = page().getByRole("button", { name: /^Next/ });
+      await next.click();
+      await expect(
+        page().getByText(
+          "Ran out of an option? Mark it sold out on the Menu page"
+        )
+      ).toBeVisible();
+      await expect(
+        page()
+          .getByText(FRIES)
+          .or(page().locator(`input[value="${FRIES}"]`))
+          .first()
+      ).toBeVisible();
+      await expect(page().getByTestId(/\.outOfStock$/)).toHaveCount(0);
+      const save = page().getByRole("button", { name: "Save Item" });
+      for (let i = 0; i < 4 && !(await save.isVisible()); i++) {
+        await next.click();
+        await page().waitForTimeout(500);
+      }
+      await save.click();
+      await expect
+        .poll(async () => (await getMenuItemApi(ownerToken, basket.id)).price, {
+          timeout: 15_000,
+        })
+        .toBe(price + 1);
+      const { outOfStock, unavailableChannels } = await optionIn(basket, FRIES);
+      expect({ outOfStock, unavailableChannels }).toEqual({
+        outOfStock: true,
+        unavailableChannels: ["ONLINE"],
+      });
     });
 
     test("TC-2468: turning an item off lists every item it is an option in, warns where nothing would be left, and turns off what stays ticked", async () => {
@@ -588,6 +595,10 @@ test.describe(
         .itemRow(MAINS, "Burger Combo")
         .getByTestId("menu-row-view")
         .click();
+      if (clearerPresent)
+        await expect(
+          page().getByTestId("option-switch-heading").first()
+        ).toHaveText("Available");
       await sheet.detailOptionRow(FRIES).getByRole("switch").click();
       await sheet.waitForPlaces();
       await sheet.sheet().getByRole("button", { name: "Untick all" }).click();
@@ -631,6 +642,26 @@ test.describe(
       expect(res.data.data?.places).toHaveLength(2);
       const ranch = (await optionsOf(wings)).filter((o) => o.name === "Ranch");
       expect(ranch.map((o) => o.outOfStock)).toEqual([true, true]);
+
+      if (!clearerPresent) return;
+      await allure.step("The sheet: one of the two places only", async () => {
+        await restoreAll();
+        const sheet = createSoldOutSheet(page());
+        await sheet.gotoOptions(restaurantId);
+        await sheet.optionSwitch("Ranch").click();
+        await sheet.waitForPlaces();
+        const item = sheet.same("Chicken Wings");
+        await expect(item).toContainText("Offered in 2 places in this item:");
+        await expect(item.getByTestId("sold-out-place")).toHaveText([
+          'Option in "Dips"',
+          'Option in "How many > 6 Wings > Sauce"',
+        ]);
+        await item.getByLabel('Option in "Dips"', { exact: true }).uncheck();
+        await expect(sheet.confirmButton()).toHaveText("Mark sold out");
+        await sheet.confirm();
+        const now = (await optionsOf(wings)).filter((o) => o.name === "Ranch");
+        expect(now.map((o) => o.outOfStock)).toEqual([false, true]);
+      });
     });
 
     test("TC-2475: a combo that needs the item is named before it is marked, stops while it is off, and returns with it", async () => {
