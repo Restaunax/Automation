@@ -1,4 +1,9 @@
-import { type Page, type Locator, expect } from "@playwright/test";
+import {
+  type Page,
+  type Locator,
+  type Response,
+  expect,
+} from "@playwright/test";
 
 /**
  * Dashboard — Menu tab = "Menu Availability Management"
@@ -265,51 +270,60 @@ export const createMenuAvailabilityPage = (page: Page) => {
     page.getByRole("dialog", { name: `Mark "${itemName}" as sold out?` });
 
   /**
-   * Turn an available item OFF: click the switch → ConsequenceDialog
-   * ("Mark "X" as sold out?") → "Mark sold out" → PATCH …/availability.
-   * Returns the PATCH request's JSON body for payload assertions.
+   * The write behind a switch. RestauNax feat/sold-out-everywhere sends every
+   * dashboard mark through POST /menu/restaurants/:id/sold-out; before it, an
+   * item had its own PATCH …/availability. Both are read into one shape, so
+   * the specs run on a stack with either.
+   */
+  const waitForAvailabilityWrite = () =>
+    page.waitForResponse(
+      (r) =>
+        (r.request().method() === "PATCH" &&
+          /\/menu\/menu-items\/[^/]+\/availability/.test(r.url())) ||
+        (r.request().method() === "POST" &&
+          /\/menu\/restaurants\/[^/]+\/sold-out$/.test(r.url())),
+      { timeout: 20_000 }
+    );
+  const availabilityWrite = (res: Response) => {
+    const sent = res.request().postDataJSON() as {
+      outOfStock?: boolean;
+      restaurantId?: string;
+      action?: string;
+    };
+    const location = /\/menu\/restaurants\/([^/]+)\/sold-out$/.exec(
+      res.url()
+    )?.[1];
+    return {
+      status: res.status(),
+      body: location
+        ? { outOfStock: sent.action !== "restore", restaurantId: location }
+        : { outOfStock: sent.outOfStock, restaurantId: sent.restaurantId },
+    };
+  };
+
+  /**
+   * Turn an available item OFF: click the switch → "Mark "X" as sold out?" →
+   * "Mark sold out" ("… in N places" when the food is an option elsewhere).
    */
   const markSoldOut = async (categoryName: string, itemName: string) => {
     await availabilitySwitch(categoryName, itemName).click();
     const dialog = soldOutDialog(itemName);
     await expect(dialog).toBeVisible({ timeout: 10_000 });
     const [res] = await Promise.all([
-      page.waitForResponse(
-        (r) =>
-          /\/menu\/menu-items\/[^/]+\/availability/.test(r.url()) &&
-          r.request().method() === "PATCH",
-        { timeout: 20_000 }
-      ),
-      dialog.getByRole("button", { name: "Mark sold out" }).click(),
+      waitForAvailabilityWrite(),
+      dialog.getByRole("button", { name: /^Mark sold out/ }).click(),
     ]);
     await expect(dialog).toBeHidden({ timeout: 10_000 });
-    return {
-      status: res.status(),
-      body: res.request().postDataJSON() as {
-        outOfStock?: boolean;
-        restaurantId?: string;
-      },
-    };
+    return availabilityWrite(res);
   };
 
-  /** Turn an out-of-stock item back ON — no dialog. */
+  /** Turn an out-of-stock item back ON — no dialog for a food off nowhere else. */
   const markAvailable = async (categoryName: string, itemName: string) => {
     const [res] = await Promise.all([
-      page.waitForResponse(
-        (r) =>
-          /\/menu\/menu-items\/[^/]+\/availability/.test(r.url()) &&
-          r.request().method() === "PATCH",
-        { timeout: 20_000 }
-      ),
+      waitForAvailabilityWrite(),
       availabilitySwitch(categoryName, itemName).click(),
     ]);
-    return {
-      status: res.status(),
-      body: res.request().postDataJSON() as {
-        outOfStock?: boolean;
-        restaurantId?: string;
-      },
-    };
+    return availabilityWrite(res);
   };
 
   // ── Featured ────────────────────────────────────────────────────────────

@@ -502,6 +502,8 @@ export interface ApiModifier {
   isDefault: boolean;
   allowsDuplicates: boolean;
   outOfStock: boolean;
+  /** Where it is off; empty = everywhere. */
+  unavailableChannels?: string[];
   sortOrder: number;
   childModifierGroups?: ApiModifierGroup[];
 }

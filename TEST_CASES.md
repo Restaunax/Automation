@@ -1572,14 +1572,14 @@ Added by the second tab-by-tab audit (`docs/MENU_TAB_TEST_STRATEGY.md`). Until n
 
 ### Menu tab (`04b-menu-availability.spec.ts`)
 
-| TC         | What it checks                                                                                                                                                                                                  |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **TC-288** | Sidebar Menu → "Menu Availability Management"; seeded category "6 Available"; "Add or edit items" (was "Manage Menu") → builder as the portal's `?tab=menu-builder` tab (sidebar kept); "Back to Menu" returns. |
-| **TC-289** | Switch OFF → scope dialog "Mark "X" as sold out?" ("Where should this be unavailable?", Everywhere preselected) → PATCH `{outOfStock:true}` → chips 5/1 + toast; ON → no dialog; Cancel keeps it available.     |
-| **TC-290** | "Restore All to Available" appears only with out-of-stock items; its dialog names the count; restores the whole category.                                                                                       |
-| **TC-291** | Star → Featured accordion `n/5`; un-star; the 6th is refused with the cap error while the counter stays 5/5.                                                                                                    |
-| **TC-292** | Refresh re-fetches and reflects a change made via API behind the page.                                                                                                                                          |
-| **TC-293** | A menu-less restaurant shows "No menu data available" → "Add your first items" → the in-portal builder tab with "No categories yet" + New Category.                                                             |
+| TC         | What it checks                                                                                                                                                                                                                                               |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **TC-288** | Sidebar Menu → "Menu Availability Management"; seeded category "6 Available"; "Add or edit items" (was "Manage Menu") → builder as the portal's `?tab=menu-builder` tab (sidebar kept); "Back to Menu" returns.                                              |
+| **TC-289** | Switch OFF → scope dialog "Mark "X" as sold out?" ("Where should this be unavailable?", Everywhere preselected) → PATCH `{outOfStock:true}` (or POST `/sold-out` once the sheet is deployed) → chips 5/1 + toast; ON → no dialog; Cancel keeps it available. |
+| **TC-290** | "Restore All to Available" appears only with out-of-stock items; its dialog names the count; restores the whole category.                                                                                                                                    |
+| **TC-291** | Star → Featured accordion `n/5`; un-star; the 6th is refused with the cap error while the counter stays 5/5.                                                                                                                                                 |
+| **TC-292** | Refresh re-fetches and reflects a change made via API behind the page.                                                                                                                                                                                       |
+| **TC-293** | A menu-less restaurant shows "No menu data available" → "Add your first items" → the in-portal builder tab with "No categories yet" + New Category.                                                                                                          |
 
 ### Builder, wizard, item detail (`04c-menu-item-editor.spec.ts`)
 
@@ -4832,6 +4832,29 @@ Gated on `uberScheduledWindow` + `marketplaceOrders`; the browser cases also on 
 
 **Not covered here:** the button in the pay-at-table receipt and the shipping-delivered email (same partial and the same loader as the receipt email, covered by the backend's render and loader tests), and the 10:00-21:00 wait and 24-hour cut-off (backend unit tests on `reviewRequestTiming.ts`). No Maestro flow: no mobile app shows anything new.
 
+## TC-2467 → TC-2478 — Sold out everywhere (RestauNax `feat/sold-out-everywhere`; the option tick is #1339)
+
+`tests/dashboard/owner/49-sold-out-everywhere.spec.ts`, page object `pages/dashboard/restaurant/SoldOutSheet.ts`, API wrappers `utils/soldOutApi.ts`. Tag `@sold-out-everywhere`. One throwaway restaurant with French Fries as an item and as an option in three others; removed at the end. `soldOutEverywhere` and `soldOutEverywhereDashboard` are on.
+
+**Status:** 12/12 passed on QA 2026-12-26 with the clearer sheet (RestauNax #1342). TC-2467 checks that the editor has no Sold Out tick.
+
+| ID          | What it proves                                                                                                                                                                                                                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2467** | The item editor has no Sold Out tick and points to the Menu page; saving another change keeps what is sold out, and where.                                                                                                                               |
+| **TC-2468** | Turning French Fries off opens the sheet with every item it is an option in, already ticked, warns where nothing would be left to pick, and lists the similar name on its own, unticked. What was unticked stays on sale; the rest is off on the server. |
+| **TC-2469** | Checkout refuses a sold-out option with a plain message and still takes the other options.                                                                                                                                                               |
+| **TC-2470** | The website greys the option out while it is sold out and offers it again after.                                                                                                                                                                         |
+| **TC-2471** | Turning the item back on lists the places still off, already ticked; one tap brings them all back. Two items switched on quickly both come back; when the other places can't be checked, the sheet says so.                                              |
+| **TC-2472** | The Options view turns an option off in every item at once, changes where (online / in store), and brings it back together with the item of the same name.                                                                                               |
+| **TC-2473** | View Details turns one option off in one item, under an "Available" heading; the Options view says where it is off.                                                                                                                                      |
+| **TC-2474** | An option inside an option (Wings → 6 Wings → Sauce → Ranch) is found too; the sheet names both places in the item and one can be left on.                                                                                                               |
+| **TC-2475** | A combo deal that needs the item is named before it is marked, can't be bought while it is off, and returns with it.                                                                                                                                     |
+| **TC-2476** | Another restaurant's login is refused on reads and writes; a bad request answers 400 and changes nothing.                                                                                                                                                |
+| **TC-2477** | A manager marks options sold out and back on, and has no menu editing buttons.                                                                                                                                                                           |
+| **TC-2478** | In a chain, an option sold out at one location stays on sale at the others.                                                                                                                                                                              |
+
+**Not covered here:** the register and the Owner app (they get the sheet in a later step), the assistant's card (backend and dashboard unit tests), and voice orders (backend unit tests).
+
 ## TC-2460 → TC-2466 — Google Profile Grader, name only (RestauNax `docs/features/GOOGLE_GRADER.md`; #1319, #1332, #1335; restaunax-web #106, #111, #112)
 
 `tests/dashboard/public/02-google-grader.spec.ts`, page object `pages/dashboard/public/GoogleGraderPage.ts`, API wrappers `utils/googleGraderApi.ts`. Tag `@grader`, `npm run test:grader`. The file reads the private link's key from the HQ grader settings (admin sign-in) and sends it on every call, so it runs whether or not **Google: open to the public** is on. QA runs the **real** Google: the file grades one place (Big Apple's Fried & Fresh, Largo), and every later grade of it within the hour reuses the saved grade with no Google call, so a run costs at most one fresh grade (about 6 cents). Letters come from real data and move, so the tests pin the rules, never a letter. afterAll deletes every lead the run made (by this run's name and emails).
@@ -4849,6 +4872,14 @@ Gated on `uberScheduledWindow` + `marketplaceOrders`; the browser cases also on 
 | **TC-2466** | Browser, `/grader/google?key=…`: search the name, pick the result, pressing Grade without the tick shows "Tick the box…"; with it, the letters land and the page shows the headline, each subject's summary and the number of fixes; sending an email says it is on its way, the email arrives, and "Open it now" opens the saved report.                                                                                                                  |
 
 **Not covered here:** the grader's HQ screen (Grader requests list, filter and numbers), the Spanish report, a closed or missing place on the real Google (`fake-closed` / `fake-nowhere` need `GOOGLE_PLACES_PROVIDER=fake`, which QA does not run), and the daily allowance running out. Those are in the backend's unit and controller tests.
+
+## TC-2486 — HQ left menu on a phone
+
+`tests/dashboard/admin/mobile-menu-ui.spec.ts`. Read-only, admin login, 375×667. The same menu component runs in the owner and chain portals.
+
+| ID          | What it proves                                                                                                                                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2486** | The section you are in starts open; opening Operations as well leaves no menu row covering another and scrolls its last item into view; after picking Chargebacks and reopening the menu, Operations is open and People is closed. |
 
 ## TC-2487 → TC-2505, TC-L93 → TC-L103 — Saved cards at checkout, and one charge per order (RestauNax, Template-wind and Template-lima `feat/saved-cards-checkout`; `docs/features/SAVED_CARDS.md`)
 

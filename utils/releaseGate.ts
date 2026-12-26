@@ -27,7 +27,8 @@
  * `--grep @big-party-tables`, `--grep @card-offers`,
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
  * `--grep @pause-and-uber-eats`, `--grep @language-policy`,
- * `--grep @sms-consent`, `--grep @saved-cards`, `--grep @one-charge`.
+ * `--grep @sms-consent`, `--grep @saved-cards`, `--grep @one-charge`,
+ * `--grep @sold-out-everywhere`.
  */
 import { test, expect } from "../fixtures/base";
 import { apiRequestRaw } from "./apiHelper";
@@ -485,6 +486,17 @@ export const RELEASED_ON_QA = {
    *  (`sms-marketing-optin`) starts unticked with the full consent wording.
    *  Flip once it is on QA and TC-L91..L92 are green. */
   smsConsentLima: true,
+  /** RestauNax feat/sold-out-everywhere (backend): GET/POST
+   *  /menu/restaurants/:id/sold-out and GET …/options. Flip once it is on QA
+   *  and TC-2468..2478 are green. */
+  soldOutEverywhere: true,
+  /** The dashboard half: the sheet that lists every place, the Options view
+   *  and the switches in View Details. Flip with `soldOutEverywhere`. */
+  soldOutEverywhereDashboard: true,
+  /** RestauNax fix/sold-out-clearer (dashboard): the sheet explains itself,
+   *  the option switches have a heading, and the item editor has no Sold Out
+   *  tick. Flip once it is on QA and TC-2467 is green. */
+  soldOutClearer: true,
   /** RestauNax feat/saved-cards-checkout (backend): saved cards at checkout
    *  behind HQ's website switch (`/api/admin/saved-cards`), and the endpoint
    *  that cancels an unsettled payment
@@ -504,6 +516,12 @@ export const RELEASED_ON_QA = {
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
 
 const REASON: Record<ReleasePart, string> = {
+  soldOutEverywhere:
+    "Sold out in every place (RestauNax feat/sold-out-everywhere) is not on this environment yet: GET /menu/restaurants/:id/options does not answer 200",
+  soldOutEverywhereDashboard:
+    "The sold-out sheet with every place (RestauNax feat/sold-out-everywhere) is not on this dashboard yet: locales/en/restaurant.json has no soldOut block",
+  soldOutClearer:
+    "The clearer sold-out sheet (RestauNax fix/sold-out-clearer) is not on this dashboard yet: locales/en/restaurant.json has no soldOut.similarHint",
   savedCardsBackend:
     "Saved cards at checkout (RestauNax feat/saved-cards-checkout) are not on this environment yet: GET /api/admin/saved-cards has no webEnabled, or POST /api/stripe/payment-intent/release does not exist",
   savedCardsWind:
@@ -1740,6 +1758,43 @@ export async function probePauseAndUberEatsDashboard(): Promise<boolean> {
     return false;
   }
 }
+
+/** Is the backend half of sold-out-everywhere deployed? A read, by the owner. */
+export async function probeSoldOutEverywhere(
+  ownerToken: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ data?: { options?: unknown } }>(
+    "GET",
+    `/menu/restaurants/${restaurantId}/options`,
+    undefined,
+    ownerToken
+  );
+  return res.status === 200 && Array.isArray(res.data?.data?.options);
+}
+
+interface SoldOutTexts {
+  views?: { options?: unknown };
+  similarHint?: unknown;
+}
+/** The dashboard's sold-out texts say what is deployed. Read-only, no auth. */
+async function soldOutTexts(): Promise<SoldOutTexts | undefined> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/restaurant.json`
+    );
+    if (!res.ok) return undefined;
+    return ((await res.json()) as { soldOut?: SoldOutTexts }).soldOut;
+  } catch {
+    return undefined;
+  }
+}
+
+export const probeSoldOutEverywhereDashboard = async (): Promise<boolean> =>
+  typeof (await soldOutTexts())?.views?.options === "string";
+
+export const probeSoldOutClearer = async (): Promise<boolean> =>
+  typeof (await soldOutTexts())?.similarHint === "string";
 
 /**
  * Is the saved-cards backend deployed? A malformed client secret to

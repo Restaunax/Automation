@@ -150,8 +150,7 @@ test.describe("Owner — Menu tab (availability / featured)", () => {
   }) => {
     await allure.description(
       "Switch OFF → scope dialog 'Mark \"X\" as sold out?' (Where should this be unavailable? — Everywhere " +
-        "preselected) → 'Mark sold out' → PATCH " +
-        "/menu/menu-items/:id/availability {outOfStock:true} → row chip 'Out of Stock', category chips " +
+        "preselected) → 'Mark sold out' → the write (POST …/sold-out, or PATCH …/availability before it) → row chip 'Out of Stock', category chips " +
         "'5 Available' / '1 Out of Stock', toast. Switch ON → no dialog, {outOfStock:false}, chips back to 6/0. " +
         "Cancel in the dialog leaves the item available."
     );
@@ -186,7 +185,9 @@ test.describe("Owner — Menu tab (availability / featured)", () => {
       expect(body.outOfStock).toBe(true);
       await tab.assertItemOutOfStock(CATEGORY, name);
       await tab.assertCounts(CATEGORY, 5, 1);
-      await expect(tab.toast(/marked as out of stock/i)).toBeVisible({
+      await expect(
+        tab.toast(/marked as out of stock|is now sold out/i)
+      ).toBeVisible({
         timeout: 10_000,
       });
       const row = flattenMenuItems(
@@ -315,7 +316,7 @@ test.describe("Owner — Menu tab (availability / featured)", () => {
     ownerPage,
   }) => {
     await allure.description(
-      "86 an item through the API while the tab is open (nothing changes on screen), click Refresh → GET " +
+      "86 an item through the API while the tab is open, click Refresh → GET " +
         "/menu/restaurants/:id/menus fires and the row now reads 'Out of Stock'; restore + Refresh → 'Available'."
     );
     const tab = createMenuAvailabilityPage(ownerPage);
@@ -325,7 +326,8 @@ test.describe("Owner — Menu tab (availability / featured)", () => {
     await tab.assertItemAvailable(CATEGORY, itemName(2));
 
     await setAvailability(token, items[2]!.id, true);
-    await tab.assertItemAvailable(CATEGORY, itemName(2)); // stale until refresh
+    // The page may already show it: since feat/sold-out-everywhere it also
+    // reloads by itself when the menu changes. Refresh must show it either way.
     await Promise.all([
       tab.waitForMenuLoad(restaurantId),
       tab.refreshButton().click(),
