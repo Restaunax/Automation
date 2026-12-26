@@ -436,7 +436,8 @@ test.describe(
       needsRelease();
       await allure.description(
         "Fries off in four places. Menu → French Fries on: 'Bring \"French Fries\" back?' lists the three items, " +
-          "ticked; confirm → on in all four. With fries off in one place only, the switch just turns it on."
+          "ticked; confirm → on in all four. With fries off in one place only, the switch just turns it on. Two items " +
+          "switched on quickly both come back, and a failed search is said, not hidden."
       );
       const tab = createMenuAvailabilityPage(page());
       const sheet = createSoldOutSheet(page());
@@ -472,6 +473,50 @@ test.describe(
         expect(status).toBe(200);
         await expect(sheet.sheet()).toBeHidden();
         await tab.assertItemAvailable(SIDES, FRIES);
+      });
+
+      const MATCHES = /\/sold-out\/matches/;
+      const markItems = async (category: string, items: ApiMenuItem[]) => {
+        const res = await postSoldOutRaw(ownerToken, restaurantId, {
+          action: "mark",
+          unavailableChannels: [],
+          itemIds: items.map((i) => i.id),
+          modifierIds: [],
+        });
+        expect(res.status).toBe(200);
+        await tab.goto(restaurantId);
+        await tab.expandCategory(category);
+        for (const { name } of items)
+          await tab.assertItemOutOfStock(category, name);
+      };
+
+      await allure.step("Two switched on one after the other", async () => {
+        await markItems(MAINS, [combo, basket]);
+        // Slow enough that the second tap lands while the first still looks.
+        await page().route(MATCHES, async (route) => {
+          await new Promise((r) => setTimeout(r, 1_200));
+          await route.continue();
+        });
+        await tab.itemRow(MAINS, combo.name).getByRole("switch").click();
+        await tab.itemRow(MAINS, basket.name).getByRole("switch").click();
+        await tab.assertItemAvailable(MAINS, combo.name);
+        await tab.assertItemAvailable(MAINS, basket.name);
+        await page().unroute(MATCHES);
+        for (const { id } of [combo, basket])
+          expect((await getMenuItemApi(ownerToken, id)).outOfStock).toBe(false);
+      });
+
+      await allure.step("The other places can't be checked", async () => {
+        await markItems(SIDES, [fries]);
+        await page().route(MATCHES, (route) => route.abort());
+        await tab.itemRow(SIDES, FRIES).getByRole("switch").click();
+        await expect(
+          sheet.sheet().getByTestId("sold-out-search-failed")
+        ).toBeVisible();
+        await page().unroute(MATCHES);
+        expect((await sheet.confirm()).body.action).toBe("restore");
+        await tab.assertItemAvailable(SIDES, FRIES);
+        expect((await friesOff()).item).toBe(false);
       });
     });
 
