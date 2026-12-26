@@ -304,6 +304,16 @@ closed: false}` before it even generates candidate slots from the period —
   touching tables on the floor plan fit and saying nothing once it sits, and 403
   `RESERVATIONS_NOT_ENABLED` for all three without the add-on.
 
+- **`32-one-order-one-payment.spec.ts` (TC-2506..2510)** — an order is paid once and
+  gives back only what it took (RestauNax feat/saved-cards-checkout; gated
+  `savedCardsBackend`, `@one-charge`). Own throwaway tenant; cash and gift cards only.
+  The counter takes a part of a placed order (`tab/settle-cash`) and the pay link
+  (`/api/voice/order/:id/:token`) refuses the rest; `mark-paid` records only what is
+  left; `modify` below what was taken pays a gift card back before cash and
+  `record-cash-refund` works once; `cancel-order` returns only what the card still
+  paid; neither status endpoint closes a paid order; a repeated $0 website order is
+  one order.
+
 ## 09-dual-pricing.spec.ts
 
 Dual pricing v2 (per-item cash tier) at the API level, on its OWN throwaway

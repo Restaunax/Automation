@@ -4248,6 +4248,8 @@ export function patchReservationOwnerRaw(
 // ── Table service (open checks) — the POS tab/* endpoint family ─────────────
 //
 // Feature reference: restaunax/docs/features/TABLE_SERVICE_OPEN_CHECKS.md.
+// The payment ones also take a placed, unpaid order that is not an open check
+// (RestauNax feat/saved-cards-checkout; pos/32-one-order-one-payment).
 // Flag-gated per restaurant (RestaurantSettings.tableServiceEnabled). Auth
 // model: every endpoint needs a TABLET JWT; the ones that move money or edit
 // an order additionally need an X-Staff-Session header (staff sign-in JWT).
@@ -4535,7 +4537,9 @@ export function transferTabTableRaw(
 }
 
 /** PATCH /api/tablet/orders/:id/modify — full-replacement orderItems edit.
- *  On an unpaid tab the delta just moves Order.total (balanceDue stays 0). */
+ *  On an unpaid tab the delta just moves Order.total (balanceDue stays 0).
+ *  Below what a part-paid order already took, a gift card gets its money back
+ *  first (`refundedToGiftCard`); the rest is cash (`requiresRefund`). */
 export function modifyTabletOrderRaw(
   tabletToken: string,
   staffSession: string,
@@ -4548,6 +4552,8 @@ export function modifyTabletOrderRaw(
     delta?: number;
     balanceDue?: number;
     requiresAdditionalPayment?: number;
+    refundedToGiftCard?: number;
+    requiresRefund?: number;
     message?: string;
   }>
 > {

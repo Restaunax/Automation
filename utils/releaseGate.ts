@@ -500,8 +500,9 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/saved-cards-checkout (backend): saved cards at checkout
    *  behind HQ's website switch (`/api/admin/saved-cards`), and the endpoint
    *  that cancels an unsettled payment
-   *  (`POST /api/stripe/payment-intent/release`). Flip once it is on QA and
-   *  TC-2493..2500 are green there. */
+   *  (`POST /api/stripe/payment-intent/release`). The same branch pays an
+   *  order once at the counter, on a pay link and on a repeated request. Flip
+   *  once it is on QA and TC-2493..2500 and TC-2506..2510 are green there. */
   savedCardsBackend: false,
   /** Template-wind feat/saved-cards-checkout: saved cards in the payment
    *  form, the "We keep the card used for this order" line, and no second
