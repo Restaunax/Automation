@@ -4834,7 +4834,7 @@ Gated on `uberScheduledWindow` + `marketplaceOrders`; the browser cases also on 
 
 `tests/dashboard/owner/49-sold-out-everywhere.spec.ts`, page object `pages/dashboard/restaurant/SoldOutSheet.ts`, API wrappers `utils/soldOutApi.ts`. Tag `@sold-out-everywhere`. One throwaway restaurant with French Fries as an item and as an option in three others; removed at the end. `soldOutEverywhere` and `soldOutEverywhereDashboard` are on.
 
-**Status:** 12/12 passed on a local stack 2026-12-25. On QA 12/12 passed 2026-12-26. TC-2467 now checks that the editor has no tick, gated on `soldOutClearer` until RestauNax `fix/sold-out-clearer` is deployed.
+**Status:** 12/12 passed on QA 2026-12-26 with the clearer sheet (RestauNax #1342). TC-2467 checks that the editor has no Sold Out tick.
 
 | ID          | What it proves                                                                                                                                                                                                                                           |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
