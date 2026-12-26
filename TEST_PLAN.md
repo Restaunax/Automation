@@ -171,6 +171,7 @@ Automation/
 │   │   │   ├── attribution.spec.ts           # ✅ real — who brought a restaurant in: link from the affiliate Sales tab → Brought-in-by row (TC-1103), activated restaurant refused with the lock message (TC-1104), card leaderboard (TC-1105), Remove needs a reason and clears the row (TC-1106); gated @attribution
 │   │   │   ├── affiliate-commission.spec.ts  # ✅ real — affiliate commission plan: approval dialog hints + live example (TC-1107), after-window ≥ share refused on the field (TC-1108), program defaults pre-fill the next approval (TC-1109), terminate needs an outcome / Pay what was earned recorded (TC-1110), terminated Edit disabled (TC-1111); gated @affiliate-commission
 │   │   │   ├── hq-notices.spec.ts            # ⏳ HQ notices (TC-1980 → TC-1989): permission gate, audience count, real send + unsubscribe/resubscribe, service/legal, test send, schedule-cancel, Send a notice; gated on hqNotices
+│   │   │   ├── app-problems.spec.ts          # ⏳ HQ > System > App problems (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
 │   │   │   └── chains.spec.ts                # ✅ real — grid loads (TC-181), admin creates a chain via the real UI flow (TC-223), link/unlink contract on the persistent Automation Chain (TC-323/324)
 │   │   ├── owner/                            # feature tests, owner as primary actor (shared screens)
 │   │   │   ├── 01-restaurant-list.spec.ts    # ✅ real
@@ -247,13 +248,15 @@ Automation/
 │   │   ├── 11-deal-item-choices.spec.ts      # ✅ real — the choices made inside a deal (size, nested sauce, dip) reach /quote and the paid order (TC-906, @deal-item-choices; fails on QA until the fix deploys)
 │   │   ├── 12-3ds-bank-check.spec.ts         # ✅ real — 3D Secure card (4000 0027 6000 3184): Complete / Fail in the page AND as a real full-page redirect to /checkout/return — confirmed + paid once + cart empty, or the error + nothing charged (TC-914..917, @3ds)
 │   │   ├── 16-deal-copies.spec.ts            # ✅ wind deal copies (TC-2114 → TC-2117): Add another → two entries, Edit/Remove one copy, limit per order, "Your cart qualifies for …"; gated on dealCopiesWind (+ dealCopies)
+│   │   ├── 24-app-problems-wind.spec.ts      # ⏳ wind reports checkout problems (TC-2513 → TC-2517): order create 500 → one report, nothing personal, HQ row; order create hangs → wind's 10 s timeout is the one report; card step hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsWind
 │   │   └── 15-split-hours.spec.ts            # ⏳ wind on a split day (TC-2020 → TC-2023): hero + hours table in the break, checkout offers only dinner, ASAP inside a window, leaves ASAP when the window closes; gated on splitHours + splitHoursWind
 │   └── customer-lima/                        # PROJECT: customer-lima (embedded template-lima storefront)
 │       ├── 13-deals.spec.ts                  # ✅ real — Lima deals render/build/checkout payload + later-today, "2 × <item>" step with per-unit Customize rows (TC-L60..L63, TC-893)
 │       ├── 14-promotions.spec.ts             # ✅ real — Lima storefront promotions: sale on the menu, BOGO options, cart code → checkout line + Total = /quote, bundle code + ?promo=, Keep shopping, upgrade build-up, PAID code order, incomplete deal never reaches the cart (TC-L64..L70, TC-890)
 │       ├── 15-deal-item-choices.spec.ts      # ✅ real — the choices + item note made inside a deal reach /quote and the paid order (TC-907, @deal-item-choices; fails on QA until the fix deploys)
 │       ├── 16-3ds-bank-check.spec.ts         # ✅ real — the same four 3D Secure outcomes on lima, the redirect returning to /<slug>/checkout/return (TC-L73..L76, @3ds)
-│       └── 20-split-hours.spec.ts            # ⏳ a guest in the break of a split day (TC-L87 → TC-L90): reopen time, ASAP off, both windows listed, today's dinner slot → checkout; gated on splitHours + splitHoursLima
+│       ├── 20-split-hours.spec.ts            # ⏳ a guest in the break of a split day (TC-L87 → TC-L90): reopen time, ASAP off, both windows listed, today's dinner slot → checkout; gated on splitHours + splitHoursLima
+│       └── 24-app-problems.spec.ts           # ⏳ lima reports checkout problems (TC-L106 → TC-L109): order create 500 → one report with the slug, HQ row with the restaurant; order create hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsLima
 ├── pages/                                    # Page Object Models (factory functions)
 │   ├── dashboard/
 │   │   ├── auth/{SignInPage,SignUpPage}.ts   # ✅ real
@@ -1264,6 +1267,49 @@ An owner types their restaurant's name on restaunax.com/grader/google, picks it,
 - **Real Google, one place:** QA runs the real Google. A fresh grade costs about 6 cents and one of the day's search tests, so the file grades only Big Apple's Fried & Fresh (place id in the spec) and every later grade of it within the hour reuses the saved grade with no Google call. Don't add another place without a reason; don't loop grades.
 - **Letters move:** they come from real Google data. Assert rules (three subjects, overall = weighted letter, no newest-review fix, no "rank" in owner copy, the saved report matches what the page showed), never a letter.
 - **Cleanup:** afterAll deletes every lead the run made, found by the run's name (`Automation grader <run id>`) or its generated emails (HQ rows carry no token).
+
+## App problem reporting (RestauNax + Template-wind + Template-lima `feat/app-problems`, 2026-12)
+
+Every app sends the problems people hit (an error shown, a failed request, a
+crash, a button that does nothing) to `POST /api/public/app-problems`; the
+backend scrubs and groups them and HQ > System > App problems lists them
+(restaunax `docs/superpowers/specs/2026-12-26-app-problem-reporting-design.md`).
+TC-2513 → TC-2519 and TC-L106 → TC-L109 in TEST_CASES. Tag `@app-problems`.
+
+- **Specs:** `customer/24-app-problems-wind.spec.ts`,
+  `customer-lima/24-app-problems.spec.ts`, `dashboard/admin/app-problems.spec.ts`.
+  Helpers `utils/appProblems.ts`: `watchProblemReports` (the bodies the
+  browser actually sent, blocked or hanging requests included),
+  `breakProblemReports` / `breakOrderCreate` (`page.route`, this browser only,
+  never the backend), `expectNothingPersonal` (no typed name, email or phone
+  in any body), HQ wrappers, `mintProblemTenant`.
+- **Release gates — four, one per deploy:** `appProblems` (backend,
+  `probeAppProblems`: the endpoint answers 204, 404 before),
+  `appProblemsDashboard` (`probeAppProblemsDashboard`: `admin.json` has an
+  `appProblems` block), `appProblemsWind` and `appProblemsLima` (the site sent a
+  report for the failed order). All **off** until the change is on QA. The paid
+  orders with the endpoint blocked or hanging are asserted with the gates off
+  too; only "a report was attempted" waits for the gate.
+- **The sites run as a customer sees them:** wind pinned per page through its
+  own `/api/config` (`pinWind`), lima by its slug. Never `?restaurantId=`: that
+  is admin preview, and the reporter sends nothing from a preview.
+- **Wind's order create cannot give a NO_RESPONSE:** wind's HTTP client gives up
+  after 10 s, which is an outcome inside the 30-second attempt, so TC-2514
+  asserts that message is the one report and TC-2515 hangs Stripe's card step
+  instead. Lima's client has no timeout, so TC-L107 gets the NO_RESPONSE.
+- **Rows of their own, no alerts from the websites:** the mocked 500 carries a
+  run-unique `errorCode` (`e2eCode`), so each run's report is its own problem
+  with one person. Reports and problems have no delete endpoint (kept 90 /
+  180 days), so each run leaves its rows. TC-2518 sends three sessions (the
+  customer alert threshold) under a run-unique `e2e_<run>` screen, so it writes
+  one `app_problem_alert` log line per run.
+- **Stripe:** the paid cases mint a real Stripe TEST account
+  (`createChargeableTestAccount`). A local backend without the Stripe test key
+  skips them with the reason; on QA a failure there fails.
+- **Local run:** `playwright.local.config.ts` with the backend, wind
+  (`next dev -p 3411`), lima (`node server.js` on 3412, built against the local
+  API) and the dashboard as in RUNNING_TESTS.md, plus `ADMIN_EMAIL` /
+  `ADMIN_PASSWORD` for a local admin.
 
 ## Helpers
 

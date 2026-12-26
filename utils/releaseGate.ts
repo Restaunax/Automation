@@ -27,10 +27,11 @@
  * `--grep @big-party-tables`, `--grep @card-offers`,
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
  * `--grep @pause-and-uber-eats`, `--grep @language-policy`,
- * `--grep @sms-consent`, `--grep @sold-out-everywhere`.
+ * `--grep @sms-consent`, `--grep @sold-out-everywhere`,
+ * `--grep @app-problems`.
  */
 import { test, expect } from "../fixtures/base";
-import { apiRequestRaw } from "./apiHelper";
+import { BACKEND_URL, apiRequestRaw } from "./apiHelper";
 import { offeredGate } from "./offeredGate";
 import { FRONTEND_URL } from "./testData";
 
@@ -496,6 +497,20 @@ export const RELEASED_ON_QA = {
    *  the option switches have a heading, and the item editor has no Sold Out
    *  tick. Flip once it is on QA and TC-2467 is green. */
   soldOutClearer: true,
+  /** RestauNax feat/app-problems (backend): `POST /api/public/app-problems`
+   *  (always 204) and HQ's `/api/admin/app-problems` list, detail and status.
+   *  Flip once it is on QA and TC-2513..2519 are green. */
+  appProblems: false,
+  /** The dashboard half: HQ > System > App problems. Deployed separately
+   *  from the backend. Flip with `appProblems`, once TC-2518 is green. */
+  appProblemsDashboard: false,
+  /** Template-wind feat/app-problems: the website reports a failed order
+   *  and a stuck card step. Flip once it is on the QA website and
+   *  TC-2513..2517 are green. */
+  appProblemsWind: false,
+  /** Template-lima feat/app-problems: the same on the ordering site. Flip
+   *  once it is on QA and TC-L106..L109 are green. */
+  appProblemsLima: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -648,6 +663,14 @@ const REASON: Record<ReleasePart, string> = {
     "The Uber Eats order-for-later times on the Orders list and sheet (RestauNax feat/marketplace-menu-stage, Tasks 29-30) are not on this dashboard yet: locales/en/orders.json has no details.marketplaceWindow.wanted",
   uberScheduledWindowTimes:
     "The Uber Eats window pieces and the change note's \"(was …)\" (RestauNax feat/marketplace-menu-stage, Task 30) are not on this backend yet: the fake store's answer has no externalScheduledWanted",
+  appProblems:
+    "App problem reporting (RestauNax feat/app-problems) is not on this environment yet: POST /api/public/app-problems does not answer 204",
+  appProblemsDashboard:
+    "The App problems screen (RestauNax feat/app-problems) is not on this dashboard yet: locales/en/admin.json has no appProblems block",
+  appProblemsWind:
+    "App problem reporting (Template-wind feat/app-problems) is not on this website yet: a failed order sent no problem report",
+  appProblemsLima:
+    "App problem reporting (Template-lima feat/app-problems) is not on this ordering site yet: a failed order sent no problem report",
   demoCopyContact:
     "Demo lead copy buttons and Open in Gmail (RestauNax feat/demo-copy-contact) are not on this dashboard yet — locales/en/admin.json has no demoManagement.dialogs.email.openInGmail",
 };
@@ -1139,6 +1162,45 @@ export async function probeHqNoticesDashboard(): Promise<boolean> {
     if (!res.ok) return false;
     const json = (await res.json()) as { notices?: unknown };
     return typeof json.notices === "object" && json.notices !== null;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is app problem reporting on this backend? `POST /api/public/app-problems`
+ * answers 204 (always, with no body) once it is, 404 before. An empty batch
+ * writes nothing. Read-only in effect, no auth.
+ */
+export async function probeAppProblems(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${BACKEND_URL.replace(/\/+$/, "")}/api/public/app-problems`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=UTF-8" },
+        body: "{}",
+      }
+    );
+    await res.text().catch(() => "");
+    return res.status === 204;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Is the App problems screen on this dashboard? The served admin locale
+ * carries an `appProblems` block only with the change. Read-only, no auth.
+ */
+export async function probeAppProblemsDashboard(): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/admin.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as { appProblems?: unknown };
+    return typeof json.appProblems === "object" && json.appProblems !== null;
   } catch {
     return false;
   }
