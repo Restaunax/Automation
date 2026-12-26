@@ -4,10 +4,10 @@
  * docs/features/SAVED_CARDS.md, "Paying again safely"). API only, real Stripe
  * test-mode payments with the PUBLISHABLE key.
  *
- *   TC-2477  an unpaid payment is released and can never be paid afterwards
- *   TC-2478  a paid one answers `paid` with its order, and stays paid
- *   TC-2479  a wrong secret is refused and releases nothing
- *   TC-2480  the order can still be paid with a new payment; releasing the old
+ *   TC-2497  an unpaid payment is released and can never be paid afterwards
+ *   TC-2498  a paid one answers `paid` with its order, and stays paid
+ *   TC-2499  a wrong secret is refused and releases nothing
+ *   TC-2500  the order can still be paid with a new payment; releasing the old
  *            one then answers `paid` with the order
  *
  * No answer may carry a secret, a key or a Stripe id (checked in every case).
@@ -129,7 +129,7 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
     return res;
   };
 
-  test("TC-2477: an unpaid payment is released, and can't be paid afterwards", async () => {
+  test("TC-2497: an unpaid payment is released, and can't be paid afterwards", async () => {
     const orderId = await unpaidOrder();
     const secret = await newPayment(orderId);
 
@@ -155,7 +155,7 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
     expect(again.data.data?.outcome).toBe("released");
   });
 
-  test("TC-2478: a paid payment answers paid, with its order, and stays paid", async () => {
+  test("TC-2498: a paid payment answers paid, with its order, and stays paid", async () => {
     const order = await placePaidOnlineOrder(
       pk,
       tenant.restaurantId,
@@ -178,7 +178,7 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
       .toBe("COMPLETED");
   });
 
-  test("TC-2479: a wrong secret is refused and releases nothing", async () => {
+  test("TC-2499: a wrong secret is refused and releases nothing", async () => {
     const secret = await newPayment(await unpaidOrder());
     const flipped = secret.slice(0, -1) + (secret.endsWith("A") ? "B" : "A");
     const wrong = await release(flipped);
@@ -195,7 +195,7 @@ test.describe("Releasing a payment before paying again (API) @one-charge", () =>
     );
   });
 
-  test("TC-2480: after a release the order is paid once with a new payment, and the old one answers paid", async () => {
+  test("TC-2500: after a release the order is paid once with a new payment, and the old one answers paid", async () => {
     const orderId = await unpaidOrder();
     const old = await newPayment(orderId);
     expect((await release(old)).data.data?.outcome).toBe("released");

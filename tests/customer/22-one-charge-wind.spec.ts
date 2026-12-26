@@ -4,11 +4,11 @@
  * cases as customer-lima/23-one-charge.spec.ts; the steps are in
  * utils/oneChargeCases.ts, the counting in utils/oneCharge.ts.
  *
- *   TC-2481  Stripe charged, the answer was lost: straight to the order
- *   TC-2482  the charge never left: checkout reopens, pay again
- *   TC-2483  reload while the charge is on its way: the late one is refused
- *   TC-2484  reload after Stripe charged, before the answer: the order
- *   TC-2485  a declined card, then a good one
+ *   TC-2501  Stripe charged, the answer was lost: straight to the order
+ *   TC-2502  the charge never left: checkout reopens, pay again
+ *   TC-2503  reload while the charge is on its way: the late one is refused
+ *   TC-2504  reload after Stripe charged, before the answer: the order
+ *   TC-2505  a declined card, then a good one
  *
  * Every case ends the same way: ONE order at the restaurant, ONE payment that
  * took money in Stripe, every other payment canceled.
@@ -84,7 +84,7 @@ test.describe("One charge per order — template-wind @one-charge", () => {
     requireRelease("savedCardsBackend", released);
   });
 
-  test("TC-2481: the connection drops after Stripe charged — the order is confirmed, charged once", async ({
+  test("TC-2501: the connection drops after Stripe charged — the order is confirmed, charged once", async ({
     page,
   }) => {
     await allure.description(
@@ -94,7 +94,7 @@ test.describe("One charge per order — template-wind @one-charge", () => {
     await answerLost(page, site, tenant);
   });
 
-  test("TC-2482: the connection drops before Stripe hears of it — pay again, charged once", async ({
+  test("TC-2502: the connection drops before Stripe hears of it — pay again, charged once", async ({
     page,
   }) => {
     await allure.description(
@@ -104,7 +104,7 @@ test.describe("One charge per order — template-wind @one-charge", () => {
     await neverSent(page, site, tenant);
   });
 
-  test("TC-2483: reload while the payment is sending — the late charge is refused, charged once", async ({
+  test("TC-2503: reload while the payment is sending — the late charge is refused, charged once", async ({
     page,
   }) => {
     await allure.description(
@@ -115,7 +115,7 @@ test.describe("One charge per order — template-wind @one-charge", () => {
     await reloadWhileSending(page, site, tenant);
   });
 
-  test("TC-2484: reload after Stripe charged but before the answer — the order is confirmed, charged once", async ({
+  test("TC-2504: reload after Stripe charged but before the answer — the order is confirmed, charged once", async ({
     page,
   }) => {
     await allure.description(
@@ -125,7 +125,7 @@ test.describe("One charge per order — template-wind @one-charge", () => {
     await reloadAfterCharge(page, site, tenant);
   });
 
-  test("TC-2485: a declined card, then a good one — one order, one charge", async ({
+  test("TC-2505: a declined card, then a good one — one order, one charge", async ({
     page,
   }) => {
     await allure.description(

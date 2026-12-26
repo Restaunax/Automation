@@ -7,21 +7,21 @@
  * On template-wind. The same cases as customer-lima/22-saved-cards.spec.ts;
  * the steps are in utils/savedCardCases.ts, Stripe's form in
  * utils/stripeHelper.ts (savedCardForm).
- *   TC-2467  save a card, use it on the next order: same card, charged once
- *   TC-2468  signed out, same phone number typed: no saved cards, no save box
- *   TC-2469  a saved card that needs a 3D Secure bank check completes
- *   TC-2470  a saved DEBIT card drops the card fee before it is charged
- *   TC-2471  remove a card in the form: gone on the next checkout
- *   TC-2472  HQ's website switch off: today's form, plus the notice
+ *   TC-2487  save a card, use it on the next order: same card, charged once
+ *   TC-2488  signed out, same phone number typed: no saved cards, no save box
+ *   TC-2489  a saved card that needs a 3D Secure bank check completes
+ *   TC-2490  a saved DEBIT card drops the card fee before it is charged
+ *   TC-2491  remove a card in the form: gone on the next checkout
+ *   TC-2492  HQ's website switch off: today's form, plus the notice
  *
  * API only (runs without TEMPLATE_WIND_URL too):
- *   TC-2473  two locations of a chain share a customer's cards; another brand
+ *   TC-2493  two locations of a chain share a customer's cards; another brand
  *            never lists them
- *   TC-2474  a guest gets no session, even with the customer's phone number
- *   TC-2475  the request app 1.3.0 sends gets exactly today's answer
- *   TC-2476  the website switch: ADMIN only; off = no session, on = back
+ *   TC-2494  a guest gets no session, even with the customer's phone number
+ *   TC-2495  the request app 1.3.0 sends gets exactly today's answer
+ *   TC-2496  the website switch: ADMIN only; off = no session, on = back
  *
- * HOW "NEVER LISTS THE CARD" IS PROVED (TC-2473). Stripe lists the cards of ONE
+ * HOW "NEVER LISTS THE CARD" IS PROVED (TC-2493). Stripe lists the cards of ONE
  * Stripe Customer, the one the session is for, and the answer names it
  * (`stripeCustomerId`). The card paid with is attached to the brand's
  * Customer; both chain locations answer that same Customer, and the other
@@ -42,7 +42,7 @@
  * customer/17-customer-account-wind.spec.ts header. No retry: it would sign in
  * again.
  *
- * Gated: savedCardsBackend (all), savedCardsWind (TC-2467..2472). Tag
+ * Gated: savedCardsBackend (all), savedCardsWind (TC-2487..2492). Tag
  * @saved-cards.
  */
 import * as allure from "allure-js-commons";
@@ -176,7 +176,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       if (tenant) await discardCheckoutTenant(adminToken, tenant);
     });
 
-    test("TC-2467: a signed-in customer saves a card and pays the next order with it", async ({
+    test("TC-2487: a signed-in customer saves a card and pays the next order with it", async ({
       browser,
     }) => {
       await allure.description(
@@ -187,7 +187,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       await saveAndReuse(browser, ctx);
     });
 
-    test("TC-2468: signed out, the saved card is hidden, even with the same phone number", async ({
+    test("TC-2488: signed out, the saved card is hidden, even with the same phone number", async ({
       browser,
     }) => {
       await allure.description(
@@ -197,7 +197,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       await hiddenWhenSignedOut(browser, ctx);
     });
 
-    test("TC-2469: a saved card that needs a 3D Secure bank check completes", async ({
+    test("TC-2489: a saved card that needs a 3D Secure bank check completes", async ({
       browser,
     }) => {
       await allure.description(
@@ -207,7 +207,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       await saved3dsCard(browser, ctx);
     });
 
-    test("TC-2470: a saved debit card drops the card fee before it is charged", async ({
+    test("TC-2490: a saved debit card drops the card fee before it is charged", async ({
       browser,
     }) => {
       await allure.description(
@@ -217,7 +217,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       await savedDebitDropsFee(browser, ctx);
     });
 
-    test("TC-2471: a card removed in the payment form is gone on the next checkout", async ({
+    test("TC-2491: a card removed in the payment form is gone on the next checkout", async ({
       browser,
     }) => {
       await allure.description(
@@ -227,7 +227,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       await removeCard(browser, ctx);
     });
 
-    test("TC-2472: with HQ's website switch off the card form is today's, plus the notice", async ({
+    test("TC-2492: with HQ's website switch off the card form is today's, plus the notice", async ({
       browser,
     }) => {
       await allure.description(
@@ -322,7 +322,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       expect(done.filter((d) => d.status === "rejected")).toEqual([]);
     });
 
-    test("TC-2473: two chain locations share a customer's cards, another brand never lists them", async () => {
+    test("TC-2493: two chain locations share a customer's cards, another brand never lists them", async () => {
       await allure.description(
         "The customer pays at the chain's first location. The card is attached to the chain's Stripe " +
           "Customer; the second location's session is for that same Customer, and another restaurant's " +
@@ -370,7 +370,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       expect(elsewhere.stripeCustomerId).not.toBe(brand);
     });
 
-    test("TC-2474: a guest gets no saved-card session, even with the customer's phone number", async () => {
+    test("TC-2494: a guest gets no saved-card session, even with the customer's phone number", async () => {
       await allure.description(
         "Two guest orders ask for saved cards: a stranger's, and one with the phone number and email " +
           "of the customer who has a card. Both get today's answer."
@@ -384,7 +384,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       expect(keys(samePhone)).toEqual(TODAY);
     });
 
-    test("TC-2475: the request app 1.3.0 sends gets exactly today's answer", async () => {
+    test("TC-2495: the request app 1.3.0 sends gets exactly today's answer", async () => {
       await allure.description(
         "App 1.3.0 sends only {orderId}. Signed in, with a card on file and the switch on, the answer " +
           "has the four keys it has always had and nothing else."
@@ -397,7 +397,7 @@ test.describe("Saved cards at checkout @saved-cards", () => {
       expect(typeof old.saveCardApplied).toBe("boolean");
     });
 
-    test("TC-2476: the website switch is ADMIN only, and off means no session", async () => {
+    test("TC-2496: the website switch is ADMIN only, and off means no session", async () => {
       await allure.description(
         "Signed out 401, an owner 403, and neither moves the switch. Off: the same signed-in web " +
           "request gets today's answer. On again: the session is back, for the same Customer."

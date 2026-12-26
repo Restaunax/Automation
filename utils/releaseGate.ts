@@ -489,12 +489,12 @@ export const RELEASED_ON_QA = {
    *  behind HQ's website switch (`/api/admin/saved-cards`), and the endpoint
    *  that cancels an unsettled payment
    *  (`POST /api/stripe/payment-intent/release`). Flip once it is on QA and
-   *  TC-2473..2480 are green there. */
+   *  TC-2493..2500 are green there. */
   savedCardsBackend: false,
   /** Template-wind feat/saved-cards-checkout: saved cards in the payment
    *  form, the "We keep the card used for this order" line, and no second
    *  charge after a lost connection or a reload. Flip once it is on the QA
-   *  website and TC-2467..2472 and TC-2481..2485 are green. */
+   *  website and TC-2487..2492 and TC-2501..2505 are green. */
   savedCardsWind: false,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L103 are green. */
