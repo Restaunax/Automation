@@ -141,6 +141,21 @@ export function savedCardForm(page: Page) {
         .click({ force: true, timeout: 5_000 });
       return true;
     };
+    /**
+     * The menu and its Remove are clicked while the list may still be moving,
+     * so a click can choose a card instead. Stripe then folds the list to the
+     * chosen card with "See more", and the others only look gone. Unfold it
+     * first (QA 2026-12-26, TC-L97). Folded means no card has a menu: the
+     * words "See more" stay in the page, under the cards, in an open list too.
+     */
+    const unfold = async (): Promise<void> => {
+      const menus = frame.getByRole("button", { name: "More actions" });
+      const more = frame.getByText("See more", { exact: true });
+      if ((await menus.count()) > 0 || !(await more.isVisible())) return;
+      // Stripe's own box lies over the words, hence force.
+      await more.click({ force: true, timeout: 3_000 });
+      await expect(menus.first()).toBeVisible({ timeout: 3_000 });
+    };
     let opened = false;
     let confirmed = false;
     /** Confirm wherever Stripe shows it, if anything asks. */
@@ -163,6 +178,7 @@ export function savedCardForm(page: Page) {
     // menu opened again: once confirmed, the list may shrink at any moment and
     // the same position would be another card.
     await expect(async () => {
+      await unfold();
       if (!(await listed()).includes(last4)) return;
       // The confirmation may have come up late, over the menu: that first.
       if (opened) await confirm();
@@ -170,6 +186,7 @@ export function savedCardForm(page: Page) {
         opened = true;
         if (await openMenuAndRemove()) await confirm();
       }
+      await unfold();
       await expect(row(last4)).toHaveCount(0, { timeout: 4_000 });
     }).toPass({ timeout: 40_000 });
   };

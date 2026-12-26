@@ -166,8 +166,26 @@ export const createCustomerCheckoutPage = (page: Page) => {
     await fillStripePaymentElement(page, cardNumber, expiry, cvc);
   };
 
-  const completeOrder = () =>
-    page.getByRole("button", { name: "Complete Order" }).click();
+  /**
+   * Press Complete Order once the mouse is really on it. Coming from Stripe's
+   * card form, click() scrolls the page and presses about 10 ms later; the
+   * browser can still give that spot to Stripe's iframe, which was there
+   * before the scroll, and the press is lost: no "Processing...", no request,
+   * and the test waits on /checkout (QA 2026-12-26, TC-2490). The button
+   * matches :hover only when the page itself gets the mouse. Lima has the same
+   * race, see LimaCheckoutPage.placeOrderReachingStripe.
+   */
+  const completeOrder = async () => {
+    const button = page.getByRole("button", { name: "Complete Order" });
+    await expect(async () => {
+      await button.hover({ timeout: 5_000 });
+      expect(
+        await button.evaluate((el) => el.matches(":hover")),
+        "the mouse is on Complete Order"
+      ).toBe(true);
+    }).toPass({ timeout: 20_000 });
+    await button.click();
+  };
 
   // On a Stripe decline, PaymentSection renders a "Payment Error" card with
   // the decline message underneath — the checkout form stays visible so the
