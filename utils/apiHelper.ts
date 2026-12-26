@@ -5345,6 +5345,20 @@ async function apiRequestOnce<T = unknown>(
   }
 }
 
+/** GET /restaurant/restaurantId/:id/export?data=transactions — every payment
+ *  record of the restaurant, as CSV text (404 when there is none). */
+export function transactionsCsvRaw(
+  accessToken: string,
+  restaurantId: string
+): Promise<RawResponse<string>> {
+  return apiRequestRaw(
+    "GET",
+    `/restaurant/restaurantId/${restaurantId}/export?data=transactions`,
+    undefined,
+    accessToken
+  );
+}
+
 export interface InviteUserBody {
   email: string;
   role: string;

@@ -8,7 +8,7 @@
  *   TC-L100  the charge never left: checkout reopens, pay again
  *   TC-L101  reload while the charge is on its way: the late one is refused
  *   TC-L102  reload after Stripe charged, before the answer: the order
- *   TC-L103  a declined card, then a good one
+ *   TC-L103  a declined card, then a good one: one COMPLETED payment record too
  *
  * Every case ends the same way: ONE order at the restaurant, ONE payment that
  * took money in Stripe, every other payment canceled.
@@ -135,12 +135,13 @@ test.describe("One charge per order — template-lima @one-charge", () => {
     await reloadAfterCharge(page, site, tenant);
   });
 
-  test("TC-L103: a declined card, then a good one — one order, one charge", async ({
+  test("TC-L103: a declined card, then a good one — one order, one charge, one payment record", async ({
     page,
   }) => {
     await allure.description(
       "Card 4000 0000 0000 0002 is declined and the form stays; card 4242 on the same form pays. " +
-        "One order at the restaurant, one successful charge."
+        "One order at the restaurant, one successful charge, and one COMPLETED payment record of the " +
+        "order's total in the owner's transactions export; the declined try stays FAILED."
     );
     await declinedThenGood(page, site, tenant);
   });

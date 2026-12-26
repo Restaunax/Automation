@@ -12,8 +12,11 @@ import { expect, type Page } from "@playwright/test";
 import type { CheckoutSite } from "../pages/CheckoutSite";
 import {
   assertOneCharge,
+  assertOnePaymentRecord,
   breakConfirm,
   reportCharge,
+  reportChargeSucceeded,
+  reportDecline,
   trackPayments,
   type PagePayment,
   type PaymentTracker,
@@ -174,7 +177,10 @@ export async function reloadAfterCharge(
   expect((await oneCharge(tenant, a)).orderId).toBe(a.payment.orderId);
 }
 
-/** A declined card, then a good one, on the same form. */
+/**
+ * A declined card, then a good one, on the same form. Both tries are the same
+ * payment, so this is also where our payment records could count it twice.
+ */
 export async function declinedThenGood(
   page: Page,
   site: CheckoutSite,
@@ -187,9 +193,18 @@ export async function declinedThenGood(
     timeout: 30_000,
   });
   expect(page.url()).not.toContain("order-confirmation");
+  await reportDecline(a.payment);
   await fillStripePaymentElement(page, STRIPE_CARDS.VISA_SUCCESS);
   await site.pay(page);
   await expect(page).toHaveURL(/\/order-confirmation\//, { timeout: 60_000 });
+  await reportChargeSucceeded(a.payment);
   const paid = await oneCharge(tenant, a);
   await site.expectConfirmed(page, paid.orderId);
+  await allure.step("One charge, one COMPLETED payment record", () =>
+    assertOnePaymentRecord({
+      payment: paid,
+      ownerToken: tenant.ownerToken,
+      restaurantId: tenant.restaurantId,
+    })
+  );
 }

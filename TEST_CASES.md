@@ -4934,13 +4934,13 @@ In the same file as wind's cases: both need the switch, and they share one sign-
 
 The same cases on both sites (`utils/oneChargeCases.ts`), as a guest: no sign-in and no switch. Only the browser's "charge this card" request to Stripe is broken (`breakConfirm`); everything else is real.
 
-| Wind        | Lima        | What it checks                                                                                                                                                                                |
-| ----------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **TC-2501** | **TC-L99**  | Stripe charged, the answer was cut: the page lands on this order by itself.                                                                                                                   |
-| **TC-2502** | **TC-L100** | The request never left: checkout reopens with "nothing was charged", the lost payment is canceled, paying again makes one paid order.                                                         |
-| **TC-2503** | **TC-L101** | Reload while the request is on its way: checkout reopens after the cancel; the old request then reaches Stripe and is refused (`payment_intent_unexpected_state`); paying again charges once. |
-| **TC-2504** | **TC-L102** | Reload after Stripe charged but before the answer: this order's confirmation, no second payment.                                                                                              |
-| **TC-2505** | **TC-L103** | A declined card, then a good one on the same form: one order, one charge.                                                                                                                     |
+| Wind        | Lima        | What it checks                                                                                                                                                                                     |
+| ----------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2501** | **TC-L99**  | Stripe charged, the answer was cut: the page lands on this order by itself.                                                                                                                        |
+| **TC-2502** | **TC-L100** | The request never left: checkout reopens with "nothing was charged", the lost payment is canceled, paying again makes one paid order.                                                              |
+| **TC-2503** | **TC-L101** | Reload while the request is on its way: checkout reopens after the cancel; the old request then reaches Stripe and is refused (`payment_intent_unexpected_state`); paying again charges once.      |
+| **TC-2504** | **TC-L102** | Reload after Stripe charged but before the answer: this order's confirmation, no second payment.                                                                                                   |
+| **TC-2505** | **TC-L103** | A declined card, then a good one on the same form: one order, one charge, and one COMPLETED payment record of the order's total in the owner's transactions export; the declined try stays FAILED. |
 
 **Not covered here:** the app (its own Maestro flow), staff charging an order change to a kept card, Stripe Link and wallets, and the limit of 375 cards on one Stripe Customer (backend unit tests).
 

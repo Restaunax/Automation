@@ -12,9 +12,14 @@
  * backend's test support, the amount Stripe took is compared with the order's
  * total, and Stripe's own `charge.succeeded` events for those orders are
  * counted as well.
+ *
+ * Our own books are a separate question: assertOnePaymentRecord reads the
+ * owner's transactions export.
  */
 import { expect, type Page, type Response, type Route } from "@playwright/test";
+import { transactionsCsvRaw } from "./apiHelper";
 import { isLocalBackend } from "./comboFoodSurfaces";
+import { csvToObjects } from "./csvHelper";
 import { e2eSupportOn } from "./e2eSupport";
 import { ownerOrder, ownerOrdersFor, paymentIntentStatus } from "./stripe3ds";
 import {
@@ -126,6 +131,36 @@ export async function reportCharge(
     await fireStripeEvent("payment_intent.succeeded", payment.paymentIntentId);
 }
 
+/**
+ * The same for a declined card. Call once the page shows the decline and before
+ * the next card pays: the backend records a declined try only while the order
+ * is unpaid.
+ */
+export async function reportDecline(
+  payment: Pick<PagePayment, "paymentIntentId">
+): Promise<void> {
+  if (isLocalBackend())
+    await fireStripeEvent(
+      "payment_intent.payment_failed",
+      payment.paymentIntentId
+    );
+}
+
+/** Deliver this payment's charge.succeeded; answers once it is handled. */
+const deliverChargeSucceeded = (
+  payment: Pick<PagePayment, "paymentIntentId">
+) =>
+  fireStripeEvent("charge.succeeded", payment.paymentIntentId, {
+    match: (c) => String(c.payment_intent) === payment.paymentIntentId,
+  });
+
+/** Stripe sends charge.succeeded before "paid"; a local backend needs both. */
+export async function reportChargeSucceeded(
+  payment: Pick<PagePayment, "paymentIntentId">
+): Promise<void> {
+  if (isLocalBackend()) await deliverChargeSucceeded(payment);
+}
+
 const cents = (dollars: number) => Math.round(dollars * 100);
 
 /**
@@ -205,6 +240,66 @@ export async function assertOneCharge(opts: {
     expect(await charges(), "successful charges").toHaveLength(1);
   }
   return paid;
+}
+
+/** How long to watch the records where the events can't be waited for. */
+const RECORDS_SETTLE_MS = 20_000;
+
+/**
+ * One charge is one COMPLETED payment record, of the order's total, in the
+ * owner's transactions export. A declined try of the same payment has its own
+ * record, and that one stays FAILED. Call after assertOneCharge: the paid
+ * order's own record exists from then on.
+ *
+ * charge.succeeded is what once turned the declined record COMPLETED, so the
+ * records are read after the backend has handled it. With test support the
+ * real event is delivered here, also on QA: an event already handled is
+ * ignored, and the answer comes only when it is done. Without it the records
+ * are watched for a while instead.
+ */
+export async function assertOnePaymentRecord(opts: {
+  payment: PagePayment;
+  ownerToken: string;
+  restaurantId: string;
+}): Promise<void> {
+  const { payment, ownerToken, restaurantId } = opts;
+  const { total } = await ownerOrder(ownerToken, payment.orderId);
+  expect(total, "the order's total").toBeGreaterThan(0);
+
+  const check = async () => {
+    const res = await transactionsCsvRaw(ownerToken, restaurantId);
+    expect(res.status, "the transactions export").toBe(200);
+    const records = csvToObjects(String(res.data)).rows.filter(
+      (r) => r.stripePaymentId === payment.paymentIntentId
+    );
+    const completed = records.filter((r) => r.status === "COMPLETED");
+    expect(
+      completed.map((r) => cents(Number(r.amount))),
+      "COMPLETED payment records for one charge, in cents"
+    ).toEqual([cents(total!)]);
+    const others = records
+      .filter((r) => r.status !== "COMPLETED")
+      .map((r) => r.status);
+    expect(
+      others.filter((s) => s !== "FAILED"),
+      "other records are declined tries"
+    ).toEqual([]);
+    // Delivered by this test: without its record nothing was proved.
+    if (isLocalBackend())
+      expect(others, "the declined try's own record").toEqual(["FAILED"]);
+  };
+
+  if (await e2eSupportOn()) {
+    await deliverChargeSucceeded(payment);
+    await check();
+    return;
+  }
+  const until = Date.now() + RECORDS_SETTLE_MS;
+  for (;;) {
+    await check();
+    if (Date.now() >= until) return;
+    await new Promise((r) => setTimeout(r, 2_000));
+  }
 }
 
 const CONFIRM_URL =
