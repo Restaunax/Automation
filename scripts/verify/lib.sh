@@ -491,6 +491,13 @@ _VERIFY_ARTICLES
   exit 1
 }
 
+# A reminder, never a failure: see scripts/verify/release-notes.sh.
+release_hint() {
+  [ -n "$VERIFY_BASE" ] && [ -f scripts/verify/release-notes.sh ] || return 0
+  bash scripts/verify/release-notes.sh hint || true
+}
+
 verify_done() {
+  release_hint
   echo "✓ verify passed ($VERIFY_MODE, $(( $(_verify_now) - VERIFY_T0 ))s)"
 }
