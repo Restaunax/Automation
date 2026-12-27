@@ -53,7 +53,7 @@ export interface CartView {
   shippingLow: number;
   shippingHigh: number;
   packageCount: number;
-  /** Whether "Add it to my next RestauNax bill" is offered at checkout. */
+  /** Always false since 2026-12-18 (the next-bill term is retired); kept for old Owner app builds. */
   terms?: { invoiceAvailable: boolean; invoiceReason?: string };
 }
 
@@ -123,9 +123,9 @@ export interface CheckoutResult {
 }
 
 /**
- * Place order. Owners choose IMMEDIATE or NEXT_INVOICE; COMP (an HQ
- * decision) and FREE_TIER (the server picks the free line) are typed here
- * only so a test can prove checkout refuses them.
+ * Place order. Owners pay one way, IMMEDIATE; NEXT_INVOICE (retired
+ * 2026-12-18), COMP (an HQ decision) and FREE_TIER (the server picks the free
+ * line) are typed here only so a test can prove checkout refuses them.
  */
 export function checkoutSupplyCartRaw(
   ownerToken: string,
@@ -154,7 +154,7 @@ export async function placeSupplyOrderViaCart(
     variantId: string;
     quantity: number;
     message: string;
-    paymentTerm?: "IMMEDIATE" | "NEXT_INVOICE";
+    paymentTerm?: "IMMEDIATE";
   }
 ): Promise<{
   order: SupplyOrder;

@@ -36,9 +36,9 @@
  *         15) and never told "deny". Preparing → Ready, after the Ready
  *         question is answered (the marketplace is told ready for pickup) →
  *         Picked Up, and no further step is offered. The injected items carry
- *         ids that match no menu item, so a dish is "not matched": the "Dish
- *         not matched" mark on its row, and in the sheet the explanation with
- *         a "Match dishes" button.
+ *         ids that match no menu item, yet neither the row nor the sheet
+ *         marks it: matching lives only on the Uber Eats card in Settings
+ *         (RestauNax, 2026-12-20).
  * TC-2397 Privacy: the eater's name and contact stay on the order and are
  *         never a customer. The owner's customer list (the route the
  *         dashboard's Customers tab calls) holds nothing for the order, by
@@ -50,7 +50,7 @@
  * `marketplaceOrdersDashboard` (Accept / Refuse bar), both off until RestauNax
  * feat/marketplace-stage-1 is merged and deployed to QA; TC-2396 also needs
  * `pauseAndUberEatsDashboard` (the words of the Uber Eats orders-only launch:
- * "Dish not matched", "Match dishes", the Ready question). `@marketplace-orders`.
+ * the Ready question). `@marketplace-orders`.
  */
 import type { Page } from "@playwright/test";
 import * as allure from "allure-js-commons";
@@ -252,9 +252,9 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
   test("TC-2396: an Uber Eats order arrives with its badge, is accepted with 15 minutes (the marketplace is told), and goes Preparing → Ready → Picked Up", async () => {
     requireRelease("pauseAndUberEatsDashboard", launchWordsPresent);
     await allure.description(
-      "The injected order is in the owner's Orders list with the Uber Eats source badge and the " +
-        "'Dish not matched' mark. Its sheet shows the accept clock, 'From E2E Test Store', the " +
-        "'Match dishes' notice and the 'Ready in' choices with one chosen; Refuse then opens a " +
+      "The injected order is in the owner's Orders list with the Uber Eats source badge and no " +
+        "'Dish not matched' mark. Its sheet shows the accept clock, 'From E2E Test Store', no " +
+        "'Match dishes' notice, and the 'Ready in' choices with one chosen; Refuse then opens a " +
         "window of reasons, and Back sends nothing. Accept with 15 min → " +
         "Confirmed; the fake marketplace got acceptOrder with prepMinutes 15 and no denyOrder. " +
         "Mark Preparing, then Ready: the Ready question is answered 'Yes, it's ready' " +
@@ -270,9 +270,9 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         await market.gotoOrders(restaurantId);
         await market.assertHasUberEatsRowBadge();
         await expect(market.uberEatsRow()).toHaveCount(1);
-        // The e2e items' external ids match no menu item, so ingest sets
-        // hasUnmappedItems and the row carries the "Dish not matched" mark.
-        await expect(market.dishNotMatchedChip()).toBeVisible();
+        // The e2e items' external ids match no menu item, and still no order
+        // screen marks it: matching is done on the Uber Eats card.
+        await expect(market.dishNotMatchedChip()).toHaveCount(0);
       }
     );
 
@@ -285,11 +285,11 @@ test.describe("Owner — an Uber Eats order, accepted and handed over, and its e
         await expect(orders.statusChip()).toHaveText("Pending");
         await expect(sheet.getByText(/^Accept within /)).toBeVisible();
         await expect(sheet.getByText("From E2E Test Store")).toBeVisible();
-        await expect(market.matchingNotice()).toBeVisible();
-        await expect(market.matchDishesButton()).toBeVisible();
-        // Not clicked: it closes the sheet and leaves for Store Settings →
-        // Connections, which would cut the decision flow below.
         await expect(market.prepGroup()).toBeVisible();
+        // The sheet has finished loading (the choices are there), so an
+        // absent notice means it is gone, not late.
+        await expect(market.matchingNotice()).toHaveCount(0);
+        await expect(market.matchDishesButton()).toHaveCount(0);
         await expect(market.prepChip(15)).toBeVisible();
         await expect(
           market.prepGroup().locator('[role="radio"][aria-checked="true"]')

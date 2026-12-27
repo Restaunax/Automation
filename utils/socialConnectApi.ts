@@ -68,6 +68,24 @@ export async function startConnect(
   );
 }
 
+export const REAL_META_SKIP =
+  "QA is on the real Meta login (META_SOCIAL_PROVIDER is not fake, as for Meta's App Review): set it back to fake on QA to run this";
+
+/**
+ * True when QA sends owners to the REAL Facebook / Instagram login, where no
+ * test may sign in. Only Meta's own hosts count: any other address that is
+ * not the fake dialog is a bug, and the tests go on to fail on it.
+ */
+export async function isRealMetaLogin(
+  token: string,
+  restaurantId: string
+): Promise<boolean> {
+  const start = await startConnect(token, "facebook", { restaurantId });
+  const url = start.data.data?.authUrl;
+  if (!url) return false;
+  return /(^|\.)(facebook|instagram)\.com$/.test(new URL(url).hostname);
+}
+
 /** GET the fake Meta dialog (HTML). */
 export async function fakeConsentPage(authUrl: string): Promise<string> {
   const res = await fetch(authUrl);

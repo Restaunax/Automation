@@ -22,6 +22,9 @@
  * other restaurant can ever hold a connected account to move; it is covered by
  * the backend unit tests (connectSessionService).
  *
+ * While QA is on the real Meta login (Meta's App Review needs it), the tests
+ * that sign in through the fake skip and say so; the rest still run.
+ *
  * The UI spec (social-connect-ui.spec.ts) uses the same fake ids on the same
  * restaurant, so both files take the "social-connect-seed" suite lock.
  *
@@ -46,6 +49,8 @@ import {
 import { addonRequestsLive } from "../../../utils/addonRequestGate";
 import {
   startConnect,
+  isRealMetaLogin,
+  REAL_META_SKIP,
   fakeConsentPage,
   pickScenario,
   connectVia,
@@ -79,6 +84,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   // second owner (other tenant)
   let otherToken = "";
   let otherRid = "";
+  let realMeta = false;
   let releaseLock: (() => void) | undefined;
 
   const tag = `[AUTO ${runId}]`;
@@ -111,6 +117,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
     ownerToken = (await apiLogin(OWNER_EMAIL, OWNER_PASSWORD)).accessToken;
     adminToken = (await apiLogin(ADMIN_EMAIL, ADMIN_PASSWORD)).accessToken;
     rid = readSharedState().restaurantId;
+    realMeta = await isRealMetaLogin(ownerToken, rid);
     // Start clean: fake rows left by an interrupted earlier run of this suite.
     await disconnectFakeAccounts(ownerToken, rid);
     const other = await createSecondOwner(adminToken, runId, {
@@ -143,6 +150,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2384: both doors start a login and the fake Meta dialog offers its scenarios", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     for (const [method, expected] of [
       ["facebook", ["severalPages", "pageNoPostTask", "noPages", "metaError"]],
       ["instagram", ["pageWithInstagram", "instagramPersonal", "metaError"]],
@@ -183,6 +191,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2385: Instagram door — consent, session lists the account (no tokens), confirm connects it", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     const id = await sessionVia("instagram", "pageWithInstagram");
 
     const session = await getSession(ownerToken, id);
@@ -236,6 +245,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2386: Instagram door — a personal Instagram, a Meta error and a cancel each land on an error redirect and connect nothing", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     const cases: Array<[string, string]> = [
       ["instagramPersonal", "personalInstagram"],
       ["metaError", "metaError"],
@@ -257,6 +267,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2387: Facebook door with several Pages — the session lists the Pages and the linked Instagram, a subset connects, only that subset", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     const id = await sessionVia("facebook", "severalPages");
     const session = (await getSession(ownerToken, id)).data.data;
     expect(session?.signedInAs).toBe("Fake Owner");
@@ -320,6 +331,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2388: disconnecting a Page also disconnects the Instagram that came with it; another owner cannot disconnect it", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     // Someone else's account answers like a missing one.
     const byId = await accountsByPlatformId();
     const page1 = byId.get("fake-page-1") as SocialAccount;
@@ -343,6 +355,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2389: Facebook door error scenarios — no Pages, declined posting, a login that cannot post", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     // metaError / cancel / noPages end on the error redirect.
     for (const [scenario, code] of [
       ["metaError", "metaError"],
@@ -376,6 +389,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2390: a connect session cannot be read or confirmed by another user", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     const id = await sessionVia("facebook", "pageOnly");
 
     const read = await getSession(otherToken, id);
@@ -406,6 +420,7 @@ test.describe("Owner — Social accounts connect, two doors, fake Meta (API)", (
   });
 
   test("TC-2391: publishing — a failed post ends Failed, retry re-sends it, and a photo post publishes to a Page and its Instagram", async () => {
+    test.skip(realMeta, REAL_META_SKIP);
     // publishFails connects like a normal Page + Instagram, but marks the token.
     const bad = await sessionVia("facebook", "publishFails");
     expect(

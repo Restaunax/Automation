@@ -318,14 +318,13 @@ test.describe("Owner — Print Shop (supply shop)", () => {
     );
   });
 
-  test("TC-447: the brief form quotes a RANGE and adds to the cart; the cart repeats it, holds the payment choice, and offers the invoice only when credit is extended", async () => {
+  test("TC-447: the brief form quotes a RANGE and adds to the cart; the cart repeats it and says the payment method on file pays, with nothing to choose", async () => {
     await allure.description(
       "100 cards: $1.95 + $12 shipping = $207.00, +25% spread = $258.75. The brief form's estimate card and " +
         "'You won't be charged now' notice carry the range (EN DASH) and its button only adds to the cart — " +
         "no payment choice there (RestauNax #1072). The cart shows the same range as its estimated total, says " +
-        "nothing is charged until the final invoice, and holds the payment choice: 'Charge the card on file' " +
-        "checked, 'Add it to my next RestauNax bill' only when the cart says credit is available — a throwaway " +
-        "tenant has no subscription, so the test branches on the API's answer."
+        "nothing is charged until the final invoice, and says the payment method on file pays. There is no " +
+        "payment choice: 'Add to my next bill' was retired on 2026-12-18."
     );
 
     const quote = await quoteSupplyOwnerRaw(ownerToken, restaurantId, {
@@ -349,17 +348,14 @@ test.describe("Owner — Print Shop (supply shop)", () => {
           ESTIMATE
         );
         await expect(shop.notChargedNowAlert()).toBeVisible();
-        // How to pay is chosen once, in the cart — never per product.
-        await expect(shop.paymentRadio("Charge the card on file")).toHaveCount(
-          0
-        );
+        await expect(shop.paymentRadios()).toHaveCount(0);
         await expect(shop.addToCartButton()).toBeEnabled();
         await shop.addToCart();
       }
     );
 
     await allure.step(
-      "Cart: the same range, nothing charged, the payment choice",
+      "Cart: the same range, nothing charged, one way to pay",
       async () => {
         const cart = await getSupplyCartRaw(ownerToken, restaurantId);
         expect(cart.status, JSON.stringify(cart.data)).toBe(200);
@@ -376,17 +372,10 @@ test.describe("Owner — Print Shop (supply shop)", () => {
         await expect(shop.cartLine(PRODUCT_NAME)).toContainText(ESTIMATE);
         await expect(shop.cartTotal()).toHaveText(ESTIMATE);
         await expect(shop.cartNotChargedAlert()).toBeVisible();
-        await expect(
-          shop.paymentRadio("Charge the card on file")
-        ).toBeChecked();
-        const invoiceRadio = shop.paymentRadio(
-          "Add it to my next RestauNax bill"
-        );
-        if (cart.data.data.terms?.invoiceAvailable) {
-          await expect(invoiceRadio).toBeVisible();
-        } else {
-          await expect(invoiceRadio).toHaveCount(0);
-        }
+        await expect(shop.paymentOnFileNote()).toBeVisible();
+        await expect(shop.paymentRadios()).toHaveCount(0);
+        // Old Owner app builds still read this to decide whether to offer it.
+        expect(cart.data.data.terms?.invoiceAvailable).toBe(false);
         // No price on the button any more: the range is the total above it.
         await expect(shop.placeButton()).toBeEnabled();
       }

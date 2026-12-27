@@ -388,6 +388,23 @@ test.describe("Journey 6 — the books (partner restaurants, read-only)", () => 
         integration.provider !== "XERO" || integration.connected !== true,
         `New Restaurant is no longer connected to Xero (${String(integration.provider)})`
       );
+      // Xero's Demo Company wipes itself every 28 days and drops our access
+      // with it; nothing posts until someone reconnects it on QA. Only that is
+      // excused: losing the connection sooner is a failure.
+      const daysConnected =
+        (Date.now() - Date.parse(String(integration.connectedAt))) / 86_400_000;
+      const demoReset =
+        integration.needsReconnect === true &&
+        /^Demo Company/.test(String(integration.companyName)) &&
+        daysConnected >= 28;
+      test.skip(
+        demoReset,
+        "Xero's Demo Company reset (every 28 days): reconnect New Restaurant to Xero on QA, then Create accounts"
+      );
+      expect(
+        integration.needsReconnect === true,
+        `Xero dropped the connection after ${Math.floor(daysConnected)} days: ${String(integration.lastError)}`
+      ).toBe(false);
       await openBooks(id);
       await expect(
         page().getByText(

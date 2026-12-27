@@ -859,13 +859,13 @@ test.describe("Admin — Supply shop", () => {
     expect(batch!.counts).toMatchObject({ inactive: 100, active: 0 });
   });
 
-  test("TC-464: finalise refuses to move money without a final price, to comp without a reason, with a line in no package, and to invoice a tenant with no credit", async () => {
+  test("TC-464: finalise refuses to move money without a final price, to comp without a reason, or with a line in no package; and the retired next-bill term is placed as a card order", async () => {
     await allure.description(
       "Both doors HQ has — POST /finalise (the dialog's) and the old per-line /fulfil, which now delegates " +
         "to finalise — refuse a charged line with no final price (400 FINAL_PRICE_REQUIRED) and a comp with no " +
         "reason (400 COMP_REASON_REQUIRED); finalise also refuses a set whose packages do not hold every line " +
         "exactly once (400 PACKAGE_MISMATCH). Nothing moves: the line stays PROOF_READY with no charge. " +
-        "Invoicing a tenant with no credit is refused at placement (409 TERM_UNAVAILABLE)."
+        "'Add to my next bill' was retired on 2026-12-18: HQ asking for it gets an ordinary IMMEDIATE order."
     );
     const owner = await ownerApi();
     const { order: orderF, checkout } = await placeSupplyOrderViaCart(
@@ -951,16 +951,10 @@ test.describe("Admin — Supply shop", () => {
       billing: "CHARGE",
       paymentTerm: "NEXT_INVOICE",
     });
-    if (invoice.ok) {
-      // QA gave this tenant credit (a subscribed OWNER2) — that is a valid world too.
-      toCancel.push(invoice.data.data.id);
-      expect(invoice.data.data.paymentTerm).toBe("NEXT_INVOICE");
-    } else {
-      // Not the caller's mistake but the tenant's state (no credit extended),
-      // so the admin controller answers 409, not 400 (BAD_REQUEST_CODES).
-      expect(invoice.status, JSON.stringify(invoice.data)).toBe(409);
-      expect(invoice.data.code).toBe("TERM_UNAVAILABLE");
-    }
+    expect(invoice.ok, JSON.stringify(invoice.data)).toBeTruthy();
+    toCancel.push(invoice.data.data.id);
+    expect(invoice.data.data.paymentTerm).toBe("IMMEDIATE");
+    expect(invoice.data.data.chargeId ?? null).toBeNull();
   });
 
   test("TC-465: an owner can never comp their own order, and cannot claim the free tier on a $207 run — neither at the cart's checkout nor through the old commit", async () => {
@@ -1001,7 +995,7 @@ test.describe("Admin — Supply shop", () => {
     ).toBe("DRAFT");
 
     await allure.step(
-      "The cart's Place order takes only IMMEDIATE or NEXT_INVOICE",
+      "The cart's Place order takes only IMMEDIATE (the next-bill term is retired)",
       async () => {
         const added = await addSupplyCartItemRaw(owner, restaurantId, {
           variantId,
@@ -1009,7 +1003,7 @@ test.describe("Admin — Supply shop", () => {
           designId: design.data.data.id,
         });
         expect(added.ok, JSON.stringify(added.data)).toBeTruthy();
-        for (const term of ["COMP", "FREE_TIER"] as const) {
+        for (const term of ["COMP", "FREE_TIER", "NEXT_INVOICE"] as const) {
           const refused = await checkoutSupplyCartRaw(
             owner,
             restaurantId,

@@ -6,8 +6,9 @@ import { type Page, type Locator, expect } from "@playwright/test";
  * with its proof dialog.
  *
  * Money never moves here. The brief form shows an ESTIMATE range (EN DASH)
- * and ends in "Add to cart"; the cart repeats the range, holds the payment
- * choice (card on file / next RestauNax bill) and "Place order", which makes
+ * and ends in "Add to cart"; the cart repeats the range, says it is paid with
+ * the payment method on file (no choice since 2026-12-18: the next-bill term
+ * is retired) and has "Place order", which makes
  * a basket (SupplyCheckout, SC-YYYY-NNNN) whose lines land in "We're designing
  * it" (RestauNax #1072). My orders groups lines by basket: each basket is a
  * collapsible card titled "Order SC-…" (an order with no basket is titled by
@@ -124,10 +125,14 @@ export const createOwnerSupplyShopPage = (page: Page) => {
       exact: false,
     });
 
-  /** The payment choice lives on the cart page now, not the brief form. */
-  const paymentRadio = (
-    label: "Charge the card on file" | "Add it to my next RestauNax bill"
-  ) => page.getByRole("radio", { name: label });
+  /** How the order is paid: a sentence on the cart, never a choice. */
+  const paymentOnFileNote = () =>
+    page.getByText(
+      "Paid with the payment method on file for your RestauNax account.",
+      { exact: true }
+    );
+  /** Any payment choice at all. An owner has none (HQ keeps card / no charge). */
+  const paymentRadios = () => page.getByRole("radio");
 
   const placeButton = () =>
     page.getByRole("button", { name: "Place order", exact: true });
@@ -268,7 +273,8 @@ export const createOwnerSupplyShopPage = (page: Page) => {
     cartLine,
     cartTotal,
     cartNotChargedAlert,
-    paymentRadio,
+    paymentOnFileNote,
+    paymentRadios,
     placeButton,
     placeOrder,
     openOrders,
