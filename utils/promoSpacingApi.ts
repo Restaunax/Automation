@@ -282,6 +282,8 @@ export interface UpcomingEmailRow {
   eventId: string;
   phaseId: string;
   name: string;
+  /** ISO. */
+  sendAt: string;
   /** "YYYY-MM-DD", the restaurant's local day. */
   sendDay: string;
   sentByLabel: string;
