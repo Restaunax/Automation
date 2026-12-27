@@ -520,7 +520,8 @@ test.describe("Owner — Print Shop builders API @print-builders", () => {
         "Production (2026-12): a restaurant's 140×56 px logo looked fine on its website but was left off " +
           "every table card, and the builder only said 'Your logo may print soft or could not be loaded'. " +
           "The setup's brandWarnings now carry `logoIssue`: the card prints the logo at least 1 in wide, so " +
-          "300 px is the width to aim for. 140 px → TOO_SMALL (left off), 200 px → SMALL (printed, soft), " +
+          "300 px is the width to aim for. 60 px → TOO_SMALL (left off), 140 px and 200 px → SMALL (printed, " +
+          "soft; since 2026-12-11 only a logo under 75 px wide is left off), " +
           "a file that can't be decoded → UNREADABLE (no width), 600 px → null. `lowResolutionLogo` stays " +
           "true whenever there is an issue, for older clients. The promo card builder's setup agrees. " +
           "Gated on `cardLogoIssue`."
@@ -546,27 +547,33 @@ test.describe("Owner — Print Shop builders API @print-builders", () => {
       requireRelease("cardLogoIssue", "logoIssue" in none);
       expect(none.logoIssue).toBeNull();
 
-      await setLogo(solidPng(140, 56));
+      await setLogo(solidPng(60, 24));
       const tooSmall = await warnings();
       expect(tooSmall.lowResolutionLogo).toBe(true);
       expect(tooSmall.logoIssue).toEqual({
         reason: "TOO_SMALL",
-        widthPx: 140,
+        widthPx: 60,
         recommendedWidthPx: 300,
       });
       const promo = await getPromoCardSetupRaw(owner, restaurantId);
       expect(promo.status).toBe(200);
       expect(promo.data.data.brandWarnings).toMatchObject({
         lowResolutionLogo: true,
-        logoIssue: { reason: "TOO_SMALL", widthPx: 140 },
+        logoIssue: { reason: "TOO_SMALL", widthPx: 60 },
       });
 
-      await setLogo(solidPng(200, 80));
-      expect((await warnings()).logoIssue).toEqual({
-        reason: "SMALL",
-        widthPx: 200,
-        recommendedWidthPx: 300,
-      });
+      // 140x56 is the production logo that used to be replaced by initials.
+      for (const [width, height] of [
+        [140, 56],
+        [200, 80],
+      ] as const) {
+        await setLogo(solidPng(width, height));
+        expect((await warnings()).logoIssue, `${width} px`).toEqual({
+          reason: "SMALL",
+          widthPx: width,
+          recommendedWidthPx: 300,
+        });
+      }
 
       await setLogo(unreadablePng(600, 240));
       const unreadable = await warnings();

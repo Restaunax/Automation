@@ -16,7 +16,11 @@ import { requireEnv } from "../../../utils/envGate";
 import { acquireSuiteLock } from "../../../utils/suiteLock";
 import { readSharedState } from "../../../utils/testData";
 import { apiLogin } from "../../../utils/apiHelper";
-import { disconnectFakeAccounts } from "../../../utils/socialConnectApi";
+import {
+  disconnectFakeAccounts,
+  isRealMetaLogin,
+  REAL_META_SKIP,
+} from "../../../utils/socialConnectApi";
 
 test.describe("Owner — Social accounts: connect and disconnect through the fake Meta (UI)", () => {
   requireEnv(["OWNER_EMAIL", "OWNER_PASSWORD"], "the seed owner connects");
@@ -47,6 +51,10 @@ test.describe("Owner — Social accounts: connect and disconnect through the fak
     await allure.label("feature", "Social accounts connect (two doors)");
     await allure.label("severity", "critical");
     const { restaurantId } = readSharedState();
+    test.skip(
+      await isRealMetaLogin(await tokenOf(), restaurantId),
+      REAL_META_SKIP
+    );
     await disconnectFakeAccounts(await tokenOf(), restaurantId);
 
     await allure.step(

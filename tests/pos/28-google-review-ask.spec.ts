@@ -547,10 +547,9 @@ test.describe(
       await ageOrder(againOrder, 150);
       const res = await runReviewRequests(rid);
       expect(res.sent).toBe(0);
-      expect(await readReviewRequest(cash)).toEqual({
-        status: "SKIPPED",
-        reason: "SOURCE",
-      });
+      // The sweep only looks up online orders, so an in-store order is never
+      // asked and leaves no record either.
+      expect(await readReviewRequest(cash)).toBeNull();
       expect(await readReviewRequest(refundedOnline)).toEqual({
         status: "SKIPPED",
         reason: "ORDER_WENT_WRONG",

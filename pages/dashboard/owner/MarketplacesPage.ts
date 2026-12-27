@@ -172,18 +172,14 @@ export const createMarketplacesPage = (page: Page) => {
       .click({ timeout: 25_000 });
   };
 
-  // "Dish not matched" (locales/en/orders.json marketplace.needsMatching; it
-  // was "Needs pairing") sits beside the source badge in the same Source
-  // column (Orders.tsx), so it is as inside the rendered columns as the badge
-  // is.
+  // Retired 2026-12-20: no order screen marks an unmatched dish any more
+  // (matching lives on the Uber Eats card in Settings). These three locators
+  // stay only so TC-2396 can prove the marks are gone.
   const dishNotMatchedChip = (): Locator =>
     uberEatsRow()
       .first()
       .locator(".MuiChip-label", { hasText: /^Dish not matched$/ });
 
-  // In the sheet (OrderDetailsDialog.tsx): a warning Alert with the help text
-  // (marketplace.needsMatchingHelp) and a "Match dishes" action button (it
-  // was "Pair items").
   const matchingNotice = (): Locator =>
     page
       .getByRole("alert")

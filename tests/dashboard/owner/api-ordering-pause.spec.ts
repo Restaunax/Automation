@@ -33,7 +33,7 @@
  *         the fake store is told OFFLINE with the Uber Eats end, and ONLINE
  *         with no end at its resume.
  * TC-2419 An Uber Eats order that arrives during the Uber Eats pause is
- *         refused (Uber told STORE_CLOSED, no order written); after resume
+ *         refused (Uber told OTHER, no order written); after resume
  *         one is taken.
  * TC-2421 Handing Uber Eats orders to the Uber tablet is owner-level: a
  *         manager (who may pause and resume Uber Eats orders) is refused
@@ -794,7 +794,7 @@ test.describe(
       await allure.description(
         "With Uber Eats orders paused until turned back on (the restaurant itself open), an order the " +
           "fake Uber Eats sends is refused at the door: the e2e action answers 409 " +
-          "MARKETPLACE_INGEST_STORE_NOT_ACCEPTING, the store got denyOrder STORE_CLOSED, and no order was " +
+          "MARKETPLACE_INGEST_STORE_NOT_ACCEPTING, the store got denyOrder OTHER (STORE_CLOSED would close the whole Uber store until 4 AM), and no order was " +
           "written. After Resume, the next one is taken and is an Uber Eats order."
       );
       const view = viewOf(
@@ -818,7 +818,9 @@ test.describe(
           (c) => c.method === "denyOrder" && c.at >= since
         );
         expect(denials, JSON.stringify(denials)).toHaveLength(1);
-        expect(denials[0]?.args.reason).toBe("STORE_CLOSED");
+        // Never STORE_CLOSED: on Uber that closes the whole store until 4 AM,
+        // so a 30-minute pause would cost the day (RestauNax, 2026-12-20).
+        expect(denials[0]?.args.reason).toBe("OTHER");
         expect((await listOrders(ownerToken, restaurantId)).totalCount).toBe(
           before
         );
