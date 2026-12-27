@@ -1,6 +1,7 @@
 /**
- * app-problems.spec.ts — HQ > System > App problems (RestauNax
- * docs/superpowers/specs/2026-12-26-app-problem-reporting-design.md, Task 12).
+ * app-problems.spec.ts — HQ > Errors > App errors (RestauNax
+ * docs/superpowers/specs/2026-12-26-app-problem-reporting-design.md, Task 12;
+ * the page itself: 2026-12-26-hq-errors-page-design.md).
  * TC-2518 → TC-2519. Tag `@app-problems`. The websites' side is
  * tests/customer/24-app-problems-wind.spec.ts and
  * tests/customer-lima/24-app-problems.spec.ts.
@@ -54,11 +55,12 @@ import {
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
-const APP_PROBLEMS_URL = "/admin?tab=system&section=app-problems";
+const APP_PROBLEMS_URL = "/admin?tab=system&section=errors";
 
-// admin.json → appProblems.* (EN)
+// admin.json → errorsPage.* and appProblems.* (EN)
 const TXT = {
-  title: "App problems",
+  title: "Errors",
+  tab: "App errors",
   fixed: "Fixed",
   open: "Open",
   noteFixed: "What was fixed",
@@ -66,7 +68,7 @@ const TXT = {
   saved: "Saved.",
 };
 
-test.describe("HQ — App problems @app-problems", () => {
+test.describe("HQ — App errors @app-problems", () => {
   test.describe.configure({ mode: "serial" });
   test.skip(
     !ADMIN_EMAIL || !ADMIN_PASSWORD,
@@ -136,8 +138,11 @@ test.describe("HQ — App problems @app-problems", () => {
       await allure.step("HQ lists ONE row for it, with 3 people", async () => {
         await page.goto(APP_PROBLEMS_URL, { waitUntil: "domcontentloaded" });
         await expect(
-          page.getByRole("heading", { name: TXT.title }).first()
+          page.getByRole("heading", { name: TXT.title, exact: true }).first()
         ).toBeVisible({ timeout: 30_000 });
+        await expect(
+          page.getByRole("tab", { name: TXT.tab, selected: true })
+        ).toBeVisible();
         const rows = page
           .getByTestId("app-problem-row")
           .filter({ hasText: screen });

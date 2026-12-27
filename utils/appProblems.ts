@@ -5,7 +5,7 @@
  *
  * Every app sends what went wrong to `POST /api/public/app-problems` (JSON as
  * text/plain, always answered 204 with no body); the backend scrubs and
- * groups it, and HQ > System > App problems lists it. These helpers:
+ * groups it, and HQ > Errors > App errors lists it. These helpers:
  *
  *   - watch the reports a page sends (`watchProblemReports`), parsed from the
  *     request body the browser actually sent, so a test sees exactly what left
