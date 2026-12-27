@@ -40,6 +40,7 @@ import {
   deactivateTabletDevice,
   deleteTestRestaurant,
   ensureBusinessHours,
+  setCanAcceptDeliveriesAdminApi,
   ensureTaxRate,
   getOrderByIdRaw,
   setRestaurantPublishedApi,
@@ -154,6 +155,8 @@ test.describe("Courier contact and replace-courier @courier-contact", () => {
     await ensureTaxRate(owner.accessToken, restaurantId, 0);
     await setRestaurantPublishedApi(adminToken, restaurantId, true);
     await ensureBusinessHours(owner.accessToken, restaurantId);
+    // The delivery seed is priced by the server, like a real checkout.
+    await setCanAcceptDeliveriesAdminApi(adminToken, restaurantId, true);
     const group = await createMenuGroupNamed(
       owner.accessToken,
       `AUTO Courier ${runId}${suffix}`,

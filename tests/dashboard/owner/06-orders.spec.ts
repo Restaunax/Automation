@@ -12,6 +12,8 @@ import {
 import {
   apiLogin,
   createSeededOrder,
+  seedAddressAt,
+  type SeedDeliveryAddress,
   currentBusinessDay,
   getOrderStats,
   getOwnerRestaurants,
@@ -97,6 +99,7 @@ test.describe("Owner — Orders Tab", () => {
   const phoneA = generateSeedPhone();
   let orderA: SeededOrder;
   let orderB: SeededOrder;
+  let addressB: SeedDeliveryAddress;
   let orderC: SeededOrder;
   let orderD: SeededOrder;
 
@@ -121,22 +124,18 @@ test.describe("Owner — Orders Tab", () => {
       customerPhone: phoneA,
       specialInstructions: `AUTO ${runId} no onions`,
     });
+    addressB = await seedAddressAt(token, restaurantId, {
+      unit: "4B",
+      deliveryNotes: `Ring bell ${runId}`,
+    });
     orderB = await createSeededOrder(token, restaurantId, item, {
       status: "CONFIRMED",
       orderType: "DELIVERY",
-      deliveryFee: 2.5,
       firstName: "Bravo",
       lastName: surname,
       customerEmail: seedEmail("b"),
       customerPhone: generateSeedPhone(),
-      deliveryAddress: {
-        street: "123 Automation Ave",
-        unit: "4B",
-        city: "Austin",
-        state: "TX",
-        zipCode: "78701",
-        deliveryNotes: `Ring bell ${runId}`,
-      },
+      deliveryAddress: addressB,
     });
     orderC = await createSeededOrder(token, restaurantId, item, {
       status: "CANCELLED",
@@ -995,8 +994,10 @@ test.describe("Owner — Orders Tab", () => {
     await ordersPage.gotoOrderDetail(restaurantId, orderB.id);
     await ordersPage.openTab("Delivery Info");
     const lines = ordersPage.deliveryAddressLines();
-    await expect(lines.nth(0)).toHaveText("123 Automation Ave, Unit 4B");
-    await expect(lines.nth(1)).toHaveText("Austin, TX 78701");
+    await expect(lines.nth(0)).toHaveText(`${addressB.street}, Unit 4B`);
+    await expect(lines.nth(1)).toHaveText(
+      `${addressB.city}, ${addressB.state} ${addressB.zipCode}`
+    );
     await expect(ordersPage.deliveryNotesValue()).toHaveText(
       `Ring bell ${runId}`
     );
@@ -1077,12 +1078,7 @@ test.describe("Owner — Orders Tab", () => {
       orderType: "DELIVERY",
       lastName: mutationSurname,
       customerPhone: generateSeedPhone(),
-      deliveryAddress: {
-        street: "9 Lifecycle Ln",
-        city: "Austin",
-        state: "TX",
-        zipCode: "78702",
-      },
+      deliveryAddress: await seedAddressAt(token, restaurantId),
     });
     await allure.parameter("orderId", order.id);
     const ordersPage = createOwnerOrdersPage(ownerPage);

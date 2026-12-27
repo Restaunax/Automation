@@ -4998,3 +4998,12 @@ No browser and no card: the POS is played through its API on a per-run throwaway
 | **TC-L109** | Lima, the reporting endpoint hanging: the same.                                                                                                                                                                                                                                                                                                                                                                                   |
 
 **Not covered here:** crashes (error boundary), tapped-repeatedly / disabled-button `STUCK`, the offline queue and the breaker's restart, the mobile apps and the dashboard reporter. Those are in each repo's unit tests (R1 to R12).
+
+## TC-2540 → TC-2543 — The delivery fee is the one we quoted (RestauNax `fix/server-priced-delivery-fee`)
+
+| ID          | What it proves                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **TC-2540** | An order whose request says one cent for delivery is charged the price the server quoted for that address.             |
+| **TC-2541** | One cent with a made-up quote id, or with no quote, is refused with "The delivery price for this address has changed". |
+| **TC-2542** | A quote for another address does not price this one.                                                                   |
+| **TC-2543** | An order without a known quote is priced by the server and goes through when the customer was shown at least that.     |
