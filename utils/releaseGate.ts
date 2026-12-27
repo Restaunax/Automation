@@ -518,7 +518,7 @@ export const RELEASED_ON_QA = {
    *  (always 204) and HQ's `/api/admin/app-problems` list, detail and status.
    *  Flip once it is on QA and TC-2513..2519 are green. */
   appProblems: true,
-  /** The dashboard half: HQ > System > App problems. Deployed separately
+  /** The dashboard half: HQ > Errors > App errors. Deployed separately
    *  from the backend. Flip with `appProblems`, once TC-2518 is green. */
   appProblemsDashboard: true,
   /** Template-wind feat/app-problems: the website reports a failed order

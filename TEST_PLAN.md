@@ -171,7 +171,7 @@ Automation/
 │   │   │   ├── attribution.spec.ts           # ✅ real — who brought a restaurant in: link from the affiliate Sales tab → Brought-in-by row (TC-1103), activated restaurant refused with the lock message (TC-1104), card leaderboard (TC-1105), Remove needs a reason and clears the row (TC-1106); gated @attribution
 │   │   │   ├── affiliate-commission.spec.ts  # ✅ real — affiliate commission plan: approval dialog hints + live example (TC-1107), after-window ≥ share refused on the field (TC-1108), program defaults pre-fill the next approval (TC-1109), terminate needs an outcome / Pay what was earned recorded (TC-1110), terminated Edit disabled (TC-1111); gated @affiliate-commission
 │   │   │   ├── hq-notices.spec.ts            # ⏳ HQ notices (TC-1980 → TC-1989): permission gate, audience count, real send + unsubscribe/resubscribe, service/legal, test send, schedule-cancel, Send a notice; gated on hqNotices
-│   │   │   ├── app-problems.spec.ts          # ✅ HQ > System > App problems (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
+│   │   │   ├── app-problems.spec.ts          # ✅ HQ > Errors > App errors (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
 │   │   │   └── chains.spec.ts                # ✅ real — grid loads (TC-181), admin creates a chain via the real UI flow (TC-223), link/unlink contract on the persistent Automation Chain (TC-323/324)
 │   │   ├── owner/                            # feature tests, owner as primary actor (shared screens)
 │   │   │   ├── 01-restaurant-list.spec.ts    # ✅ real
@@ -1278,7 +1278,7 @@ An owner types their restaurant's name on restaunax.com/grader/google, picks it,
 
 Every app sends the problems people hit (an error shown, a failed request, a
 crash, a button that does nothing) to `POST /api/public/app-problems`; the
-backend scrubs and groups them and HQ > System > App problems lists them
+backend scrubs and groups them and HQ > Errors > App errors lists them
 (restaunax `docs/superpowers/specs/2026-12-26-app-problem-reporting-design.md`).
 TC-2513 → TC-2519 and TC-L106 → TC-L109 in TEST_CASES. Tag `@app-problems`.
 
