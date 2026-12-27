@@ -494,7 +494,7 @@ test.describe(
     test("TC-2134: the send screen lists a recent RestauNax email and an upcoming holiday email beside the owner's own sends", async () => {
       test.setTimeout(180_000);
       await allure.description(
-        "HQ sends a holiday offer now and schedules another in 5 days, both offered only at this restaurant. A fourth customer gets the holiday email; the three the owner emailed are left out of it. The send screen's Recently sent to your customers shows the holiday email as RestauNax, for you and the owner's two sends as You, each with its people count; Coming up shows the scheduled holiday offer with its day."
+        "HQ sends a holiday offer now and schedules another 5 or more days ahead, on a day the spacing rule leaves free, both offered only at this restaurant. A fourth customer gets the holiday email; the three the owner emailed are left out of it. The send screen's Recently sent to your customers shows the holiday email as RestauNax, for you and the owner's two sends as You, each with its people count; Coming up shows the scheduled holiday offer with its day."
       );
       const templateId = await anyMarketingTemplateId(adminToken);
       await addOptedInCustomer(ownerToken, tenant, `d_${runId}`);
@@ -534,15 +534,28 @@ test.describe(
         });
       });
 
-      await allure.step("HQ schedules another in 5 days", async () => {
+      await allure.step("HQ schedules another on a free day", async () => {
+        // The real holiday calendar reaches this restaurant too, and an email
+        // too close to another isn't listed (near New Year's a fixed day was
+        // taken). Coming up looks 14 days ahead.
+        const planned =
+          (await customerEmailsRaw(ownerToken, scope())).data.data?.upcoming ??
+          [];
+        const sendAt = [5, 6, 7, 8, 9, 10, 11, 12, 13]
+          .map((days) => Date.now() + days * 86_400_000)
+          .find((at) =>
+            planned.every(
+              (u) =>
+                Math.abs(at - Date.parse(u.sendAt)) >= spacingDays * 86_400_000
+            )
+          );
+        expect(sendAt, `no free day: ${JSON.stringify(planned)}`).toBeTruthy();
         const res = await createHolidayOfferRaw(adminToken, {
           name: holidaySoon.name,
           code: holidaySoon.code,
           restaurantIds: [tenant.restaurantId],
           templateId,
-          scheduledSendTime: new Date(
-            Date.now() + 5 * 86_400_000
-          ).toISOString(),
+          scheduledSendTime: new Date(sendAt ?? 0).toISOString(),
         });
         holidaySoon.eventId = res.data.event?.id ?? "";
         holidaySoon.couponId = res.data.event?.couponId ?? "";

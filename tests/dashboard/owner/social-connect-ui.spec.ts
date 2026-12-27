@@ -7,7 +7,7 @@
  * Facebook", "Connect with Instagram"); the Instagram door leaves for the fake
  * Meta dialog, a pick sends the owner back with the "Choose what to connect"
  * dialog, ticking the account and "Connect selected" connects it, and
- * Disconnect removes it again. The fake rows are removed in afterAll even if
+ * Disconnect on its row removes it and no other account. The fake rows are removed in afterAll even if
  * the test stops half way (only platformAccountId "fake-…").
  */
 import * as allure from "allure-js-commons";
@@ -17,8 +17,11 @@ import { acquireSuiteLock } from "../../../utils/suiteLock";
 import { readSharedState } from "../../../utils/testData";
 import { apiLogin } from "../../../utils/apiHelper";
 import {
+  confirmSession,
+  connectVia,
   disconnectFakeAccounts,
   isRealMetaLogin,
+  listAccounts,
   REAL_META_SKIP,
 } from "../../../utils/socialConnectApi";
 
@@ -55,7 +58,26 @@ test.describe("Owner — Social accounts: connect and disconnect through the fak
       await isRealMetaLogin(await tokenOf(), restaurantId),
       REAL_META_SKIP
     );
-    await disconnectFakeAccounts(await tokenOf(), restaurantId);
+    const token = await tokenOf();
+    await disconnectFakeAccounts(token, restaurantId);
+    // Another account is there first: the restaurant can also have a real one,
+    // and Disconnect must only ever be pressed on this test's own.
+    const other = await connectVia(
+      token,
+      "facebook",
+      restaurantId,
+      "severalPages"
+    );
+    const added = await confirmSession(token, other.connect ?? "", {
+      keys: ["page:fake-page-3"],
+    });
+    expect(added.status).toBe(200);
+    const accountIds = async () =>
+      ((await listAccounts(token, restaurantId)).data.data ?? [])
+        .map((a) => a.platformAccountId)
+        .sort();
+    const before = await accountIds();
+    expect(before).toContain("fake-page-3");
 
     await allure.step(
       "Open Social accounts on the seed restaurant",
@@ -110,7 +132,11 @@ test.describe("Owner — Social accounts: connect and disconnect through the fak
     });
 
     await allure.step("Disconnect it", async () => {
-      await page.getByRole("button", { name: "Disconnect" }).first().click();
+      await page
+        .locator(".MuiCard-root")
+        .filter({ hasText: "Fake IG 1" })
+        .getByRole("button", { name: "Disconnect" })
+        .click();
       const confirm = page.getByRole("dialog");
       await expect(confirm.getByText("Disconnect this account?")).toBeVisible();
       await confirm.getByRole("button", { name: "Disconnect" }).click();
@@ -118,6 +144,7 @@ test.describe("Owner — Social accounts: connect and disconnect through the fak
         timeout: 30_000,
       });
       await expect(page.getByText("Fake IG 1")).toHaveCount(0);
+      expect(await accountIds(), "every other account stays").toEqual(before);
     });
   });
 });
