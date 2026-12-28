@@ -76,6 +76,21 @@ export function savedCardForm(page: Page) {
   /** "Save my payment information" — only with a customer session. */
   const saveBox = () => frame.locator('input[name="savePayment"]');
 
+  /**
+   * Stripe Link in the form: its "checkout with Link" line and its own sign-up
+   * (email, phone number). Read it once a card number is typed: Stripe opens
+   * the sign-up then.
+   */
+  const link = (): Locator =>
+    frame
+      .getByText(/checkout with Link/i)
+      .or(
+        frame.locator(
+          'input[name="linkMobilePhone"], input[name="search-linkEmail"]'
+        )
+      )
+      .filter({ visible: true });
+
   /** The form is on screen and every saved card it holds is listed. */
   const ready = async (): Promise<void> => {
     await expect
@@ -191,5 +206,5 @@ export function savedCardForm(page: Page) {
     }).toPass({ timeout: 40_000 });
   };
 
-  return { ready, listed, row, pick, saveBox, tickSave, remove };
+  return { ready, listed, row, pick, saveBox, link, tickSave, remove };
 }

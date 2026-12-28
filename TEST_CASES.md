@@ -4901,14 +4901,14 @@ A signed-in customer can save a card in Stripe's payment form and pick it on the
 
 The same cases on both sites (`utils/savedCardCases.ts`). Serial, on the run's own restaurant with one new customer; every visit is a new browser.
 
-| Wind        | Lima       | What it checks                                                                                                                                                              |
-| ----------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **TC-2487** | **TC-L93** | Card 4242 with the save box ticked (it starts unticked); next order, the saved card is listed and pays the total shown, with the same stored card. Each order charged once. |
-| **TC-2488** | **TC-L94** | A guest who types the same phone number: no session in the answer, no saved card, no save box; the "We keep the card used for this order" line still shows.                 |
-| **TC-2489** | **TC-L95** | A saved 3D Secure card (…3184): bank check, Complete, confirmed, charged once.                                                                                              |
-| **TC-2490** | **TC-L96** | The restaurant passes the card fee on: a saved DEBIT card first shows the lower total, the second press charges exactly that, and the order has no fee.                     |
-| **TC-2491** | **TC-L97** | Remove 4242 in the form: the others stay, and it is gone on the next checkout.                                                                                              |
-| **TC-2492** | **TC-L98** | Switch off: no session, no saved cards, no save box, the line still shows, a typed card pays once.                                                                          |
+| Wind        | Lima       | What it checks                                                                                                                                                                                                  |
+| ----------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2487** | **TC-L93** | Card 4242 with the save box ticked (it starts unticked); next order, the saved card is listed and pays the total shown, with the same stored card. Each order charged once. No Stripe Link beside the save box. |
+| **TC-2488** | **TC-L94** | A guest who types the same phone number: no session in the answer, no saved card, no save box; the "We keep the card used for this order" line still shows, and Stripe Link is offered.                         |
+| **TC-2489** | **TC-L95** | A saved 3D Secure card (…3184): bank check, Complete, confirmed, charged once.                                                                                                                                  |
+| **TC-2490** | **TC-L96** | The restaurant passes the card fee on: a saved DEBIT card first shows the lower total, the second press charges exactly that, and the order has no fee.                                                         |
+| **TC-2491** | **TC-L97** | Remove 4242 in the form: the others stay, and it is gone on the next checkout.                                                                                                                                  |
+| **TC-2492** | **TC-L98** | Switch off: no session, no saved cards, no save box, the line still shows, a typed card pays once.                                                                                                              |
 
 ### `customer/20-saved-cards.spec.ts`, the API half
 
