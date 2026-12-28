@@ -114,6 +114,9 @@ async function payAndSave(
       expect(await form.listed(), "not saved yet").not.toContain(last4(card));
       await fillStripePaymentElement(v.page, card);
       await expect(form.saveBox(), "never ticked for them").not.toBeChecked();
+      // One way to save a card. Settled first: Link's sign-up opens late.
+      await v.page.waitForTimeout(3_000);
+      await expect(form.link(), "no Link beside our save box").toHaveCount(0);
       await form.tickSave();
       await ctx.site.pay(v.page);
       if (bankCheck) await answerStripe3ds(v.page, "COMPLETE");
@@ -169,6 +172,7 @@ export async function hiddenWhenSignedOut(
       await form.ready();
       expect(await form.listed()).toEqual([]);
       await expect(form.saveBox()).toHaveCount(0);
+      await expect(form.link().first(), "a guest keeps Link").toBeVisible();
     },
     guest
   );
