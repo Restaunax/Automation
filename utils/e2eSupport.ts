@@ -17,13 +17,22 @@ import { RELEASED_ON_QA } from "./releaseGate";
 
 type Json = Record<string, any>;
 
-let adminToken: Promise<string> | undefined;
+// An access token lasts about 15 minutes and a worker lives much longer, so
+// sign in again well before it runs out (TC-2401 met an expired one).
+const ADMIN_TOKEN_MAX_AGE_MS = 8 * 60_000;
+let adminToken: { value: Promise<string>; at: number } | undefined;
 
-const admin = (): Promise<string> =>
-  (adminToken ??= apiLogin(
-    process.env.ADMIN_EMAIL ?? "",
-    process.env.ADMIN_PASSWORD ?? ""
-  ).then((s) => s.accessToken));
+const admin = (): Promise<string> => {
+  if (!adminToken || Date.now() - adminToken.at > ADMIN_TOKEN_MAX_AGE_MS)
+    adminToken = {
+      at: Date.now(),
+      value: apiLogin(
+        process.env.ADMIN_EMAIL ?? "",
+        process.env.ADMIN_PASSWORD ?? ""
+      ).then((s) => s.accessToken),
+    };
+  return adminToken.value;
+};
 
 /** Run one action; throws unless the backend accepted it. */
 export async function e2e<T = Json>(
