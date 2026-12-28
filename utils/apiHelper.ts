@@ -3117,10 +3117,10 @@ export interface SeedOrderOpts {
   tax?: number;
   /** Honoured verbatim. */
   tip?: number;
-  /** Honoured only for DELIVERY/SHIPPING orders (and only when > 0). A
-   *  DELIVERY seed defaults to DEFAULT_SEED_DELIVERY_FEE: the backend refuses
-   *  a DELIVERY order without a fee (delivery_fee_missing). */
+  /** Skip the seed's own quote (quoteSeedDelivery) and send these instead:
+   *  only for tests ABOUT the fee. The server charges what it quoted. */
   deliveryFee?: number;
+  deliveryQuoteId?: string | null;
   total?: number;
   orderType?: "PICKUP" | "DELIVERY";
   /**
@@ -3152,6 +3152,57 @@ export interface SeedOrderOpts {
    * the backend default (not opted in).
    */
   emailMarketingOptIn?: boolean;
+}
+
+export interface SeedDeliveryQuote {
+  id: string;
+  /** Integer cents, as the server quoted it. */
+  feeCents: number;
+}
+
+/**
+ * A delivery price for an address, from the public quote endpoint. The
+ * restaurant must take deliveries: this never switches them on or off, because
+ * the shared restaurant is permanent and other tests and people use it. On your
+ * OWN throwaway restaurant call setCanAcceptDeliveriesAdminApi first.
+ */
+export async function quoteSeedDelivery(
+  restaurantId: string,
+  deliveryAddress: SeedDeliveryAddress
+): Promise<SeedDeliveryQuote> {
+  const res = await apiRequestRaw<{
+    data?: { quote?: { id?: string; fee?: number } };
+  }>("POST", "/api/delivery/quote", {
+    restaurantId,
+    deliveryAddress,
+    orderValue: 20,
+  });
+  const quote = res.data.data?.quote;
+  if (!res.ok || !quote?.id || !quote.fee)
+    throw new Error(
+      `No delivery price for ${deliveryAddress.street}, ${deliveryAddress.city} → ${res.status}: ${JSON.stringify(res.data)}`
+    );
+  return { id: quote.id, feeCents: quote.fee };
+}
+
+/**
+ * A delivery to the restaurant's own street: a real address, so the courier
+ * service can always price it (it refuses most made-up streets).
+ */
+export async function seedAddressAt(
+  accessToken: string,
+  restaurantId: string,
+  extra: Pick<SeedDeliveryAddress, "unit" | "deliveryNotes"> = {}
+): Promise<SeedDeliveryAddress> {
+  const { restaurant } = await apiRequest<{
+    restaurant?: {
+      address?: Partial<SeedDeliveryAddress>;
+    };
+  }>("GET", `/restaurant/restaurantId/${restaurantId}`, undefined, accessToken);
+  const { street, city, state, zipCode } = restaurant?.address ?? {};
+  if (!street || !city || !state || !zipCode)
+    throw new Error(`Restaurant ${restaurantId} has no complete address`);
+  return { ...extra, street, city, state, zipCode };
 }
 
 /**
@@ -3210,20 +3261,16 @@ export interface SeededOrder extends ApiOrder {
  *   • subtotal = the item's real DB price (claimed subtotal only has to clear
  *     the floor; a higher claim is ignored — TC-142 evidence 2026-07-11);
  *   • tax is RECOMPUTED from the restaurant's tax config (opts.tax ignored);
- *   • tip is honoured; deliveryFee is honoured only for DELIVERY and > 0;
+ *   • tip is honoured; the delivery fee is the one the server quoted;
  *   • total may include a processing fee if the restaurant opted in.
  * So the returned SeededOrder carries the recorded values — assert against
  * those (e.g. `formatCurrency(order.total)`), never a hand-computed sum.
  *
- * A DELIVERY seed always carries a NON-ZERO delivery fee (default
- * DEFAULT_SEED_DELIVERY_FEE): since RestauNax 2026-10-21
- * (Service/pricing/deliveryFeeGuard.ts, UBER_DIRECT.md "A DELIVERY order must
- * carry its quoted fee") order creation refuses a DELIVERY body with no fee
- * (400 `delivery_fee_missing`) — Uber never quotes $0, so a $0 fee means the
- * address was never priced. A fee with no quote id is still accepted (logged
- * as order_delivery_without_quote). The old 400 → retry-with-$0 fallback for
- * an unsupported delivery-tax state is gone too: delivery-fee tax is never
- * refused any more (78fd8f7ff), and $0 is now the refused value.
+ * A DELIVERY seed asks for a real delivery price first (quoteSeedDelivery),
+ * as a checkout does: the server charges the price it quoted for that address
+ * and refuses a fee it never gave (RestauNax UBER_DIRECT.md → Money). Its
+ * address must be near the restaurant (seedAddressAt) and the restaurant
+ * must take deliveries.
  *
  * Contact fields (firstName/lastName/email/phone/specialInstructions) are
  * persisted as an on-order snapshot AND on the Customer row, so search by any
@@ -3233,8 +3280,6 @@ export interface SeededOrder extends ApiOrder {
  * There is no order-delete API — seeded orders are permanent QA residue;
  * tests must assert on their OWN rows / on DELTAS, never absolute totals.
  */
-/** The delivery fee a DELIVERY seed carries when the caller names none. */
-export const DEFAULT_SEED_DELIVERY_FEE = 4.99;
 
 export async function createSeededOrder(
   ownerToken: string,
@@ -3259,7 +3304,17 @@ export async function createSeededOrder(
         lastName: opts.lastName ?? "Seed",
       };
 
-  const buildBody = (deliveryFee: number) => ({
+  let deliveryFee = opts.deliveryFee ?? 0;
+  let quoteId = opts.deliveryQuoteId ?? null;
+  if (orderType === "DELIVERY" && opts.deliveryFee === undefined) {
+    if (!opts.deliveryAddress)
+      throw new Error("A DELIVERY seed needs a deliveryAddress to price");
+    const quote = await quoteSeedDelivery(restaurantId, opts.deliveryAddress);
+    deliveryFee = quote.feeCents / 100;
+    quoteId = quote.id;
+  }
+
+  const body = {
     orderType,
     subtotal,
     tax,
@@ -3278,6 +3333,15 @@ export async function createSeededOrder(
       ? { specialInstructions: opts.specialInstructions }
       : {}),
     ...(opts.deliveryAddress ? { deliveryAddress: opts.deliveryAddress } : {}),
+    ...(quoteId
+      ? {
+          quoteDetails: {
+            id: quoteId,
+            provider: "UBER",
+            feeCents: Math.round(deliveryFee * 100),
+          },
+        }
+      : {}),
     ...(opts.emailMarketingOptIn !== undefined
       ? { emailMarketingOptIn: opts.emailMarketingOptIn }
       : {}),
@@ -3289,16 +3353,13 @@ export async function createSeededOrder(
         price: item.price,
       },
     ],
-  });
+  };
 
-  const requestedFee =
-    opts.deliveryFee ??
-    (orderType === "DELIVERY" ? DEFAULT_SEED_DELIVERY_FEE : 0);
-  const deliveryFeeApplied = orderType === "DELIVERY" && requestedFee > 0;
+  const deliveryFeeApplied = orderType === "DELIVERY" && deliveryFee > 0;
   const res = await apiRequestRaw<{ order?: SeededOrder } & SeededOrder>(
     "POST",
     `/api/order/new/restaurantId/${restaurantId}`,
-    buildBody(requestedFee)
+    body
   );
   if (!res.ok) {
     const detail =
