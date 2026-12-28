@@ -153,6 +153,12 @@ export const limaSite = (
     await lima.gotoMenu(slug());
     await lima.openItemModal(item.name);
     await lima.clickAddToCart();
+    // The item is in the cart before the page is left: the goto below drops a
+    // click the page has not handled yet, and the cart then opens empty.
+    await expect(lima.cartButton()).toHaveAccessibleName(
+      /^shopping cart with [1-9]\d* items?$/,
+      { timeout: 10_000 }
+    );
     await page.goto(limaUrl(slug(), "/cart"), {
       waitUntil: "domcontentloaded",
     });
