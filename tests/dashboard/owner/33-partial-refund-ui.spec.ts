@@ -37,7 +37,10 @@ import {
   createMenuItemFull,
   refundOrderRaw,
 } from "../../../utils/apiHelper";
-import { placePaidOnlineOrder } from "../../../utils/comboFoodSurfaces";
+import {
+  placePaidOnlineOrder,
+  waitForOrderPaid,
+} from "../../../utils/comboFoodSurfaces";
 import {
   activeDialog,
   DESKTOP,
@@ -143,6 +146,7 @@ test.describe("Partial refund from the dashboard (UI)", () => {
       ],
     });
     orderId = order.id;
+    await waitForOrderPaid(ownerToken, orderId);
     session = await loginViaUi(browser, tenant.email, tenant.password);
   });
 

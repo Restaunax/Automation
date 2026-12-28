@@ -58,7 +58,10 @@ import {
   stripeTestOnboardingRaw,
   type LooseJson,
 } from "../../../utils/apiHelper";
-import { placePaidOnlineOrder } from "../../../utils/comboFoodSurfaces";
+import {
+  placePaidOnlineOrder,
+  waitForOrderPaid,
+} from "../../../utils/comboFoodSurfaces";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD ?? "";
@@ -454,6 +457,7 @@ test.describe("Sales tax and reports agree with the orders (API)", () => {
         },
       ],
     });
+    await waitForOrderPaid(ownerToken, web.id);
     const full = await getOrderFullRaw(ownerToken, web.id);
     const beer = list((full.data as Rec).orderItems).find(
       (l) => l.menuItemId === items.Beer.id

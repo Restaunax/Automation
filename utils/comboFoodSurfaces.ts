@@ -1,5 +1,10 @@
 import { expect } from "@playwright/test";
-import { BACKEND_URL, apiRequestRaw, stripePublicRaw } from "./apiHelper";
+import {
+  BACKEND_URL,
+  apiRequestRaw,
+  getOrderFullRaw,
+  stripePublicRaw,
+} from "./apiHelper";
 import { pastPaymentLimit } from "./paymentLimit";
 import { fireStripeEvent } from "./stripeTestMode";
 
@@ -92,4 +97,29 @@ export async function placePaidOnlineOrder(
   if (String(confirmed.data.status) === "succeeded" && isLocalBackend())
     await fireStripeEvent("payment_intent.succeeded", String(piId));
   return { id: orderId, total: Number(placed.data.total), clientSecret };
+}
+
+/**
+ * Wait until the order counts as paid. On QA that happens when Stripe's
+ * `payment_intent.succeeded` webhook lands, a moment AFTER placePaidOnlineOrder
+ * returns. Call it before a refund: until then the refund answers 400 "Only
+ * completed payments can be refunded".
+ */
+export async function waitForOrderPaid(
+  ownerToken: string,
+  orderId: string
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        const r = await getOrderFullRaw(ownerToken, orderId);
+        return (r.data as { paymentStatus?: string } | null)?.paymentStatus;
+      },
+      {
+        message: `order ${orderId} is paid (Stripe's webhook landed)`,
+        timeout: 60_000,
+        intervals: [500, 1_000, 2_000, 5_000],
+      }
+    )
+    .toBe("COMPLETED");
 }

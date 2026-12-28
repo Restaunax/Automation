@@ -664,6 +664,17 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
     // Its own bookings, not TC-1220's: a retry runs on a fresh tenant.
     const paidGuest = `Paid Chip ES ${runId}`;
     const dueGuest = `Due Chip ES ${runId}`;
+    // TC-1223 leaves only rules for bigger parties, so a party of 2 would owe
+    // nothing here; on a fresh tenant the $20-a-guest rule is already there.
+    const quote = unwrap(
+      await depositQuoteOwnerRaw(t.token, t.restaurantId, atSeeded("19:00"), 2)
+    );
+    if (quote.amountCents === null) {
+      const rule = await createDepositRuleRaw(t.token, t.restaurantId, {
+        amountCents: 2000,
+      });
+      expect(rule.status, msg(rule.data)).toBe(201);
+    }
     await paidBooking(paidGuest, "19:00");
     const created = await createReservationOwnerRaw(t.token, t.restaurantId, {
       partySize: 2,
