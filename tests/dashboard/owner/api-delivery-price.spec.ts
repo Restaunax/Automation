@@ -105,7 +105,10 @@ test.describe("The delivery fee is the one we quoted", () => {
       deliveryQuoteId: quote.id,
     });
     expect(placed.deliveryFee).toBeCloseTo(quote.feeCents / 100, 2);
-    expect(placed.total).toBeGreaterThanOrEqual(10 + quote.feeCents / 100);
+    // In cents: 10 + 7.99 is 17.990000000000002 in floating point.
+    expect(Math.round(placed.total * 100)).toBeGreaterThanOrEqual(
+      1000 + quote.feeCents
+    );
   });
 
   test("TC-2541: one cent with a made-up quote, or with none, is refused", async () => {
