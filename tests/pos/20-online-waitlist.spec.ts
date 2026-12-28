@@ -145,8 +145,8 @@ test.describe("POS — Online waitlist (phase 4) @reservations-phase4", () => {
   test("TC-1236: without the add-on, the public status reads disabled (not an error) and a join or a pause answers 403 RESERVATIONS_NOT_ENABLED", async () => {
     // Apps read the status on launch: a restaurant that doesn't offer a
     // waitlist is not an error (RestauNax b09705706). Before that change the
-    // read answered 403 like the writes; that answer is accepted only until
-    // RELEASED_ON_QA.waitlistStatusWithoutAddon is flipped.
+    // read answered 403 like the writes; with
+    // RELEASED_ON_QA.waitlistStatusWithoutAddon on, that answer now fails.
     const status = await getPublicWaitlistRaw(bare.restaurantId, 2);
     if (status.status === 403 && !RELEASED_ON_QA.waitlistStatusWithoutAddon) {
       expect(errorCode(status.data)).toBe("RESERVATIONS_NOT_ENABLED");

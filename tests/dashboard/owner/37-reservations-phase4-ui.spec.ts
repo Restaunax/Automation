@@ -661,16 +661,39 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
 
   test("TC-1224: Spanish spot check — cards, preview, chips and dialog", async () => {
     const page = session.page;
+    // Its own bookings, not TC-1220's: a retry runs on a fresh tenant.
+    const paidGuest = `Paid Chip ES ${runId}`;
+    const dueGuest = `Due Chip ES ${runId}`;
+    await paidBooking(paidGuest, "19:00");
+    const created = await createReservationOwnerRaw(t.token, t.restaurantId, {
+      partySize: 2,
+      scheduledAt: atSeeded("19:15"),
+      guestName: dueGuest,
+      guestPhone: phone(),
+    });
+    expect(created.status, msg(created.data)).toBe(201);
     // The real selector: the account's saved language wins over localStorage.
-    const pickLanguage = async (current: RegExp, name: string) => {
-      await page.getByRole("button", { name: current }).first().click();
-      await page.getByRole("menuitem", { name }).click();
+    // The menu closes itself when the mouse leaves or the page redraws, so a
+    // lost click opens it again. Done only when the page is in Spanish.
+    const pickSpanish = async () => {
+      const spanishTab = page.getByRole("tab", { name: "Configuración" });
+      await expect(async () => {
+        if (await spanishTab.isVisible()) return;
+        await page
+          .getByRole("button", { name: /language/i })
+          .first()
+          .click({ timeout: 3_000 });
+        await page
+          .getByRole("menuitem", { name: "Español" })
+          .click({ timeout: 3_000 });
+        await expect(spanishTab).toBeVisible({ timeout: 5_000 });
+      }).toPass({ timeout: 45_000 });
     };
     await page.goto(
       `/restaurant/restaurantId/${t.restaurantId}/restaurantManagement?tab=reservations`
     );
-    await pickLanguage(/language/i, "Español");
     try {
+      await pickSpanish();
       await page.getByRole("tab", { name: "Configuración" }).click();
       await expect(page.getByTestId("deposits-card")).toContainText(
         /dep[oó]sito/i
@@ -688,18 +711,18 @@ test.describe("Owner — Reservations phase 4 UI @reservations-phase4", () => {
       await shot("18-spanish-settings");
 
       await page.getByRole("tab", { name: "Reservas del día" }).click();
-      await page.getByTestId("bookings-cross-search").fill("Chip");
+      await page.getByTestId("bookings-cross-search").fill("Chip ES");
       const results = page.getByTestId("bookings-search-results");
       const chip = results
         .getByRole("row")
-        .filter({ hasText: "Paid Chip" })
+        .filter({ hasText: paidGuest })
         .getByTestId("booking-row-deposit");
       await expect(chip).toBeVisible({ timeout: 10_000 });
       expect(await chip.innerText()).not.toMatch(/^Paid/);
       // Longer Spanish labels keep their amount: nothing clipped.
       const due = results
         .getByRole("row")
-        .filter({ hasText: "Due Chip" })
+        .filter({ hasText: dueGuest })
         .getByTestId("booking-row-deposit");
       await expect(due).toHaveText("Depósito pendiente $40");
       const clipped = await due

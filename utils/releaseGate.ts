@@ -189,7 +189,9 @@ export const RELEASED_ON_QA = {
   /** RestauNax test/review-request-e2e-support: the e2e actions
    *  `job-review-requests` (the sweep for one restaurant) and
    *  `review-request-read`. Flip once it is on QA. */
-  reviewRequestJob: false,
+  // On QA: every test behind this gate ran and passed in the nightly of
+  // 2026-12-28 (Automation run 52236851348), so a miss now fails.
+  reviewRequestJob: true,
   /** RestauNax feat/gift-cards-owner-ux (backend): GET config carries
    *  `canEditPlatformFields`; an owner PUT silently drops `isEnabled`,
    *  `allowCashFunding` and `allowPhysicalActivation` (RestauNax staff still
@@ -255,7 +257,9 @@ export const RELEASED_ON_QA = {
    *  RESERVATIONS_NOT_ENABLED (apps call it on launch). While this is false
    *  TC-1236 accepts the old 403 too; flip it once the backend is on QA and
    *  the 403 becomes a failure. */
-  waitlistStatusWithoutAddon: false,
+  // On QA: every test behind this gate ran and passed in the nightly of
+  // 2026-12-28 (Automation run 52236851348), so a miss now fails.
+  waitlistStatusWithoutAddon: true,
   /** RestauNax feat/deal-copies-late-promotions (backend,
    *  docs/features/DEAL_COPIES_AND_LATE_PROMOTIONS.md): `Deal.maxPerOrder`
    *  (owner CRUD, public /active, the deal_max_per_order refusal), the
@@ -471,7 +475,9 @@ export const RELEASED_ON_QA = {
    *  `{ locale, source: "choice" | "device" | "clear" }` and answers
    *  `localeChosen`. Flip once it is merged and deployed to QA and
    *  api-language.spec.ts (TC-2378..2382) is green there. */
-  languagePolicy: false,
+  // On QA: every test behind this gate ran and passed in the nightly of
+  // 2026-12-28 (Automation run 52236851348), so a miss now fails.
+  languagePolicy: true,
   /** RestauNax fix/sms-marketing-consent (backend): an app sign-up opts in to
    *  SMS marketing only when send-otp carries `smsMarketingOptIn: true`
    *  (before it, every sign-up was opted in); a promo card claim adds SMS
