@@ -1,6 +1,6 @@
 /**
  * 54-naxi-assistant.spec.ts — Naxi, the dashboard assistant (RestauNax
- * #1333, `/api/assistant`, "Ask Naxi"; TC-2547..2550). QA and local only: the
+ * #1333, `/api/assistant`, "Ask Naxi"; TC-2553..2556). QA and local only: the
  * backend mounts nothing in production.
  *
  * The answers come from a real AI model, so nothing here pins their wording.
@@ -81,7 +81,7 @@ test.describe("Naxi, the dashboard assistant", { tag: ["@naxi"] }, () => {
     await allure.label("feature", "Naxi assistant");
   });
 
-  test("TC-2547: only the restaurant's own people can use it: signed out 401, another owner 403, an empty question 400", async () => {
+  test("TC-2553: only the restaurant's own people can use it: signed out 401, another owner 403, an empty question 400", async () => {
     expect((await get(`/conversation?restaurantId=${rid}`)).status).toBe(401);
     const other = await get(
       `/conversation?restaurantId=${rid}`,
@@ -106,7 +106,7 @@ test.describe("Naxi, the dashboard assistant", { tag: ["@naxi"] }, () => {
     expect(await saved()).toMatchObject({ id: null, messages: [] });
   });
 
-  test("TC-2548: a how-to question is answered in a stream and saved; another owner can't read or continue it", async () => {
+  test("TC-2554: a how-to question is answered in a stream and saved; another owner can't read or continue it", async () => {
     const res = await fetch(`${BACKEND_URL}/api/assistant/chat`, {
       method: "POST",
       headers: {
@@ -165,7 +165,7 @@ test.describe("Naxi, the dashboard assistant", { tag: ["@naxi"] }, () => {
     expect(goOn.status, JSON.stringify(goOn.data)).toBe(403);
   });
 
-  test("TC-2549: a help article opens for its readers, and an unknown one is a 404", async () => {
+  test("TC-2555: a help article opens for its readers, and an unknown one is a 404", async () => {
     const one = await get(
       `/articles/${ARTICLE}?restaurantId=${rid}`,
       owner.accessToken
@@ -182,7 +182,7 @@ test.describe("Naxi, the dashboard assistant", { tag: ["@naxi"] }, () => {
     expect(none.status).toBe(404);
   });
 
-  test("TC-2550: Ask Naxi in the dashboard: the saved chat, a new chat, an answer with an article that opens, History", async ({
+  test("TC-2556: Ask Naxi in the dashboard: the saved chat, a new chat, an answer with an article that opens, History", async ({
     browser,
   }) => {
     session = await loginViaUi(browser, owner.email, owner.password ?? "");

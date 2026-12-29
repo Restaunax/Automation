@@ -213,8 +213,8 @@ Automation/
 │   │   │   ├── api-deals.spec.ts             # ✅ real — deals API contract on a per-run throwaway tenant: create math, qty-1 split, windows, /validate, /quote charge+upcharge, stats, bulk, chain, authz (TC-325..350, TC-508..522 + TC-539, TC-542 deal scheduling, TC-691..677 guided deal types, TC-705..687 slot matching + "buy any X, get one free"; 8 🔴 pins)
 │   │   │   ├── api-gift-cards-owner.spec.ts  # ✅ real, gated `ownerGiftCards` — owner gift card API: masked list/detail, tenancy, freeze/unfreeze, resend, settings, reports, home-food refusal (TC-2000..2012); owner UX follow-up, gated `giftCardsOwnerUx`: platform-only settings kept on an owner PUT, written by RestauNax staff, stock paging (TC-2051..2053), unfinished Stripe setup refuses a card sale (TC-2055); fixture: fresh tenants, the web card sold at the seed restaurant
 │   │   │   ├── api-gift-card-disputes.spec.ts# ⏳ gated `e2eGiftCardDispute` — a disputed gift card purchase lands on the holder, money held not owed, Disputes screen (TC-2047..2049); throwaway restaurant with a chargeable Stripe test account, the card bought with a held payment (`gift-card-disputed-payment`)
-│   │   │   ├── 53-owner-app-email-links.spec.ts # ✅ real @email — owner emails open the Owner app: association files, the morning summary's links, the browser fallback (TC-2544..2546)
-│   │   │   ├── 54-naxi-assistant.spec.ts     # ✅ real @naxi — Ask Naxi: who may use it, a streamed answer that is saved and private, help articles, the panel (TC-2547..2550)
+│   │   │   ├── 53-owner-app-email-links.spec.ts # ✅ real @email — owner emails open the Owner app: association files, the morning summary's links, the browser fallback (TC-2550..2552)
+│   │   │   ├── 54-naxi-assistant.spec.ts     # ✅ real @naxi — Ask Naxi: who may use it, a streamed answer that is saved and private, help articles, the panel (TC-2553..2556)
 │   │   │   ├── api-gift-cards-chain.spec.ts  # ✅ real, gated `ownerGiftCards` — chain find-anywhere, holder money, settlement, chain reports + CSV, chain shell incl. sold-at captions + settlement report (TC-2015..2023, TC-2046)
 │   │   │   ├── 41-gift-cards-ui.spec.ts      # ✅ real, gated `ownerGiftCards` — owner Gift cards tab UI: find, freeze, settings (platform rows read-only for owners), reports, Back, ES, manager (TC-2037..2045); no settlement tab on a standalone restaurant, gated `giftCardsOwnerUxDashboard` (TC-2054); fixture: fresh tenant, imported cards only
 │   │   │   ├── 20-supply-shop.spec.ts        # ✅ real — Print Shop (owner): product offered gift-cards-on-or-off, estimate range + place with NO charge, designStarted email + CTA, proof changes/approve (409 on stale), admin finalise → Awaiting payment + Pay link, cancel, on-behalf order (TC-446..455)
@@ -708,6 +708,23 @@ token answers 401 once the server fix is deployed).
 | TC-2364 | A promo card prints one of the restaurant's own coupons (works at checkout); another restaurant's coupon is refused                                                                                         | API   |
 | TC-2365 | Business card: money with a limit of the cards ordered that a customer can claim, a new coupon that works at checkout, and a plain card with no offer                                                       | API   |
 | TC-2366 | A card removed from the cart is turned off (listed OFF, scan and claim refused)                                                                                                                             | API   |
+
+---
+
+## Business card colours and custom designs (RestauNax `feat/business-card-previews`, 2026-12)
+
+An owner can print a business card in colours chosen for that card, or ask us
+to design one. A custom design costs extra: HQ prices it only after the owner
+approves the design, and nothing is charged until the owner approves the price.
+`dashboard/owner/api-business-card-custom.spec.ts`, gated on
+`businessCardCustom`.
+
+| TC      | Case                                                                                                   | Layer |
+| ------- | ------------------------------------------------------------------------------------------------------ | ----- |
+| TC-2544 | Own colours accepted; white or a non-colour refused with a readable message, nothing added             | API   |
+| TC-2545 | A custom request with no description is refused                                                        | API   |
+| TC-2546 | Custom card: ordered, proof, change asked, new proof; HQ cannot price it before the design is approved | API   |
+| TC-2547 | Design approved, then its price waits for the owner; not paid, not in production                       | API   |
 
 ---
 

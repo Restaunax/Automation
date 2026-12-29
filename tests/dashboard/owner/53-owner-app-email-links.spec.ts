@@ -1,6 +1,6 @@
 /**
  * 53-owner-app-email-links.spec.ts — a button in an owner's email opens the
- * Restaunax Owner app, or the same dashboard page without it (TC-2544..2546).
+ * Restaunax Owner app, or the same dashboard page without it (TC-2550..2552).
  *
  * RestauNax #1360 / #1361 (docs/features/OWNER_APP_LINKS.md): the link is
  * `<dashboard>/open/owner<dashboard path>?…&appRoute=<app screen>`. A phone
@@ -57,7 +57,7 @@ test.describe("Owner emails open the Owner app", () => {
     await allure.label("feature", "Owner app links in emails");
   });
 
-  test("TC-2544: the dashboard tells iPhone and Android that only /open/owner links belong to the Owner app", async () => {
+  test("TC-2550: the dashboard tells iPhone and Android that only /open/owner links belong to the Owner app", async () => {
     const apple = await association("apple-app-site-association");
     expect(apple.applinks.details).toEqual([
       {
@@ -116,7 +116,7 @@ test.describe("Owner emails open the Owner app", () => {
       await deleteTestRestaurant(t.adminToken, t.restaurantId).catch(() => {});
     });
 
-    test("TC-2545: the morning summary's button carries the dashboard page and the app screen, untracked", async () => {
+    test("TC-2551: the morning summary's button carries the dashboard page and the app screen, untracked", async () => {
       const { restaurantId, ownerEmail, token } = t!;
       // Morning at the restaurant, whatever the hour here, so a booking ten
       // hours from now is tonight.
@@ -170,7 +170,7 @@ test.describe("Owner emails open the Owner app", () => {
       );
     });
 
-    test("TC-2546: without the app the link opens that dashboard page, and an odd link never leaves the site", async ({
+    test("TC-2552: without the app the link opens that dashboard page, and an odd link never leaves the site", async ({
       browser,
     }) => {
       const { restaurantId, ownerEmail, ownerPassword } = t!;

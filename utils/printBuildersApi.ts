@@ -493,6 +493,8 @@ export function addBusinessCardToCartRaw(
       address?: string;
       website?: string;
     };
+    /** Colours for this card only; left out = the restaurant's own. */
+    colors?: { primary: string; secondary?: string | null };
     offer?: CardOffer | null;
   }
 ): Promise<
@@ -506,6 +508,31 @@ export function addBusinessCardToCartRaw(
   return apiRequestRaw(
     "POST",
     `/restaurant/${restaurantId}/business-card/cart`,
+    body,
+    token
+  );
+}
+
+/**
+ * POST /restaurant/:id/business-card/custom — "none of these designs": the
+ * owner describes a card and our designer makes it. Goes in the cart like any
+ * other card; its design is priced only after the owner approves it.
+ */
+export function requestCustomBusinessCardRaw(
+  token: string,
+  restaurantId: string,
+  body: { variantId: string; quantity: number; look?: string; text?: string }
+): Promise<
+  RawResponse<
+    PrintEnvelope<{ orderId: string }> & {
+      errorCode?: string;
+      message?: string;
+    }
+  >
+> {
+  return apiRequestRaw(
+    "POST",
+    `/restaurant/${restaurantId}/business-card/custom`,
     body,
     token
   );
