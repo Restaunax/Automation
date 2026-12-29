@@ -532,7 +532,7 @@ export const RELEASED_ON_QA = {
    *  designer (`POST /restaurant/:id/business-card/custom`), its own price
    *  after the design is approved, and colours for one card. Flip once it is
    *  on QA and TC-2544..2547 are green. */
-  businessCardCustom: false,
+  businessCardCustom: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
