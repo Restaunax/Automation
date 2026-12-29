@@ -414,6 +414,10 @@ export interface FinaliseDraftLine {
   estimatedTotalLow: number | null;
   estimatedTotalHigh: number | null;
   unitCost: number;
+  /** Custom designs only (RestauNax feat/business-card-previews). */
+  customDesign?: boolean;
+  designFee?: number | null;
+  ownerApprovesPrice?: boolean;
 }
 
 export interface FinaliseDraftPackage {
@@ -465,6 +469,8 @@ export interface FinaliseBody {
     orderId: string;
     unitPrice?: number | null;
     unitCost?: number | null;
+    /** What a custom design costs on top of the cards. */
+    designFee?: number | null;
     comp?: { reason: string } | null;
   }[];
   packages: {

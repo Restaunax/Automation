@@ -81,3 +81,10 @@ export const giftCardPassingPdf = (): Buffer =>
 /** US Letter — the wrong size for every card product, so preflight WARNs on pageSize (advisory: the printer is the authority on size). */
 export const letterPdf = (): Buffer =>
   buildFlatPdf({ widthPt: 612, heightPt: 792 });
+
+/** A 3.5 × 2 in business card with bleed, that preflight lets through. */
+export const businessCardPdf = (): Buffer =>
+  buildFlatPdf({
+    widthPt: (3.5 + 2 * BLEED_IN) * PT_PER_IN,
+    heightPt: (2 + 2 * BLEED_IN) * PT_PER_IN,
+  });

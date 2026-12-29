@@ -528,6 +528,11 @@ export const RELEASED_ON_QA = {
   /** Template-lima feat/app-problems: the same on the ordering site. Flip
    *  once it is on QA and TC-L106..L109 are green. */
   appProblemsLima: true,
+  /** RestauNax feat/business-card-previews: a business card made by our
+   *  designer (`POST /restaurant/:id/business-card/custom`), its own price
+   *  after the design is approved, and colours for one card. Flip once it is
+   *  on QA and TC-2544..2547 are green. */
+  businessCardCustom: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -545,6 +550,8 @@ const REASON: Record<ReleasePart, string> = {
     "Saved cards at checkout (Template-wind feat/saved-cards-checkout) are not on this website yet: the payment step has no card-kept-notice",
   savedCardsLima:
     "Saved cards at checkout (Template-lima feat/saved-cards-checkout) are not on this ordering site yet: the payment step has no card-kept-notice",
+  businessCardCustom:
+    "Custom business cards and card colours (RestauNax feat/business-card-previews) are not on this environment yet: the business card setup has no brandColors",
   smsConsentBackend:
     "SMS marketing consent (RestauNax fix/sms-marketing-consent) is not on this environment yet: an app sign-up without smsMarketingOptIn is still opted in to SMS marketing",
   smsConsentWind:
@@ -1889,4 +1896,21 @@ export async function probeSavedCardsBackend(
     config.status === 200 &&
     typeof config.data?.data?.webEnabled === "boolean"
   );
+}
+
+/**
+ * Are custom business cards and card colours deployed? The builder's setup
+ * carries `brandColors` only with the change. Read-only.
+ */
+export async function probeBusinessCardCustom(
+  token: string,
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ data?: { brandColors?: unknown } }>(
+    "GET",
+    `/restaurant/${restaurantId}/business-card`,
+    undefined,
+    token
+  );
+  return res.status === 200 && res.data?.data?.brandColors !== undefined;
 }

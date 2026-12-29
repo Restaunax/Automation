@@ -709,6 +709,23 @@ token answers 401 once the server fix is deployed).
 
 ---
 
+## Business card colours and custom designs (RestauNax `feat/business-card-previews`, 2026-12)
+
+An owner can print a business card in colours chosen for that card, or ask us
+to design one. A custom design costs extra: HQ prices it only after the owner
+approves the design, and nothing is charged until the owner approves the price.
+`dashboard/owner/api-business-card-custom.spec.ts`, gated on
+`businessCardCustom`.
+
+| TC      | Case                                                                                                   | Layer |
+| ------- | ------------------------------------------------------------------------------------------------------ | ----- |
+| TC-2544 | Own colours accepted; white or a non-colour refused with a readable message, nothing added             | API   |
+| TC-2545 | A custom request with no description is refused                                                        | API   |
+| TC-2546 | Custom card: ordered, proof, change asked, new proof; HQ cannot price it before the design is approved | API   |
+| TC-2547 | Design approved, then its price waits for the owner; not paid, not in production                       | API   |
+
+---
+
 ## Marketplace orders: Uber Eats orders in RestauNax (RestauNax `feat/marketplace-stage-1`, 2026-12)
 
 A restaurant's Uber Eats orders arrive in RestauNax (dashboard, POS) instead of
