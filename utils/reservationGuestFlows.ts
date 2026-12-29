@@ -157,6 +157,16 @@ export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
     // Date, party, time. Pick the date by its position in the strip.
     const dates = page.getByRole("radiogroup", { name: /date/i });
     await dates.waitFor({ state: "visible", timeout: 30_000 });
+    // The strip starts on the browser's own day and moves to the restaurant's
+    // once the server answers. They differ in the evening for a browser on UTC
+    // (CI), so wait for the restaurant's day: a click before that books a day
+    // later.
+    // The third chip tells: the first two can read "Today" and "Tomorrow".
+    const third = Number(localDateKey(t.timeZone, 2).slice(8));
+    await expect(dates.getByRole("radio").nth(2)).toHaveText(
+      new RegExp(`(^|\\D)${third}(\\D|$)`),
+      { timeout: 20_000 }
+    );
     await dates.getByRole("radio").nth(daysAhead).click();
     await page
       .getByRole("radiogroup", { name: /party/i })
