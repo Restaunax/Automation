@@ -105,15 +105,13 @@ export function tabletGiftCardRaw<T = LooseJson>(
  * Buy a card online the way a guest's browser does: PaymentIntent from the
  * backend, confirmed through Stripe's publishable key with a test token, then
  * `/api/gift-cards/purchase` with the client secret (so the code is revealed
- * even when the webhook minted the card first). `tok_createDispute` makes the
- * charge dispute itself a few seconds later.
+ * even when the webhook minted the card first).
  */
 export async function buyGiftCardOnline(
   pk: string,
   restaurantId: string,
   amount: number,
   opts: {
-    cardToken?: "tok_visa" | "tok_createDispute";
     recipientEmail?: string;
   } = {}
 ): Promise<{ code: string; giftCardId: string; paymentIntentId: string }> {
@@ -139,7 +137,7 @@ export async function buyGiftCardOnline(
 
   const pm = await stripePublicRaw(publishableKey, "POST", "/payment_methods", {
     type: "card",
-    "card[token]": opts.cardToken ?? "tok_visa",
+    "card[token]": "tok_visa",
   });
   expect(pm.status, JSON.stringify(pm.data)).toBe(200);
   const confirmed = await stripePublicRaw(

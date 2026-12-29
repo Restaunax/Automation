@@ -6,21 +6,36 @@
  * retry; cancelling outside and inside the window; changing the booking; add to
  * calendar.
  *
- * The dev server is pinned to the tenant in .reservation-guest-tenant.tmp.json
- * (scripts/mint-reservation-guest-tenant.ts, RUNNING_TESTS.md); without that file
- * the tests skip. The Stripe checks go through the backend's test support
- * (utils/e2eSupport.ts). Set E2E_SHOT_DIR for screenshots.
+ * Each file mints its own restaurant with a real Stripe test account. The site
+ * itself is the deployed one: wind is pinned per page (pinWind answers its
+ * /api/config), lima is opened under the restaurant's own ordering slug. The
+ * Stripe checks go through the backend's test support (utils/e2eSupport.ts).
+ * Set E2E_SHOT_DIR for screenshots.
  */
-import * as fs from "fs";
 import * as path from "path";
 import { type FrameLocator, type Page } from "@playwright/test";
 import { test, expect } from "../fixtures/base";
+import { pinWind, windUrl } from "../pages/customer/WindAccount";
+import { limaUrl } from "../pages/lima/LimaAccount";
 import {
+  createTableOwnerRaw,
+  deactivateTabletDevice,
+  deleteTestRestaurant,
+  ensureOrderingSlug,
   getManagedReservationRaw,
   getPublicAvailabilityRaw,
+  putReservationSettingsOwnerRaw,
 } from "./apiHelper";
 import { localDateKey } from "./dealSchedule";
-import { type Phase4Tenant, unwrap } from "./reservationPhase4Api";
+import { e2eSupportPresent } from "./e2eSupport";
+import { requireRelease } from "./releaseGate";
+import {
+  createDepositRuleRaw,
+  mintPhase4Tenant,
+  msg,
+  type Phase4Tenant,
+  unwrap,
+} from "./reservationPhase4Api";
 import { STRIPE_CARDS, STRIPE_DEFAULTS } from "./stripeCards";
 import {
   fireStripeEvent,
@@ -29,26 +44,30 @@ import {
 } from "./stripeTestMode";
 import { generateGuestPhone, generateRunId } from "./testData";
 
-const TENANT_FILE = path.resolve(
-  __dirname,
-  "..",
-  ".reservation-guest-tenant.tmp.json"
-);
-
-const loadTenant = (): (Phase4Tenant & { runId: string }) | null => {
-  if (!fs.existsSync(TENANT_FILE)) return null;
-  return JSON.parse(fs.readFileSync(TENANT_FILE, "utf8"));
-};
+const READY = !!process.env.ADMIN_EMAIL && !!process.env.ADMIN_PASSWORD;
 
 export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
-  const tenant = loadTenant();
-  const ready = !!tenant;
+  let tenant: Phase4Tenant | undefined;
+  /** The restaurant's path on the ordering host (lima only). */
+  let slug = "";
+  /** The backend's test support is there (probed once in beforeAll). */
+  let support = false;
   const runId = generateRunId();
   let seq = app === "wind" ? 1000 : 2000;
   const phone = () => generateGuestPhone(runId, ++seq);
   const tc = (n: number) => `TC-${firstTc + n}`;
   /** Every test books its own time: a different hour per test and per app. */
   let hour = app === "wind" ? 9 : 15;
+
+  /** Open a page of this restaurant's site. */
+  const open = async (page: Page, to: "/waitlist" | "/reservations") => {
+    if (app === "lima") {
+      await page.goto(limaUrl(slug, to));
+      return;
+    }
+    await pinWind(page, { restaurantId: tenant!.restaurantId });
+    await page.goto(windUrl(to));
+  };
 
   const shot = async (page: Page, name: string) => {
     const dir = process.env.E2E_SHOT_DIR;
@@ -128,7 +147,7 @@ export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
     }: { slotIndex?: number; guestPhone?: string } = {}
   ): Promise<{ guestName: string; slotLabel: string }> => {
     const t = tenant!;
-    await page.goto("/reservations");
+    await open(page, "/reservations");
     const date = localDateKey(t.timeZone, daysAhead);
     const avail = unwrap(
       await getPublicAvailabilityRaw(t.restaurantId, date, 2)
@@ -203,15 +222,60 @@ export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
 
   test.describe(`Guest (${app}) — reservations phase 4 @reservations-phase4`, () => {
     test.describe.configure({ timeout: 180_000 });
-    test.skip(
-      !ready,
-      "Needs a pinned dev server + Stripe test mode: scripts/mint-reservation-guest-tenant.ts (RUNNING_TESTS.md)"
-    );
+    test.skip(!READY, "ADMIN creds needed (the file mints its own tenant)");
+
+    test.beforeAll(async () => {
+      test.setTimeout(5 * 60_000);
+      if (!READY) return;
+      support = await e2eSupportPresent();
+      if (!support) return;
+      tenant = await mintPhase4Tenant(runId, {
+        label: `guest${app}`,
+        stripe: true,
+        maxPartiesPerSlot: 50,
+      });
+      const { token, restaurantId, adminToken } = tenant;
+      // Several tables: the bookings must not compete for one.
+      for (let i = 0; i < 6; i++) {
+        const table = await createTableOwnerRaw(token, restaurantId, {
+          name: `Guest ${runId}-${i}`,
+          capacity: 4,
+        });
+        expect(table.status, msg(table.data)).toBe(201);
+      }
+      const on = await putReservationSettingsOwnerRaw(token, restaurantId, {
+        onlineWaitlistEnabled: true,
+        depositsEnabled: true,
+      });
+      expect(on.ok, msg(on.data)).toBe(true);
+      const rule = await createDepositRuleRaw(token, restaurantId, {
+        amountCents: 2000,
+      });
+      expect(rule.status, msg(rule.data)).toBe(201);
+      if (app === "lima")
+        slug = await ensureOrderingSlug(
+          adminToken,
+          "restaurant",
+          restaurantId,
+          `auto-guest-${runId}`
+        );
+    });
+
+    test.beforeEach(() => requireRelease("e2eSupport", support));
+
+    test.afterAll(async () => {
+      if (!tenant) return;
+      const { adminToken, restaurantId, deviceId } = tenant;
+      await deactivateTabletDevice(adminToken, restaurantId, deviceId).catch(
+        () => {}
+      );
+      await deleteTestRestaurant(adminToken, restaurantId).catch(() => {});
+    });
 
     test(`${tc(0)}: join the waitlist → place and quote → the status page → leave the line`, async ({
       page,
     }) => {
-      await page.goto("/waitlist");
+      await open(page, "/waitlist");
       const party = page.getByRole("radiogroup", { name: /party/i });
       await party.waitFor({ state: "visible", timeout: 30_000 });
       await shot(page, "wl-1-party");
@@ -233,8 +297,7 @@ export function defineGuestFlows(app: "wind" | "lima", firstTc: number): void {
       await shot(page, "wl-4-status");
       const view = await managed(token);
       expect(view.kind).toBe("WAITLIST");
-      // Not always #1: the wind and lima flows can share one tenant and run in
-      // parallel. What matters is that the page shows the server's place.
+      // What matters is that the page shows the server's place.
       expect(view.placeInLine).toBeGreaterThanOrEqual(1);
       await expect(
         page.getByText(new RegExp(`#${view.placeInLine}\\b`)).first()

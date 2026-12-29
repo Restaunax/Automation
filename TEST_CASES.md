@@ -5007,3 +5007,24 @@ No browser and no card: the POS is played through its API on a per-run throwaway
 | **TC-2541** | One cent with a made-up quote id, or with no quote, is refused with "The delivery price for this address has changed". |
 | **TC-2542** | A quote for another address does not price this one.                                                                   |
 | **TC-2543** | An order without a known quote is priced by the server and goes through when the customer was shown at least that.     |
+
+## TC-2544 → TC-2546 — Owner emails open the Owner app (RestauNax #1360, #1361)
+
+| ID          | What it proves                                                                                                              |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2544** | The dashboard tells iPhones and Android phones that only `/open/owner/…` links belong to the Owner app.                     |
+| **TC-2545** | The morning summary email's buttons carry the dashboard page and the app screen, and the mail service doesn't rewrite them. |
+| **TC-2546** | Without the app, the link opens that dashboard page in the browser; a tampered link never leaves our site.                  |
+
+**Not covered here:** the phone handing the link to an installed app. Tap a button in a real email on a phone (`docs/features/OWNER_APP_LINKS.md` in `restaunax`).
+
+## TC-2547 → TC-2550 — Naxi, the dashboard assistant (RestauNax #1333)
+
+| ID          | What it proves                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2547** | Only the restaurant's own people can use it: signed out and other owners are refused, and an empty question is refused.             |
+| **TC-2548** | A how-to question gets an answer, the chat is saved, and another owner can't read or continue it.                                   |
+| **TC-2549** | A help article opens; an unknown one is "not found".                                                                                |
+| **TC-2550** | In the dashboard: Ask Naxi shows the saved chat, a new chat works, the answer links an article that opens, and History lists chats. |
+
+**Not covered here:** voice calls and the changes Naxi makes after "Do it" (sold out, pause orders). The wording of answers is never checked: a real AI model writes them.

@@ -170,6 +170,10 @@ export const RELEASED_ON_QA = {
    *  named test-support actions the reservation and receipt specs use instead
    *  of a local database (utils/e2eSupport.ts). Flip once it is on QA. */
   e2eSupport: true,
+  /** RestauNax feat/e2e-gift-card-dispute: the test action
+   *  `gift-card-disputed-payment`, which TC-2047..2049 buy their card with.
+   *  Flip once it is on QA. */
+  e2eGiftCardDispute: false,
   sendReceipt: true,
   /** RestauNax feat/send-receipt (dashboard): Order details offers
    *  "Download receipt" and "Send receipt". Flip once it is on QA. */
@@ -626,6 +630,8 @@ const REASON: Record<ReleasePart, string> = {
     "Books offboarding (RestauNax feat/books-offboarding) is not on this environment yet — /api/accounting/:id/past answers 404",
   e2eSupport:
     "E2E test support (RestauNax feat/e2e-test-support, PR #1226) is not on this environment yet: POST /api/e2e/sms-texts answers 404",
+  e2eGiftCardDispute:
+    "The gift card dispute test action (RestauNax feat/e2e-gift-card-dispute) is not on this environment yet: POST /api/e2e/gift-card-disputed-payment answers 404",
   sendReceipt:
     "Send any receipt (RestauNax feat/send-receipt) is not on this environment yet: /api/order/statistics/:id/receipt-sends answers 404",
   sendReceiptDashboard:

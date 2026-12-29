@@ -79,6 +79,30 @@ export const e2eSupportPresent = (): Promise<boolean> =>
 export const e2eSupportOn = async (): Promise<boolean> =>
   RELEASED_ON_QA.e2eSupport || (await e2eSupportPresent());
 
+/**
+ * Is `gift-card-disputed-payment` on this backend? Asked with no input, which
+ * the action refuses before it does anything (400); an unknown action is 404.
+ */
+export const giftCardDisputePresent = async (): Promise<boolean> =>
+  (
+    await apiRequestRaw(
+      "POST",
+      "/api/e2e/gift-card-disputed-payment",
+      {},
+      await admin()
+    )
+  ).status === 400;
+
+/**
+ * A gift card payment that is only held, on the test card Stripe disputes once
+ * it is captured. Buying the card with it captures the money.
+ */
+export const heldGiftCardPayment = (restaurantId: string, amount: number) =>
+  e2e<{ paymentIntentId: string; clientSecret: string; status: string }>(
+    "gift-card-disputed-payment",
+    { restaurantId, amount }
+  );
+
 // ── Restaurant ──────────────────────────────────────────────────────────────
 
 export const setRestaurantTimeZone = (restaurantId: string, timeZone: string) =>
