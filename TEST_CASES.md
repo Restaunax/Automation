@@ -5007,3 +5007,16 @@ No browser and no card: the POS is played through its API on a per-run throwaway
 | **TC-2541** | One cent with a made-up quote id, or with no quote, is refused with "The delivery price for this address has changed". |
 | **TC-2542** | A quote for another address does not price this one.                                                                   |
 | **TC-2543** | An order without a known quote is priced by the server and goes through when the customer was shown at least that.     |
+
+## TC-2544 → TC-2547 — Business cards in the owner's colours, and custom designs (RestauNax `feat/business-card-previews`)
+
+Gated on `businessCardCustom` (probe: the builder's setup carries `brandColors`). `tests/dashboard/owner/api-business-card-custom.spec.ts`.
+
+| ID          | What it proves                                                                                                                                                                    |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2544** | A card goes into the cart in its own main and second colour. White, or a value that is not a colour, is refused with a readable message and adds nothing.                         |
+| **TC-2545** | A custom card request with no description of the look is refused.                                                                                                                 |
+| **TC-2546** | A custom card is ordered with nothing charged, comes back as a proof, goes back for a change and returns as a new proof. HQ cannot price it before the owner approves the design. |
+| **TC-2547** | Once the design is approved, the price (cards + design + shipping) waits for the owner's approval: not paid, not in production.                                                   |
+
+**Not covered here:** the payment after the owner approves the price (Stripe), and how each design looks when printed.
