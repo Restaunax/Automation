@@ -140,15 +140,12 @@ charge and its webhook. They get them from the backend's test support
 - `--grep-invert @slow` skips TC-1297, which waits up to 5 minutes for the real
   sweep.
 
-**Guest flows** (`tests/customer/14-*`, `tests/customer-lima/19-*`) still need a
-template dev server pinned to one tenant, so they run locally only:
+**Guest flows** (`tests/customer/14-*`, `tests/customer-lima/19-*`) mint their own
+restaurant and run against the deployed websites, so they need nothing special:
 
 ```bash
-npx tsx scripts/mint-reservation-guest-tenant.ts   # prints its id
-# template-wind:  NEXT_PUBLIC_RESTAURANT_ID=<id> NEXT_PUBLIC_API_URL=http://localhost:9000 npx next dev -p 3411
-# template-lima:  VITE_REACT_APP_RESTAURANT_ID=<id> VITE_REACT_APP_BACKEND_URL=http://localhost:9000 npx vite --port 5411 --strictPort
-TEMPLATE_WIND_URL=http://localhost:3411 LIMA_ORDERING_URL=http://localhost:5411 \
-  npx playwright test tests/customer/14-* tests/customer-lima/19-*
+npx playwright test --project=customer --project=customer-lima \
+  tests/customer/14-reservations tests/customer-lima/19-
 ```
 
 Set `E2E_SHOT_DIR` to keep screenshots.

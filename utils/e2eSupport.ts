@@ -17,13 +17,22 @@ import { RELEASED_ON_QA } from "./releaseGate";
 
 type Json = Record<string, any>;
 
-let adminToken: Promise<string> | undefined;
+// An access token lasts about 15 minutes and a worker lives much longer, so
+// sign in again well before it runs out (TC-2401 met an expired one).
+const ADMIN_TOKEN_MAX_AGE_MS = 8 * 60_000;
+let adminToken: { value: Promise<string>; at: number } | undefined;
 
-const admin = (): Promise<string> =>
-  (adminToken ??= apiLogin(
-    process.env.ADMIN_EMAIL ?? "",
-    process.env.ADMIN_PASSWORD ?? ""
-  ).then((s) => s.accessToken));
+const admin = (): Promise<string> => {
+  if (!adminToken || Date.now() - adminToken.at > ADMIN_TOKEN_MAX_AGE_MS)
+    adminToken = {
+      at: Date.now(),
+      value: apiLogin(
+        process.env.ADMIN_EMAIL ?? "",
+        process.env.ADMIN_PASSWORD ?? ""
+      ).then((s) => s.accessToken),
+    };
+  return adminToken.value;
+};
 
 /** Run one action; throws unless the backend accepted it. */
 export async function e2e<T = Json>(
@@ -69,6 +78,30 @@ export const e2eSupportPresent = (): Promise<boolean> =>
  */
 export const e2eSupportOn = async (): Promise<boolean> =>
   RELEASED_ON_QA.e2eSupport || (await e2eSupportPresent());
+
+/**
+ * Is `gift-card-disputed-payment` on this backend? Asked with no input, which
+ * the action refuses before it does anything (400); an unknown action is 404.
+ */
+export const giftCardDisputePresent = async (): Promise<boolean> =>
+  (
+    await apiRequestRaw(
+      "POST",
+      "/api/e2e/gift-card-disputed-payment",
+      {},
+      await admin()
+    )
+  ).status === 400;
+
+/**
+ * A gift card payment that is only held, on the test card Stripe disputes once
+ * it is captured. Buying the card with it captures the money.
+ */
+export const heldGiftCardPayment = (restaurantId: string, amount: number) =>
+  e2e<{ paymentIntentId: string; clientSecret: string; status: string }>(
+    "gift-card-disputed-payment",
+    { restaurantId, amount }
+  );
 
 // ── Restaurant ──────────────────────────────────────────────────────────────
 

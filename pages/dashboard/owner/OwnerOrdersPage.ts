@@ -441,7 +441,10 @@ export const createOwnerOrdersPage = (page: Page) => {
       page.waitForResponse((r) => {
         if (
           !/\/api\/order\/statistics\/management\//.test(r.url()) ||
-          r.request().method() !== "GET"
+          r.request().method() !== "GET" ||
+          // An expired access token answers 401 and the dashboard asks again
+          // with a fresh one: read that answer (TC-248).
+          r.status() === 401
         )
           return false;
         return predicate(new URL(r.url()).searchParams);
@@ -479,7 +482,8 @@ export const createOwnerOrdersPage = (page: Page) => {
       page.waitForResponse(
         (r) =>
           /\/api\/order\/statistics\/cancel\//.test(r.url()) &&
-          r.request().method() === "PUT"
+          r.request().method() === "PUT" &&
+          r.status() !== 401 // refreshed and sent again, as above
       ),
       trigger(),
     ]);
@@ -498,6 +502,7 @@ export const createOwnerOrdersPage = (page: Page) => {
         (r) =>
           /\/api\/order\/statistics\/restaurantId\//.test(r.url()) &&
           r.request().method() === "GET" &&
+          r.status() !== 401 && // refreshed and asked again, as above
           (!startDate ||
             new URL(r.url()).searchParams.get("startDate") === startDate)
       ),

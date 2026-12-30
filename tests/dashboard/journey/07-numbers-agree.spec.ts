@@ -76,7 +76,10 @@ import {
   partnerApiRaw,
   type LooseJson,
 } from "../../../utils/apiHelper";
-import { placePaidOnlineOrder } from "../../../utils/comboFoodSurfaces";
+import {
+  placePaidOnlineOrder,
+  waitForOrderPaid,
+} from "../../../utils/comboFoodSurfaces";
 import { DESKTOP, expectHumanText } from "../../../utils/humanQa";
 
 const ADMIN_EMAIL = process.env.ADMIN_EMAIL ?? "";
@@ -255,6 +258,7 @@ test.describe("Journey 7 — one closed day reads the same everywhere", () => {
     if (!settled.ok)
       throw new Error(`[journey-7] T1 cash: ${JSON.stringify(settled.data)}`);
 
+    await waitForOrderPaid(owner, web.id);
     const refund = await refundOrderRaw(owner, web.id, {
       amount: 4.28,
       reason: "The fries were cold",

@@ -377,3 +377,14 @@ export function splitDayAroundNow(
 /** Why splitDayAroundNow returned null, for a test.skip reason. */
 export const NO_ROOM_FOR_SPLIT_DAY =
   "too close to midnight on the restaurant's clock to fit two open windows around now (works from about 00:50 to 22:00 local)";
+
+/** A zone where it is `hour` o'clock now, so the time of day is what a test
+ * needs. Minutes stay the real ones; tests leave an hour or more of slack. */
+export const zoneAtLocalHour = (hour: number): string => {
+  let offset = hour - new Date().getUTCHours();
+  if (offset < -12) offset += 24;
+  if (offset > 14) offset -= 24;
+  if (offset === 0) return "Etc/GMT";
+  // POSIX sign: Etc/GMT+5 is five hours BEHIND UTC.
+  return offset > 0 ? `Etc/GMT-${offset}` : `Etc/GMT+${-offset}`;
+};
