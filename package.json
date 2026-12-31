@@ -23,6 +23,7 @@
     "test:deal-copies": "playwright test --grep @deal-copies",
     "test:found-on-google": "playwright test --grep @found-on-google",
     "test:search-console": "playwright test --grep @search-console",
+    "test:google-screen": "playwright test --grep @google-screen",
     "test:customer-account": "playwright test --grep @customer-account",
     "test:print-builders": "playwright test --grep @print-builders",
     "test:reservations-audit": "playwright test --grep @reservations-audit",

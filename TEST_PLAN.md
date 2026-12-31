@@ -173,6 +173,7 @@ Automation/
 │   │   │   ├── hq-notices.spec.ts            # ⏳ HQ notices (TC-1980 → TC-1989): permission gate, audience count, real send + unsubscribe/resubscribe, service/legal, test send, schedule-cancel, Send a notice; gated on hqNotices
 │   │   │   ├── app-problems.spec.ts          # ✅ HQ > Errors > App errors (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
 │   │   │   ├── website-google-status.spec.ts # HQ > Domains > On Google (TC-2562 → TC-2564): a saved domain registers by itself and shows its pages, a domain not pointed at us waits, one out of search is left alone, owner refused; gated on searchConsole
+│   │   │   ├── google-screen.spec.ts         # ⏳ HQ > Marketing > Google (TC-2565 → TC-2568): pick a listing, Google's value beside ours, set aside + undo, a gone listing is Urgent, Check now, team Grader, owner refused, old SEO rankings links; gated on googleScreen
 │   │   │   └── chains.spec.ts                # ✅ real — grid loads (TC-181), admin creates a chain via the real UI flow (TC-223), link/unlink contract on the persistent Automation Chain (TC-323/324)
 │   │   ├── owner/                            # feature tests, owner as primary actor (shared screens)
 │   │   │   ├── 01-restaurant-list.spec.ts    # ✅ real
@@ -255,7 +256,7 @@ Automation/
 │   │   ├── 23-payment-release-api.spec.ts    # ✅ POST /api/stripe/payment-intent/release (TC-2497 → TC-2500); gated on savedCardsBackend
 │   │   ├── 16-deal-copies.spec.ts            # ✅ wind deal copies (TC-2114 → TC-2117): Add another → two entries, Edit/Remove one copy, limit per order, "Your cart qualifies for …"; gated on dealCopiesWind (+ dealCopies)
 │   │   ├── 24-app-problems-wind.spec.ts      # ✅ wind reports checkout problems (TC-2513 → TC-2517): order create 500 → one report, nothing personal, HQ row; order create hangs → wind's 10 s timeout is the one report; card step hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsWind
-│   │   ├── 25-found-on-google.spec.ts        # ⏳ what wind tells Google (TC-2557 → TC-2561): own title + address per page, ended deal 404, full deal listing without code deals, readable deal links, old ranking check off; gated on foundOnGoogle + foundOnGoogleWind
+│   │   ├── 25-found-on-google.spec.ts        # ⏳ what wind tells Google (TC-2557 → TC-2560): own title + address per page, ended deal 404, full deal listing without code deals, readable deal links; gated on foundOnGoogle + foundOnGoogleWind
 │   │   └── 15-split-hours.spec.ts            # ⏳ wind on a split day (TC-2020 → TC-2023): hero + hours table in the break, checkout offers only dinner, ASAP inside a window, leaves ASAP when the window closes; gated on splitHours + splitHoursWind
 │   └── customer-lima/                        # PROJECT: customer-lima (embedded template-lima storefront)
 │       ├── 13-deals.spec.ts                  # ✅ real — Lima deals render/build/checkout payload + later-today, "2 × <item>" step with per-unit Customize rows (TC-L60..L63, TC-893)
@@ -1456,6 +1457,11 @@ tests run in **every** invocation — including the nightly.
   `feat/search-console`): `tests/dashboard/admin/website-google-status.spec.ts`,
   gated by `RELEASED_ON_QA.searchConsole` (on since 2026-12-31; the QA backend
   needs `SEARCH_CONSOLE_PROVIDER=fake`). `npm run test:search-console`.
+
+- `@google-screen` — HQ > Marketing > Google, which replaced SEO rankings
+  (RestauNax `feat/google-hq-screen`): `tests/dashboard/admin/google-screen.spec.ts`,
+  gated by `RELEASED_ON_QA.googleScreen` (off until it is green on QA; the QA
+  backend needs `GOOGLE_PLACES_PROVIDER=fake`). `npm run test:google-screen`.
 
 - `@deal-copies` — deal copies and late promotions (RestauNax + template-wind
   `feat/deal-copies-late-promotions`): `tests/dashboard/owner/api-deal-copies.spec.ts`,

@@ -5042,7 +5042,7 @@ Gated on `businessCardCustom` (probe: the builder's setup carries `brandColors`)
 
 **Not covered here:** voice calls and the changes Naxi makes after "Do it" (sold out, pause orders). The wording of answers is never checked: a real AI model writes them.
 
-## TC-2557 → TC-2561 — Found on Google: what a restaurant's website tells Google
+## TC-2557 → TC-2560 — Found on Google: what a restaurant's website tells Google
 
 `tests/customer/25-found-on-google.spec.ts` (RestauNax + Template-wind `feat/found-on-google`, `restaunax` `docs/features/FOUND_ON_GOOGLE.md`). Gates `foundOnGoogle` + `foundOnGoogleWind`.
 
@@ -5052,7 +5052,8 @@ Gated on `businessCardCustom` (probe: the builder's setup carries `brandColors`)
 | **TC-2558** | A deal that isn't there answers 404 and the guest reads "This deal has ended", with a way to the menu.                                        |
 | **TC-2559** | The website's full listing has a deal that runs on another day and never one that needs a code; the answer the apps use is unchanged.         |
 | **TC-2560** | A deal opens from the menu at a readable address, by an old link with the full id, and by its code; without the code its name is never shown. |
-| **TC-2561** | The old ranking check is off and answers a sentence.                                                                                          |
+
+TC-2561 went with the old ranking check it tested (2026-12-31).
 
 **Not covered here:** a site that search engines may list (index mark, sitemap lines). The QA website's host has indexing off and must keep it off; Template-wind's own tests cover it.
 
@@ -5067,3 +5068,16 @@ Gated on `businessCardCustom` (probe: the builder's setup carries `brandColors`)
 | **TC-2564** | An owner (403) and nobody signed in (401) can neither read nor check.                                                  |
 
 **Not covered here:** the real Google. QA uses a pretend one; the first run in production is a step in the release note.
+
+## TC-2565 → TC-2568 — HQ > Marketing > Google
+
+`tests/dashboard/admin/google-screen.spec.ts` (RestauNax `feat/google-hq-screen`, `restaunax` `docs/features/FOUND_ON_GOOGLE.md`). Gate `googleScreen`.
+
+| ID          | What it proves                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2565** | HQ picks a restaurant's listing by searching, sees Google's phone number beside ours, marks it as fine with a note and undoes that. |
+| **TC-2566** | A listing Google no longer has is Urgent, first to fix in the list, and can't be set aside; Back keeps the search.                  |
+| **TC-2567** | Check now answers; the team's Google Grader report shows and is kept.                                                               |
+| **TC-2568** | An owner (403) and nobody signed in (401) can do none of it; old links to SEO rankings open this screen.                            |
+
+**Not covered here:** the real Google, and the weekly check (RestauNax's integration tests cover it).
