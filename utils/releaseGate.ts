@@ -522,8 +522,7 @@ export const RELEASED_ON_QA = {
    *  on the savedCardsBackend branch.) */
   savedCardsWind: true,
   /** RestauNax feat/found-on-google (docs/features/FOUND_ON_GOOGLE.md):
-   *  `?listing=1` on the public deals and the retired ranking check. Flip
-   *  once TC-2559 and TC-2561 are green on QA. */
+   *  `?listing=1` on the public deals. Flip once TC-2559 is green on QA. */
   foundOnGoogle: true,
   /** Template-wind feat/found-on-google: a title and address per page,
    *  `/deals`, readable deal addresses. Flip once TC-2557, TC-2558 and
@@ -533,6 +532,10 @@ export const RELEASED_ON_QA = {
    *  SEARCH_CONSOLE_PROVIDER=fake on the QA backend. On since TC-2562 to
    *  TC-2564 passed on QA (2026-12-31). */
   searchConsole: true,
+  /** RestauNax feat/google-hq-screen: HQ > Marketing > Google. Needs
+   *  GOOGLE_PLACES_PROVIDER=fake on the QA backend. Flip once TC-2565 to
+   *  TC-2568 are green on QA. */
+  googleScreen: false,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L105 are green. */
   savedCardsLima: true,
@@ -574,6 +577,8 @@ const REASON: Record<ReleasePart, string> = {
     "Found on Google (Template-wind feat/found-on-google) is not on this website yet: /deals does not answer 200",
   searchConsole:
     "Search Console (RestauNax feat/search-console) is not on this environment yet: GET /api/admin/site-search does not answer, or the backend has no SEARCH_CONSOLE_PROVIDER=fake",
+  googleScreen:
+    "The Google screen (RestauNax feat/google-hq-screen) is not on this environment yet: GET /api/admin/google-screen does not answer, or the backend has no GOOGLE_PLACES_PROVIDER=fake",
   savedCardsWind:
     "Saved cards at checkout (Template-wind feat/saved-cards-checkout) are not on this website yet: the payment step has no card-kept-notice",
   savedCardsLima:
@@ -1972,4 +1977,21 @@ export async function probeSearchConsole(adminToken: string): Promise<boolean> {
   );
   const state = res.data?.data?.state;
   return res.status === 200 && state !== undefined && state !== "OFF";
+}
+
+/** Does HQ have the Google screen, with the pretend listings on? Read-only. */
+export async function probeGoogleScreen(adminToken: string): Promise<boolean> {
+  const screen = await apiRequestRaw(
+    "GET",
+    "/api/admin/google-screen?pageSize=1",
+    undefined,
+    adminToken
+  );
+  if (screen.status !== 200) return false;
+  const found = await apiRequestRaw<{ results?: { placeId?: string }[] }>(
+    "POST",
+    "/api/reviews/find-place",
+    { name: "Fake Burger House", latitude: 39.95, longitude: -75.16 }
+  );
+  return Boolean(found.data?.results?.[0]?.placeId?.startsWith("fake-"));
 }

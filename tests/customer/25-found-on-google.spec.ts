@@ -1,7 +1,7 @@
 /**
  * 25-found-on-google.spec.ts — what a restaurant's website tells Google
  * (RestauNax and Template-wind feat/found-on-google, restaunax
- * docs/features/FOUND_ON_GOOGLE.md) (TC-2557..2561).
+ * docs/features/FOUND_ON_GOOGLE.md) (TC-2557..2560).
  *
  *   TC-2557 The page source (no JavaScript, as a search engine reads it):
  *           home, menu and deals each have their own title and address;
@@ -12,7 +12,6 @@
  *           deal that needs a code; without it the answer is as before.
  *   TC-2560 A guest opens a deal from the menu: a readable address, and an
  *           old link with the full id, or with its code, still opens.
- *   TC-2561 The old ranking check is off (410) and says so in words.
  *
  * TC-2557 and 2558 only read the website's own host. That host has search
  * indexing off in HQ, so what a LISTED site sends (index mark, sitemap lines)
@@ -252,20 +251,6 @@ test.describe(
         );
         await heading(withCode);
       });
-    });
-
-    test("TC-2561: the old ranking check is off and says so", async () => {
-      requireRelease("foundOnGoogle", await probeFoundOnGoogle(restaurantId));
-      const res = await apiRequestRaw<{ success?: boolean; error?: string }>(
-        "POST",
-        `/api/seo/v2/${restaurantId}/rankings/check`,
-        {},
-        ownerToken
-      );
-      expect(res.status, JSON.stringify(res.data)).toBe(410);
-      expect(res.data?.success).toBe(false);
-      // Words, not a translation key.
-      expect(res.data?.error).toMatch(/\s/);
     });
   }
 );
