@@ -529,6 +529,10 @@ export const RELEASED_ON_QA = {
    *  `/deals`, readable deal addresses. Flip once TC-2557, TC-2558 and
    *  TC-2560 are green on QA. */
   foundOnGoogleWind: true,
+  /** RestauNax feat/search-console: HQ > Domains > On Google. Needs
+   *  SEARCH_CONSOLE_PROVIDER=fake on the QA backend. Flip once TC-2562 to
+   *  TC-2564 are green on QA. */
+  searchConsole: false,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L105 are green. */
   savedCardsLima: true,
@@ -568,6 +572,8 @@ const REASON: Record<ReleasePart, string> = {
     "Found on Google (RestauNax feat/found-on-google) is not on this environment yet: GET /api/deals/restaurant/:id/active?listing=1 does not say `listing: true`",
   foundOnGoogleWind:
     "Found on Google (Template-wind feat/found-on-google) is not on this website yet: /deals does not answer 200",
+  searchConsole:
+    "Search Console (RestauNax feat/search-console) is not on this environment yet: GET /api/admin/site-search does not answer, or the backend has no SEARCH_CONSOLE_PROVIDER=fake",
   savedCardsWind:
     "Saved cards at checkout (Template-wind feat/saved-cards-checkout) are not on this website yet: the payment step has no card-kept-notice",
   savedCardsLima:
@@ -1954,4 +1960,16 @@ export async function probeFoundOnGoogle(
 export async function probeFoundOnGoogleWind(): Promise<boolean> {
   const res = await fetch(`${TEMPLATE_WIND_URL}/deals`).catch(() => null);
   return res?.status === 200;
+}
+
+/** Does HQ have the Google status, with the pretend Google on? Read-only. */
+export async function probeSearchConsole(adminToken: string): Promise<boolean> {
+  const res = await apiRequestRaw<{ data?: { state?: string } }>(
+    "GET",
+    "/api/admin/site-search?host=probe.restaunax.com",
+    undefined,
+    adminToken
+  );
+  const state = res.data?.data?.state;
+  return res.status === 200 && state !== undefined && state !== "OFF";
 }
