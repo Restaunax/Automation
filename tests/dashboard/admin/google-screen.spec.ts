@@ -320,7 +320,7 @@ test.describe("HQ — Google @google-screen", () => {
         results.getByRole("row", { name: /^\/menu / })
       ).toBeVisible();
       // Registered today: there is no month before to compare with.
-      await expect(results).toContainText("isn't the full 28 days");
+      await expect(results).toContainText("may not be the full 28 days");
       await expect(results).not.toContainText("28 days before");
 
       await saveDomain(`e2e-noresults-${slug}.restaunax.com`);
