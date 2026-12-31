@@ -22,6 +22,7 @@
     "test:split-hours": "playwright test --grep @split-hours",
     "test:deal-copies": "playwright test --grep @deal-copies",
     "test:found-on-google": "playwright test --grep @found-on-google",
+    "test:search-console": "playwright test --grep @search-console",
     "test:customer-account": "playwright test --grep @customer-account",
     "test:print-builders": "playwright test --grep @print-builders",
     "test:reservations-audit": "playwright test --grep @reservations-audit",

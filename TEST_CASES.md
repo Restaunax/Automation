@@ -5055,3 +5055,15 @@ Gated on `businessCardCustom` (probe: the builder's setup carries `brandColors`)
 | **TC-2561** | The old ranking check is off and answers a sentence.                                                                                          |
 
 **Not covered here:** a site that search engines may list (index mark, sitemap lines). The QA website's host has indexing off and must keep it off; Template-wind's own tests cover it.
+
+## TC-2562 → TC-2564 — A website's Google status in HQ
+
+`tests/dashboard/admin/website-google-status.spec.ts` (RestauNax `feat/search-console`, `restaunax` `docs/features/FOUND_ON_GOOGLE.md`). Gate `searchConsole`.
+
+| ID          | What it proves                                                                                                         |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **TC-2562** | Saving a primary domain registers it with Google by itself; HQ shows how many pages Google has and why one is missing. |
+| **TC-2563** | A domain that doesn't point at us yet waits and says so; one kept out of search says that and offers no check.         |
+| **TC-2564** | An owner (403) and nobody signed in (401) can neither read nor check.                                                  |
+
+**Not covered here:** the real Google. QA uses a pretend one; the first run in production is a step in the release note.
