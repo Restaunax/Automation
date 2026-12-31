@@ -533,9 +533,9 @@ export const RELEASED_ON_QA = {
    *  TC-2564 passed on QA (2026-12-31). */
   searchConsole: true,
   /** RestauNax feat/google-hq-screen: HQ > Marketing > Google. Needs
-   *  RestauNax fix/pretend-listings-on-qa too. Flip once TC-2565 to TC-2568
-   *  are green on QA. */
-  googleScreen: false,
+   *  RestauNax fix/pretend-listings-on-qa too. On since TC-2565 to TC-2568
+   *  passed on QA (2026-12-31). */
+  googleScreen: true,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L105 are green. */
   savedCardsLima: true,
