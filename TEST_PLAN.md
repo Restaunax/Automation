@@ -254,6 +254,7 @@ Automation/
 │   │   ├── 23-payment-release-api.spec.ts    # ✅ POST /api/stripe/payment-intent/release (TC-2497 → TC-2500); gated on savedCardsBackend
 │   │   ├── 16-deal-copies.spec.ts            # ✅ wind deal copies (TC-2114 → TC-2117): Add another → two entries, Edit/Remove one copy, limit per order, "Your cart qualifies for …"; gated on dealCopiesWind (+ dealCopies)
 │   │   ├── 24-app-problems-wind.spec.ts      # ✅ wind reports checkout problems (TC-2513 → TC-2517): order create 500 → one report, nothing personal, HQ row; order create hangs → wind's 10 s timeout is the one report; card step hangs → NO_RESPONSE; reporting endpoint blocked / hanging → a paid order still completes; gated on appProblems + appProblemsWind
+│   │   ├── 25-found-on-google.spec.ts        # ⏳ what wind tells Google (TC-2557 → TC-2561): own title + address per page, ended deal 404, full deal listing without code deals, readable deal links, old ranking check off; gated on foundOnGoogle + foundOnGoogleWind
 │   │   └── 15-split-hours.spec.ts            # ⏳ wind on a split day (TC-2020 → TC-2023): hero + hours table in the break, checkout offers only dinner, ASAP inside a window, leaves ASAP when the window closes; gated on splitHours + splitHoursWind
 │   └── customer-lima/                        # PROJECT: customer-lima (embedded template-lima storefront)
 │       ├── 13-deals.spec.ts                  # ✅ real — Lima deals render/build/checkout payload + later-today, "2 × <item>" step with per-unit Customize rows (TC-L60..L63, TC-893)
@@ -1444,6 +1445,11 @@ tests run in **every** invocation — including the nightly.
   `tests/customer/15-split-hours.spec.ts`, gated by `RELEASED_ON_QA.splitHours` /
   `splitHoursDashboard` / `splitHoursLima` / `splitHoursWind` (all off
   until the branches are on QA). `npm run test:split-hours`.
+
+- `@found-on-google` — what a restaurant's website tells Google (RestauNax +
+  Template-wind `feat/found-on-google`): `tests/customer/25-found-on-google.spec.ts`,
+  gated by `RELEASED_ON_QA.foundOnGoogle` / `foundOnGoogleWind` (both off until
+  the branches are on QA). `npm run test:found-on-google`.
 
 - `@deal-copies` — deal copies and late promotions (RestauNax + template-wind
   `feat/deal-copies-late-promotions`): `tests/dashboard/owner/api-deal-copies.spec.ts`,
