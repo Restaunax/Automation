@@ -244,7 +244,14 @@ test.describe("HQ — Google @google-screen", () => {
         ["GET", `/${restaurantId}`, undefined],
         ["POST", `/${restaurantId}/check`, {}],
         ["PUT", `/${restaurantId}/listing`, { placeId: "fake-hours" }],
+        ["GET", `/${restaurantId}/grade`, undefined],
         ["POST", `/${restaurantId}/grade`, {}],
+        ["POST", `/${restaurantId}/findings/${restaurantId}/set-aside`, {}],
+        [
+          "DELETE",
+          `/${restaurantId}/findings/${restaurantId}/set-aside`,
+          undefined,
+        ],
       ] as const) {
         const res = await apiRequestRaw(method, `${API}${path}`, body, token);
         expect(res.status, `${method} ${path}`).toBe(status);
