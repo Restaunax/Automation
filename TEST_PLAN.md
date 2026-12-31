@@ -172,7 +172,7 @@ Automation/
 │   │   │   ├── affiliate-commission.spec.ts  # ✅ real — affiliate commission plan: approval dialog hints + live example (TC-1107), after-window ≥ share refused on the field (TC-1108), program defaults pre-fill the next approval (TC-1109), terminate needs an outcome / Pay what was earned recorded (TC-1110), terminated Edit disabled (TC-1111); gated @affiliate-commission
 │   │   │   ├── hq-notices.spec.ts            # ⏳ HQ notices (TC-1980 → TC-1989): permission gate, audience count, real send + unsubscribe/resubscribe, service/legal, test send, schedule-cancel, Send a notice; gated on hqNotices
 │   │   │   ├── app-problems.spec.ts          # ✅ HQ > Errors > App errors (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
-│   │   │   ├── website-google-status.spec.ts # ⏳ HQ > Domains > On Google (TC-2562 → TC-2564): a saved domain registers by itself and shows its pages, a domain not pointed at us waits, one out of search is left alone, owner refused; gated on searchConsole
+│   │   │   ├── website-google-status.spec.ts # HQ > Domains > On Google (TC-2562 → TC-2564): a saved domain registers by itself and shows its pages, a domain not pointed at us waits, one out of search is left alone, owner refused; gated on searchConsole
 │   │   │   └── chains.spec.ts                # ✅ real — grid loads (TC-181), admin creates a chain via the real UI flow (TC-223), link/unlink contract on the persistent Automation Chain (TC-323/324)
 │   │   ├── owner/                            # feature tests, owner as primary actor (shared screens)
 │   │   │   ├── 01-restaurant-list.spec.ts    # ✅ real
@@ -1454,8 +1454,8 @@ tests run in **every** invocation — including the nightly.
 
 - `@search-console` — a website's Google status in HQ > Domains (RestauNax
   `feat/search-console`): `tests/dashboard/admin/website-google-status.spec.ts`,
-  gated by `RELEASED_ON_QA.searchConsole` (off until it is on QA with
-  `SEARCH_CONSOLE_PROVIDER=fake`). `npm run test:search-console`.
+  gated by `RELEASED_ON_QA.searchConsole` (on since 2026-12-31; the QA backend
+  needs `SEARCH_CONSOLE_PROVIDER=fake`). `npm run test:search-console`.
 
 - `@deal-copies` — deal copies and late promotions (RestauNax + template-wind
   `feat/deal-copies-late-promotions`): `tests/dashboard/owner/api-deal-copies.spec.ts`,
