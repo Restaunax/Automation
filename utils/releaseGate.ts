@@ -524,11 +524,11 @@ export const RELEASED_ON_QA = {
   /** RestauNax feat/found-on-google (docs/features/FOUND_ON_GOOGLE.md):
    *  `?listing=1` on the public deals and the retired ranking check. Flip
    *  once TC-2559 and TC-2561 are green on QA. */
-  foundOnGoogle: false,
+  foundOnGoogle: true,
   /** Template-wind feat/found-on-google: a title and address per page,
    *  `/deals`, readable deal addresses. Flip once TC-2557, TC-2558 and
    *  TC-2560 are green on QA. */
-  foundOnGoogleWind: false,
+  foundOnGoogleWind: true,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L105 are green. */
   savedCardsLima: true,

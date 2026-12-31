@@ -1448,8 +1448,8 @@ tests run in **every** invocation — including the nightly.
 
 - `@found-on-google` — what a restaurant's website tells Google (RestauNax +
   Template-wind `feat/found-on-google`): `tests/customer/25-found-on-google.spec.ts`,
-  gated by `RELEASED_ON_QA.foundOnGoogle` / `foundOnGoogleWind` (both off until
-  the branches are on QA). `npm run test:found-on-google`.
+  gated by `RELEASED_ON_QA.foundOnGoogle` / `foundOnGoogleWind` (both on:
+  green on QA 2026-12-31). `npm run test:found-on-google`.
 
 - `@deal-copies` — deal copies and late promotions (RestauNax + template-wind
   `feat/deal-copies-late-promotions`): `tests/dashboard/owner/api-deal-copies.spec.ts`,
