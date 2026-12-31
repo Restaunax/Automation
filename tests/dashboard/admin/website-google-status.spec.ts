@@ -114,6 +114,18 @@ test.describe("HQ — a website on Google @search-console", () => {
     browser,
   }) => {
     await saveDomain(good);
+    // Before anybody presses anything: the website already has Google's tag.
+    await expect
+      .poll(
+        async () => {
+          const res = await apiRequestRaw<{
+            data?: { googleVerification?: string | null };
+          }>("GET", `/api/public/site?host=${good}`);
+          return res.data?.data?.googleVerification ?? null;
+        },
+        { timeout: 20_000 }
+      )
+      .not.toBeNull();
     const page = await loginAsHq(browser);
     const card = await openDomain(page, good);
     await card.getByRole("button", { name: "Check now" }).click();
