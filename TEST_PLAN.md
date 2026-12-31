@@ -173,7 +173,7 @@ Automation/
 │   │   │   ├── hq-notices.spec.ts            # ⏳ HQ notices (TC-1980 → TC-1989): permission gate, audience count, real send + unsubscribe/resubscribe, service/legal, test send, schedule-cancel, Send a notice; gated on hqNotices
 │   │   │   ├── app-problems.spec.ts          # ✅ HQ > Errors > App errors (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
 │   │   │   ├── website-google-status.spec.ts # HQ > Domains > On Google (TC-2562 → TC-2564): a saved domain registers by itself and shows its pages, a domain not pointed at us waits, one out of search is left alone, owner refused; gated on searchConsole
-│   │   │   ├── google-screen.spec.ts         # ✅ HQ > Marketing > Google (TC-2565 → TC-2568): pick a listing, Google's value beside ours, set aside + undo, a gone listing is Urgent, Check now, team Grader, owner refused, old SEO rankings links; gated on googleScreen
+│   │   │   ├── google-screen.spec.ts         # ✅ HQ > Marketing > Google (TC-2565 → TC-2569): pick a listing, Google's value beside ours, set aside + undo, a gone listing is Urgent, Check now, team Grader, owner refused, old SEO rankings links, a website's search results; gated on googleScreen
 │   │   │   └── chains.spec.ts                # ✅ real — grid loads (TC-181), admin creates a chain via the real UI flow (TC-223), link/unlink contract on the persistent Automation Chain (TC-323/324)
 │   │   ├── owner/                            # feature tests, owner as primary actor (shared screens)
 │   │   │   ├── 01-restaurant-list.spec.ts    # ✅ real

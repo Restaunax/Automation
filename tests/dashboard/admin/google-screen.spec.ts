@@ -1,7 +1,7 @@
 /**
  * google-screen.spec.ts — HQ > Marketing > Google, which replaced SEO rankings
  * (RestauNax feat/google-hq-screen, docs/features/FOUND_ON_GOOGLE.md).
- * TC-2565 → TC-2568. Tag `@google-screen`.
+ * TC-2565 → TC-2569. Tag `@google-screen`.
  *
  *   TC-2565  HQ picks a restaurant's listing and sees what differs, Google's
  *            value beside ours; "This is fine" needs a note, and can be undone
@@ -10,11 +10,15 @@
  *   TC-2567  Check now, and the team's own Google Grader report
  *   TC-2568  only HQ: an owner gets 403 everywhere, no token 401; old links to
  *            SEO rankings open this screen
+ *   TC-2569  search results: nothing until the website is registered with
+ *            Google, then the numbers, searches and pages; no answer from
+ *            Google is said, never shown as zero
  *
  * QA runs the real Google, but this file never asks it: a search that starts
  * with "Fake" finds the pretend listings, their "fake-..." ids are answered by
  * the backend itself, and the id picks the answer ("gone" = Google doesn't
- * know it any more). Everything runs on a throwaway restaurant.
+ * know it any more). Search Console is a pretend one on QA, and the domain
+ * picks the answer ("noresults" in it = no numbers). Everything runs on a throwaway restaurant.
  *
  * Gated: RELEASED_ON_QA.googleScreen.
  */
@@ -156,7 +160,8 @@ test.describe("HQ — Google @google-screen", () => {
 
     await allure.step("Google's value stands beside ours", async () => {
       await expect(phone).toContainText("Correct the phone number");
-      await expect(phone).toContainText("Our team");
+      // The owner looks after their own Google profile.
+      await expect(phone).toContainText("Owner, since");
       await expect(
         phone.getByRole("columnheader", { name: "Google Maps" })
       ).toBeVisible();
@@ -244,6 +249,7 @@ test.describe("HQ — Google @google-screen", () => {
         ["GET", `/${restaurantId}`, undefined],
         ["POST", `/${restaurantId}/check`, {}],
         ["PUT", `/${restaurantId}/listing`, { placeId: "fake-hours" }],
+        ["GET", `/${restaurantId}/search-results`, undefined],
         ["GET", `/${restaurantId}/grade`, undefined],
         ["POST", `/${restaurantId}/grade`, {}],
         ["POST", `/${restaurantId}/findings/${restaurantId}/set-aside`, {}],
@@ -269,6 +275,62 @@ test.describe("HQ — Google @google-screen", () => {
       await expect(
         page.getByRole("heading", { name: "Google", exact: true })
       ).toBeVisible({ timeout: 20_000 });
+    }
+  });
+
+  test("TC-2569: a registered website shows its search results", async ({
+    browser,
+  }) => {
+    const slug = generateRunId()
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, "");
+    const saveDomain = async (host: string | null) => {
+      const res = await apiRequestRaw(
+        "PUT",
+        `/api/admin/restaurants/${restaurantId}/domains`,
+        { domains: host ? [{ host, isPrimary: true, indexable: true }] : [] },
+        adminToken
+      );
+      expect(res.status, JSON.stringify(res.data)).toBe(200);
+    };
+    const state = async () => {
+      const res = await apiRequestRaw<{ data?: { state?: string } }>(
+        "GET",
+        `${API}/${restaurantId}/search-results`,
+        undefined,
+        adminToken
+      );
+      return res.data?.data?.state;
+    };
+    try {
+      expect(await state()).toBe("NOT_SET_UP");
+      // Saving the domain registers it by itself, a moment later.
+      await saveDomain(`e2e-results-${slug}.restaunax.com`);
+      await expect.poll(state, { timeout: 30_000 }).toBe("READY");
+
+      const page = await loginAsHq(browser);
+      await openRestaurant(page);
+      const results = page.getByRole("region", { name: "Search results" });
+      await expect(results).toContainText("Times shown", { timeout: 20_000 });
+      await expect(results).toContainText("Clicks");
+      await expect(
+        results.getByRole("row", { name: /fake pizza near me/ })
+      ).toBeVisible();
+      await expect(
+        results.getByRole("row", { name: /^\/menu / })
+      ).toBeVisible();
+      // Registered today: there is no month before to compare with.
+      await expect(results).toContainText("may not be the full 28 days");
+      await expect(results).not.toContainText("28 days before");
+
+      await saveDomain(`e2e-noresults-${slug}.restaunax.com`);
+      await expect.poll(state, { timeout: 30_000 }).toBe("NO_ANSWER");
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await expect(results).toContainText("Google gave no numbers just now", {
+        timeout: 20_000,
+      });
+    } finally {
+      await saveDomain(null).catch(() => {});
     }
   });
 });

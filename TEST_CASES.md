@@ -5069,15 +5069,16 @@ TC-2561 went with the old ranking check it tested (2026-12-31).
 
 **Not covered here:** the real Google. QA uses a pretend one; the first run in production is a step in the release note.
 
-## TC-2565 → TC-2568 — HQ > Marketing > Google
+## TC-2565 → TC-2569 — HQ > Marketing > Google
 
 `tests/dashboard/admin/google-screen.spec.ts` (RestauNax `feat/google-hq-screen`, `restaunax` `docs/features/FOUND_ON_GOOGLE.md`). Gate `googleScreen`.
 
-| ID          | What it proves                                                                                                                      |
-| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| **TC-2565** | HQ picks a restaurant's listing by searching, sees Google's phone number beside ours, marks it as fine with a note and undoes that. |
-| **TC-2566** | A listing Google no longer has is Urgent, first to fix in the list, and can't be set aside; Back keeps the search.                  |
-| **TC-2567** | Check now answers; the team's Google Grader report shows and is kept.                                                               |
-| **TC-2568** | An owner (403) and nobody signed in (401) can do none of it; old links to SEO rankings open this screen.                            |
+| ID          | What it proves                                                                                                                                             |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2565** | HQ picks a restaurant's listing by searching, sees Google's phone number beside ours, marks it as fine with a note and undoes that.                        |
+| **TC-2566** | A listing Google no longer has is Urgent, first to fix in the list, and can't be set aside; Back keeps the search.                                         |
+| **TC-2567** | Check now answers; the team's Google Grader report shows and is kept.                                                                                      |
+| **TC-2568** | An owner (403) and nobody signed in (401) can do none of it; old links to SEO rankings open this screen.                                                   |
+| **TC-2569** | Search results: nothing until the website is registered, then times shown, clicks, searches and pages; no answer from Google is said, never shown as zero. |
 
 **Not covered here:** the real Google, and the weekly check (RestauNax's integration tests cover it).
