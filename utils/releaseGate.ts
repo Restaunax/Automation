@@ -33,7 +33,7 @@
 import { test, expect } from "../fixtures/base";
 import { BACKEND_URL, apiRequestRaw } from "./apiHelper";
 import { offeredGate } from "./offeredGate";
-import { FRONTEND_URL } from "./testData";
+import { FRONTEND_URL, TEMPLATE_WIND_URL } from "./testData";
 
 export const RELEASED_ON_QA = {
   /** RestauNax branch feat/training-academy — /training + HQ → People → Training. */
@@ -521,6 +521,14 @@ export const RELEASED_ON_QA = {
    *  TC-L103 also need the backend's "a declined try stays FAILED", which is
    *  on the savedCardsBackend branch.) */
   savedCardsWind: true,
+  /** RestauNax feat/found-on-google (docs/features/FOUND_ON_GOOGLE.md):
+   *  `?listing=1` on the public deals and the retired ranking check. Flip
+   *  once TC-2559 and TC-2561 are green on QA. */
+  foundOnGoogle: false,
+  /** Template-wind feat/found-on-google: a title and address per page,
+   *  `/deals`, readable deal addresses. Flip once TC-2557, TC-2558 and
+   *  TC-2560 are green on QA. */
+  foundOnGoogleWind: false,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L105 are green. */
   savedCardsLima: true,
@@ -556,6 +564,10 @@ const REASON: Record<ReleasePart, string> = {
     "The clearer sold-out sheet (RestauNax fix/sold-out-clearer) is not on this dashboard yet: locales/en/restaurant.json has no soldOut.similarHint",
   savedCardsBackend:
     "Saved cards at checkout (RestauNax feat/saved-cards-checkout) are not on this environment yet: GET /api/admin/saved-cards has no webEnabled, or POST /api/stripe/payment-intent/release does not exist",
+  foundOnGoogle:
+    "Found on Google (RestauNax feat/found-on-google) is not on this environment yet: GET /api/deals/restaurant/:id/active?listing=1 does not say `listing: true`",
+  foundOnGoogleWind:
+    "Found on Google (Template-wind feat/found-on-google) is not on this website yet: /deals does not answer 200",
   savedCardsWind:
     "Saved cards at checkout (Template-wind feat/saved-cards-checkout) are not on this website yet: the payment step has no card-kept-notice",
   savedCardsLima:
@@ -1925,4 +1937,21 @@ export async function probeBusinessCardCustom(
     token
   );
   return res.status === 200 && res.data?.data?.brandColors !== undefined;
+}
+
+/** Does the public deals endpoint know the website's full listing? Read-only. */
+export async function probeFoundOnGoogle(
+  restaurantId: string
+): Promise<boolean> {
+  const res = await apiRequestRaw<{ listing?: unknown }>(
+    "GET",
+    `/api/deals/restaurant/${restaurantId}/active?listing=1`
+  );
+  return res.status === 200 && res.data?.listing === true;
+}
+
+/** Does the restaurant website have the `/deals` page? Read-only. */
+export async function probeFoundOnGoogleWind(): Promise<boolean> {
+  const res = await fetch(`${TEMPLATE_WIND_URL}/deals`).catch(() => null);
+  return res?.status === 200;
 }

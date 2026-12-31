@@ -5041,3 +5041,17 @@ Gated on `businessCardCustom` (probe: the builder's setup carries `brandColors`)
 | **TC-2556** | In the dashboard: Ask Naxi shows the saved chat, a new chat works, the answer links an article that opens, and History lists chats. |
 
 **Not covered here:** voice calls and the changes Naxi makes after "Do it" (sold out, pause orders). The wording of answers is never checked: a real AI model writes them.
+
+## TC-2557 → TC-2561 — Found on Google: what a restaurant's website tells Google
+
+`tests/customer/25-found-on-google.spec.ts` (RestauNax + Template-wind `feat/found-on-google`, `restaunax` `docs/features/FOUND_ON_GOOGLE.md`). Gates `foundOnGoogle` + `foundOnGoogleWind`.
+
+| ID          | What it proves                                                                                                                                |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2557** | Without JavaScript, home, menu and deals each have their own title and address; checkout has no address of its own and says "do not list".    |
+| **TC-2558** | A deal that isn't there answers 404 and the guest reads "This deal has ended", with a way to the menu.                                        |
+| **TC-2559** | The website's full listing has a deal that runs on another day and never one that needs a code; the answer the apps use is unchanged.         |
+| **TC-2560** | A deal opens from the menu at a readable address, by an old link with the full id, and by its code; without the code its name is never shown. |
+| **TC-2561** | The old ranking check is off and answers a sentence.                                                                                          |
+
+**Not covered here:** a site that search engines may list (index mark, sitemap lines). The QA website's host has indexing off and must keep it off; Template-wind's own tests cover it.

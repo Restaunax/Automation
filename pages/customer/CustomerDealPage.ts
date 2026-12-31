@@ -5,12 +5,20 @@ import { type Page, type Locator, expect } from "@playwright/test";
 import { TEMPLATE_WIND_URL } from "../../utils/testData";
 
 /**
+ * A deal's address on the site: `/deals/<name>-<first 8 of the id>` since
+ * found-on-google, `/deals/<id>` before it and in every link sent earlier.
+ */
+export const dealPathPattern = (dealId: string): RegExp =>
+  new RegExp(`/deals/([a-z0-9-]+-)?${dealId.slice(0, 8)}`);
+
+/**
  * template-wind deal surfaces (verified in source + on QA 2026-08-18):
  *
  * - `/menu` → "Today's Deals" section (DealsSection.tsx; renders NOTHING when
  *   the public /active list is empty). Each DealCard: name, "Save X%" badge,
  *   "Includes:" chips "1x <item>", struck original + deal price, "View Deal"
- *   → /deals/<id>.
+ *   → /deals/<name>-<first 8 of the id> (dealPathPattern; the full id still
+ *   opens the same page).
  * - `/deals/[dealId]` (the builder; guided deal choices, template-wind
  *   feat/deal-choice-ux, spec restaunax
  *   docs/superpowers/specs/2026-10-17-deal-choice-guidance-design.md):
@@ -91,7 +99,7 @@ export const createCustomerDealPage = (page: Page) => {
     page.getByRole("heading", { name: "Today's Deals" });
   /**
    * The DealCard for a deal name — its clickable root (DealCard.tsx: the
-   * `rounded-xl cursor-pointer` div that holds the badge, the name and the
+   * `rounded-xl cursor-pointer` element that holds the badge, the name and the
    * footer). Keyed on the root, not on the badge text: a BOGO / free-item
    * deal's badge is its offer label ("2nd for $1.99"), not "Save X%", and a
    * text filter that misses the card widens the match to the whole grid. Do
@@ -100,21 +108,19 @@ export const createCustomerDealPage = (page: Page) => {
    */
   const dealCard = (dealName: string) =>
     page
-      .locator("div.cursor-pointer.rounded-xl")
+      // The card is a link since found-on-google, a div before it.
+      .locator(".cursor-pointer.rounded-xl")
       .filter({
         has: page.getByRole("heading", { name: dealName, exact: true }),
       })
       .last();
-  /** Open the deal: its "View Deal" button, or — when the deal is not orderable now and has no button — the card itself. */
+  /** Open the deal by clicking its card (the whole card opens it). */
   const viewDeal = async (dealName: string) => {
-    const button = dealCard(dealName).getByRole("button", {
-      name: "View Deal",
-    });
-    if ((await button.count()) > 0) await button.click();
-    else
-      await dealCard(dealName)
-        .getByRole("heading", { name: dealName, exact: true })
-        .click();
+    // The heading works on both builds: "View Deal" is a button inside a
+    // clickable card before found-on-google, and plain text in a link after.
+    await dealCard(dealName)
+      .getByRole("heading", { name: dealName, exact: true })
+      .click();
   };
 
   // ── Builder ────────────────────────────────────────────────────────────────

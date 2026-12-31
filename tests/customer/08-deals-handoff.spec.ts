@@ -15,7 +15,10 @@
 import * as allure from "allure-js-commons";
 import { test, expect } from "../../fixtures/base";
 import { createCustomerMenuPage } from "../../pages/customer/CustomerMenuPage";
-import { createCustomerDealPage } from "../../pages/customer/CustomerDealPage";
+import {
+  createCustomerDealPage,
+  dealPathPattern,
+} from "../../pages/customer/CustomerDealPage";
 import { createCustomerItemModal } from "../../pages/customer/CustomerItemModal";
 import { createCustomerCheckoutPage } from "../../pages/customer/CustomerCheckoutPage";
 import { createCustomerOrderConfirmationPage } from "../../pages/customer/CustomerOrderConfirmationPage";
@@ -236,7 +239,7 @@ test.describe("Deals → Storefront hand-off", () => {
       await expect(card).toContainText("$26.50");
       await expect(card).toContainText("$21.00");
       await deals.viewDeal(combo.name);
-      await expect(page).toHaveURL(new RegExp(`/deals/${combo.id}`), {
+      await expect(page).toHaveURL(dealPathPattern(combo.id), {
         timeout: 15_000,
       });
       await expect(deals.builderHeading(combo.name)).toBeVisible({
