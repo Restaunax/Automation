@@ -130,6 +130,9 @@ export const createCustomerDealPage = (page: Page) => {
   const youSaveChip = () => page.getByText(/^You save \$\d+\.\d{2}$/);
   const availabilityLine = () => page.getByText(/^Available: /);
   const dealNotFound = () => page.getByText("Deal not found", { exact: true });
+  /** A sold-out deal keeps its page; only its Add is off. */
+  const soldOutNow = () =>
+    page.getByText("Sold out right now", { exact: true });
   const returnToMenuButton = () =>
     page.getByRole("button", { name: "Return to Menu" });
 
@@ -507,6 +510,7 @@ export const createCustomerDealPage = (page: Page) => {
     youSaveChip,
     availabilityLine,
     dealNotFound,
+    soldOutNow,
     returnToMenuButton,
     choiceSlots,
     choiceCard,

@@ -771,7 +771,7 @@ test.describe("Deals → Storefront hand-off", () => {
     }
   });
 
-  test("TC-370: 86'ing a required slot item pulls the whole deal from the storefront; restoring it brings the deal back", async ({
+  test("TC-370: 86'ing a required slot item takes the deal off the menu and its page says sold out; restoring it brings the deal back", async ({
     page,
   }) => {
     const menu = createCustomerMenuPage(page);
@@ -792,7 +792,8 @@ test.describe("Deals → Storefront hand-off", () => {
       await expect(deals.dealCard(combo.name)).toBeVisible({ timeout: 30_000 });
       await expect(deals.dealCard(pizzaDeal.name)).toHaveCount(0);
       await deals.gotoBuilder(restaurantId, pizzaDeal.id);
-      await expect(deals.dealNotFound()).toBeVisible({ timeout: 20_000 });
+      await expect(deals.soldOutNow()).toBeVisible({ timeout: 20_000 });
+      await expect(deals.addDealToCartButton()).toBeDisabled();
     } finally {
       await setAvailability(token, pizza.id, false);
     }
