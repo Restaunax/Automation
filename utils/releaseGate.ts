@@ -530,9 +530,9 @@ export const RELEASED_ON_QA = {
    *  TC-2560 are green on QA. */
   foundOnGoogleWind: true,
   /** RestauNax feat/search-console: HQ > Domains > On Google. Needs
-   *  SEARCH_CONSOLE_PROVIDER=fake on the QA backend. Flip once TC-2562 to
-   *  TC-2564 are green on QA. */
-  searchConsole: false,
+   *  SEARCH_CONSOLE_PROVIDER=fake on the QA backend. On since TC-2562 to
+   *  TC-2564 passed on QA (2026-12-31). */
+  searchConsole: true,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L105 are green. */
   savedCardsLima: true,
