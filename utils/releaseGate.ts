@@ -533,8 +533,8 @@ export const RELEASED_ON_QA = {
    *  TC-2564 passed on QA (2026-12-31). */
   searchConsole: true,
   /** RestauNax feat/google-hq-screen: HQ > Marketing > Google. Needs
-   *  GOOGLE_PLACES_PROVIDER=fake on the QA backend. Flip once TC-2565 to
-   *  TC-2568 are green on QA. */
+   *  RestauNax fix/pretend-listings-on-qa too. Flip once TC-2565 to TC-2568
+   *  are green on QA. */
   googleScreen: false,
   /** Template-lima feat/saved-cards-checkout: the same on the ordering site.
    *  Flip once it is on QA and TC-L93..L105 are green. */
@@ -578,7 +578,7 @@ const REASON: Record<ReleasePart, string> = {
   searchConsole:
     "Search Console (RestauNax feat/search-console) is not on this environment yet: GET /api/admin/site-search does not answer, or the backend has no SEARCH_CONSOLE_PROVIDER=fake",
   googleScreen:
-    "The Google screen (RestauNax feat/google-hq-screen) is not on this environment yet: GET /api/admin/google-screen does not answer, or the backend has no GOOGLE_PLACES_PROVIDER=fake",
+    'The Google screen (RestauNax feat/google-hq-screen) is not on this environment yet: GET /api/admin/google-screen does not answer, or a search for "Fake ..." does not find the pretend listings',
   savedCardsWind:
     "Saved cards at checkout (Template-wind feat/saved-cards-checkout) are not on this website yet: the payment step has no card-kept-notice",
   savedCardsLima:

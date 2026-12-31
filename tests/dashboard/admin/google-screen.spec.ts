@@ -11,9 +11,9 @@
  *   TC-2568  only HQ: an owner gets 403 everywhere, no token 401; old links to
  *            SEO rankings open this screen
  *
- * QA never talks to the real Google: the backend there has
- * GOOGLE_PLACES_PROVIDER=fake, a search that starts with "Fake" finds the
- * pretend listings, and the listing picks the answer ("gone" = Google doesn't
+ * QA runs the real Google, but this file never asks it: a search that starts
+ * with "Fake" finds the pretend listings, their "fake-..." ids are answered by
+ * the backend itself, and the id picks the answer ("gone" = Google doesn't
  * know it any more). Everything runs on a throwaway restaurant.
  *
  * Gated: RELEASED_ON_QA.googleScreen.

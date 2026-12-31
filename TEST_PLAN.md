@@ -1460,8 +1460,9 @@ tests run in **every** invocation — including the nightly.
 
 - `@google-screen` — HQ > Marketing > Google, which replaced SEO rankings
   (RestauNax `feat/google-hq-screen`): `tests/dashboard/admin/google-screen.spec.ts`,
-  gated by `RELEASED_ON_QA.googleScreen` (off until it is green on QA; the QA
-  backend needs `GOOGLE_PLACES_PROVIDER=fake`). `npm run test:google-screen`.
+  gated by `RELEASED_ON_QA.googleScreen` (off until it is green on QA). QA
+  runs the real Google; the file uses only the pretend `fake-...` listings.
+  `npm run test:google-screen`.
 
 - `@deal-copies` — deal copies and late promotions (RestauNax + template-wind
   `feat/deal-copies-late-promotions`): `tests/dashboard/owner/api-deal-copies.spec.ts`,
