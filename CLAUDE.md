@@ -480,6 +480,15 @@ nightly's duration against the limit on the "Run Playwright tests" step.
 (backend migration `remove_qa_test_results`) and the script no longer POSTs to
 it. Trend history comes from the Allure Pages report.
 
+## Starting something new (people and AI agents)
+
+- **Get the latest `qa` first**, before looking into a bug, reading code or planning. Teammates push to `qa` all day, and old code gives wrong answers. Nobody has to ask for it.
+  - Checkout on `qa` with nothing uncommitted: `git pull --ff-only origin qa`.
+  - Anything else: `git fetch origin`, then read and branch from `origin/qa`. Never switch, stash or overwrite someone's work to get there.
+- **New work gets its own branch from the latest `qa`**: `git switch -c <branch> --no-track origin/qa`.
+- **Continuing work stays on its branch**, in a worktree too. A branch for a part of it starts from that branch, not from `qa`.
+- After that, bring `qa` in again only when asked, or when the PR needs it.
+
 <!-- push-gate:begin -->
 
 ## Before you push (people and AI agents)
