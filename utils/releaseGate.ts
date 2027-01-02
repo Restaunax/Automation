@@ -560,9 +560,9 @@ export const RELEASED_ON_QA = {
    *  on QA and TC-2544..2547 are green. */
   businessCardCustom: true,
   /** RestauNax fix/expense-edit-show-files: expenses, print orders and
-   *  itemized bills added from a file, and the one Add Expense menu. Flip once
-   *  it is on QA and TC-2570..2577 are green. */
-  expenseImport: false,
+   *  itemized bills added from a file, and the one Add Expense menu. On since
+   *  TC-2570 to TC-2577 passed on QA (2027-01-01). */
+  expenseImport: true,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
