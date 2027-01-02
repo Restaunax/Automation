@@ -174,6 +174,7 @@ Automation/
 │   │   │   ├── app-problems.spec.ts          # ✅ HQ > Errors > App errors (TC-2518 → TC-2519): three sessions → one row with 3 people, open, mark Fixed with a note; a non-admin refused; gated on appProblems + appProblemsDashboard
 │   │   │   ├── website-google-status.spec.ts # HQ > Domains > On Google (TC-2562 → TC-2564): a saved domain registers by itself and shows its pages, a domain not pointed at us waits, one out of search is left alone, owner refused; gated on searchConsole
 │   │   │   ├── google-screen.spec.ts         # ✅ HQ > Marketing > Google (TC-2565 → TC-2569): pick a listing, Google's value beside ours, set aside + undo, a gone listing is Urgent, Check now, team Grader, owner refused, old SEO rankings links, a website's search results; gated on googleScreen
+│   │   │   ├── hq-expense-import.spec.ts     # ⏳ HQ > Finance > Expenses (TC-2570 → TC-2577): the Add Expense menu, expenses / bills / print orders from a file, repeats across tabs, saved files in Edit, owner refused; gated on expenseImport
 │   │   │   └── chains.spec.ts                # ✅ real — grid loads (TC-181), admin creates a chain via the real UI flow (TC-223), link/unlink contract on the persistent Automation Chain (TC-323/324)
 │   │   ├── owner/                            # feature tests, owner as primary actor (shared screens)
 │   │   │   ├── 01-restaurant-list.spec.ts    # ✅ real
@@ -1463,6 +1464,9 @@ tests run in **every** invocation — including the nightly.
   gated by `RELEASED_ON_QA.googleScreen` (on since 2026-12-31). QA
   runs the real Google; the file uses only the pretend `fake-...` listings.
   `npm run test:google-screen`.
+- `@expense-import` — HQ > Finance > Expenses, adding from a file (RestauNax
+  `fix/expense-edit-show-files`): `tests/dashboard/admin/hq-expense-import.spec.ts`,
+  gated by `RELEASED_ON_QA.expenseImport`. `npm run test:expense-import`.
 
 - `@deal-copies` — deal copies and late promotions (RestauNax + template-wind
   `feat/deal-copies-late-promotions`): `tests/dashboard/owner/api-deal-copies.spec.ts`,
