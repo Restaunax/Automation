@@ -28,7 +28,8 @@
  * `--grep @marketplace-orders`, `--grep @marketplace-menu`,
  * `--grep @pause-and-uber-eats`, `--grep @language-policy`,
  * `--grep @sms-consent`, `--grep @saved-cards`, `--grep @one-charge`,
- * `--grep @sold-out-everywhere`, `--grep @app-problems`.
+ * `--grep @sold-out-everywhere`, `--grep @app-problems`,
+ * `--grep @expense-import`.
  */
 import { test, expect } from "../fixtures/base";
 import { BACKEND_URL, apiRequestRaw } from "./apiHelper";
@@ -558,6 +559,10 @@ export const RELEASED_ON_QA = {
    *  after the design is approved, and colours for one card. Flip once it is
    *  on QA and TC-2544..2547 are green. */
   businessCardCustom: true,
+  /** RestauNax fix/expense-edit-show-files: expenses, print orders and
+   *  itemized bills added from a file, and the one Add Expense menu. Flip once
+   *  it is on QA and TC-2570..2577 are green. */
+  expenseImport: false,
 };
 
 export type ReleasePart = keyof typeof RELEASED_ON_QA;
@@ -577,6 +582,8 @@ const REASON: Record<ReleasePart, string> = {
     "Found on Google (Template-wind feat/found-on-google) is not on this website yet: /deals does not answer 200",
   searchConsole:
     "Search Console (RestauNax feat/search-console) is not on this environment yet: GET /api/admin/site-search does not answer, or the backend has no SEARCH_CONSOLE_PROVIDER=fake",
+  expenseImport:
+    "Adding expenses from a file (RestauNax fix/expense-edit-show-files) is not on this environment yet: POST /api/admin/vendor-invoices/import/check does not answer 400 to an empty file, or locales/en/admin.json has no expenses.add block",
   googleScreen:
     'The Google screen (RestauNax feat/google-hq-screen) is not on this environment yet: GET /api/admin/google-screen does not answer, or a search for "Fake ..." does not find the pretend listings',
   savedCardsWind:
@@ -1994,4 +2001,29 @@ export async function probeGoogleScreen(adminToken: string): Promise<boolean> {
     { name: "Fake Burger House", latitude: 39.95, longitude: -75.16 }
   );
   return Boolean(found.data?.results?.[0]?.placeId?.startsWith("fake-"));
+}
+
+/**
+ * Can HQ add expenses from a file here? An empty file answers 400 once the
+ * backend has it (404 before), and the dashboard's admin texts carry the Add
+ * Expense menu. Saves nothing.
+ */
+export async function probeExpenseImport(adminToken: string): Promise<boolean> {
+  const check = await apiRequestRaw(
+    "POST",
+    "/api/admin/vendor-invoices/import/check",
+    { items: [] },
+    adminToken
+  );
+  if (check.status !== 400) return false;
+  try {
+    const res = await fetch(
+      `${FRONTEND_URL.replace(/\/+$/, "")}/locales/en/admin.json`
+    );
+    if (!res.ok) return false;
+    const json = (await res.json()) as { expenses?: { add?: unknown } };
+    return typeof json.expenses?.add === "object";
+  } catch {
+    return false;
+  }
 }

@@ -5082,3 +5082,22 @@ TC-2561 went with the old ranking check it tested (2026-12-31).
 | **TC-2569** | Search results: nothing until the website is registered, then times shown, clicks, searches and pages; no answer from Google is said, never shown as zero. |
 
 **Not covered here:** the real Google, and the weekly check (RestauNax's integration tests cover it).
+
+## TC-2570 → TC-2577 — HQ > Finance > Expenses: adding from a file
+
+`tests/dashboard/admin/hq-expense-import.spec.ts` (RestauNax `fix/expense-edit-show-files`, `restaunax` `docs/features/HQ_RECORD_IMPORT.md`). Gate `expenseImport`.
+
+| ID          | What it proves                                                                                                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **TC-2570** | The one Add Expense menu: each of its six ways opens the right screen, and the empty bill form offers the file too.                                                                                           |
+| **TC-2571** | Expenses from a file: the untouched template adds nothing, blanks are filled in, only the ticked year is saved, the receipt goes to its row and is readable in storage, and the same file again adds nothing. |
+| **TC-2572** | Bills with several items: lines with one invoice number become one bill, with a discount, 2.5 hours, and the payment on the bill's own date; an unpaid bill stays open.                                       |
+| **TC-2573** | Print orders from a file: shipping and tax come out of the total paid.                                                                                                                                        |
+| **TC-2574** | A number saved in one tab is refused in the other two, a maybe-repeat needs a yes, one bad row saves nothing, and a vendor typed differently stays one vendor.                                                |
+| **TC-2575** | Edit shows an expense's saved files, and can delete one.                                                                                                                                                      |
+| **TC-2576** | A monthly expense: unticking a month clears its amount.                                                                                                                                                       |
+| **TC-2577** | An owner (403) and nobody signed in (401) can do none of it.                                                                                                                                                  |
+
+These records count in HQ's own finance numbers, so the spec deletes every one it makes, and what an interrupted run left.
+
+**Not covered here:** what an AI makes of a screenshot with our instructions (tried by hand), and the PDF reader in the bill form.
