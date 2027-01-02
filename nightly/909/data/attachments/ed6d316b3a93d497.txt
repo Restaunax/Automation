@@ -1,0 +1,1 @@
+[apiHelper] transient failure on GET /api/accountant/clients/7669267e-dbc2-4110-ade3-bc0b46e9a788/year-end?year=2026 — retry 1/2 in 1000ms
